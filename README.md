@@ -52,7 +52,5 @@ More phones mean more work done in parallel. They do not make a single step fast
 | `ARCHITECTURE.md` | How it works, with diagrams and message formats |
 | `DEMO_AND_PITCH.md` | Live demo script, pitch and judge questions |
 | `BUILD_PLAN.md` | Plan for 16 to 20 December and the 30-hour finale |
-| `AUDIT_AND_RISKS.md` | Loopholes, fixes and risks |
 | `CLAIMS.md` | What we may claim, and what is still a hypothesis |
 | `SOURCES.md` | References |
-| `CLAUDE.md` | Working brief for Claude Code |
