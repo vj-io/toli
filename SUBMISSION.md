@@ -38,7 +38,11 @@ Open the link in a private browser window before submitting to confirm it loads 
 
 ## Demo video
 
-Round 1 is the idea only, not a build. Leave this empty if the form allows. Do not paste a placeholder link.
+```
+https://youtu.be/YTdntgObiXg
+```
+
+This is a concept film, labelled as one in every frame. Round 1 is the idea only, so it shows drawings and example data, not a running app.
 
 ## Live link
 

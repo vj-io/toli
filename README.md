@@ -4,7 +4,11 @@
 
 Toli (टोली, Hindi for "crew") turns the phones in a room into one developer workstation. You speak a request. One phone writes the code, one runs the app live, and one independently tests it on real hardware. Toli cannot say "done" without proof. Every phone that joins adds power.
 
-> This repository holds the idea and design documents only. Product code is written during the Cup, from 16 December 2026.
+[![Watch the Toli concept film](media/poster.jpg)](https://youtu.be/YTdntgObiXg)
+
+**[Watch the 55-second concept film](https://youtu.be/YTdntgObiXg)** · **[Read the 8-slide deck (PDF)](media/toli-deck.pdf)** · [Film file](media/toli-concept-film.mp4)
+
+> Toli is at the design stage. This repository holds the idea, the design documents, a deck and a concept film. Every screen in the film is a drawing with example data, not a running app. Product code is written during the Cup, from 16 December 2026.
 
 ## The problem
 
@@ -52,7 +56,3 @@ More phones mean more work done in parallel. They do not make a single step fast
 | `CLAIMS.md` | What we may claim, and what is still a hypothesis |
 | `SOURCES.md` | References |
 | `CLAUDE.md` | Working brief for Claude Code |
-
-## Team
-
-Team Modiji.
