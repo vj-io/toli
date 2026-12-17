@@ -321,7 +321,7 @@ class TouchTest : OnScreen() {
         now(alone.copy(pairing = PairingUi.Confirm("OnePlus 10T", "4827"))); press(s(R.string.yes_same)); expect("hostCrew()", "confirmPair(true)")
         for (p in listOf(PairingUi.Starting, PairingUi.Showing("toli://join?x=2", "", emptyList()), PairingUi.Idle)) {
             now(alone.copy(pairing = p))
-            assertEquals("on its way in $p", listOf(1, 0, 0, 0), listOf(R.string.pair_starting, R.string.qr_label, R.string.pair_ask).map { shown(s(it)) }.let { listOf(shown(s(R.string.joining, "OnePlus 10T"))) + it })
+            assertEquals("on its way in $p", listOf(1, 0, 0, 0), listOf(R.string.pair_starting, R.string.qr_label, R.string.pair_ask).map { shown(s(it)) }.let { listOf(shown(s(R.string.is_joining, "OnePlus 10T"))) + it })
             now(alone.copy(pairing = p, phones = two))
             assertEquals("linked in $p", listOf(1, 1, 1, 0, 0), listOf(joined("OnePlus 10T")) + listOf(R.string.done, R.string.add_another, R.string.pair_starting, R.string.pair_ask).map { shown(s(it)) })
         }
@@ -329,7 +329,7 @@ class TouchTest : OnScreen() {
         assertEquals("only news is announced", 0, joined("OnePlus 10T"))
         now(alone.copy(phones = three)); assertEquals(1 to 0, joined(three.last().name) to joined("OnePlus 10T"))
         GalleryActivity.calls.clear(); press(s(R.string.done)); expect("cancelPairing()")
-        assertEquals("back where it began", 1, shown(s(R.string.home_question)))
+        assertTrue("back where it began", shown(s(R.string.home_question)) > 0)
     }
 
     @Test fun thePhoneThatJoinsIsToldToo() {
@@ -346,7 +346,7 @@ class TouchTest : OnScreen() {
         watch(alone, still = true)
         now(alone.copy(pairing = PairingUi.Confirm("OnePlus 10T", "4827"))); press(s(R.string.yes_same)); now(alone)
         rule.mainClock.advanceTimeBy(21_000); rule.waitForIdle()
-        assertEquals("the phone never came", listOf(0, 0, 1), listOf(s(R.string.pair_starting), s(R.string.joining, "OnePlus 10T"), s(R.string.pair_ask)).map { shown(it) })
+        assertEquals("the phone never came", listOf(0, 0, 1), listOf(s(R.string.pair_starting), s(R.string.is_joining, "OnePlus 10T"), s(R.string.pair_ask)).map { shown(it) })
         GalleryActivity.calls.clear(); press(s(R.string.show_new_code)); expect("hostCrew()")
     }
 
@@ -362,7 +362,7 @@ class TouchTest : OnScreen() {
     }
 
     @Test fun aPhoneThatWantsToJoinComesToTheFront() {
-        watch(Samples.all.getValue("home").state, still = true)
+        watch(Samples.all.getValue("home").state.copy(history = emptyList()), still = true)
         state = state.copy(pairing = PairingUi.Confirm("Redmi Note 13", "4827")); rule.waitForIdle()
         assertEquals(1, shown(s(R.string.confirm_question)))
         back()

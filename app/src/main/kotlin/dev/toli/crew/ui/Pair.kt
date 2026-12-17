@@ -81,7 +81,7 @@ fun PairScreen(
                 Badge(stringResource(R.string.linked), Face.FIXED)
                 linked.forEach { Head(stringResource(if (joiner) R.string.linked_with else R.string.joined, it)) }
             }
-            Show.LINKING -> Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.joining, linking.orEmpty()), Type.strong) }
+            Show.LINKING -> Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(if (joiner) R.string.joining else R.string.is_joining, linking.orEmpty()), Type.strong) }
             Show.ASK -> Say(stringResource(R.string.pair_ask), Type.strong, side)
             Show.STATE -> {}
         }

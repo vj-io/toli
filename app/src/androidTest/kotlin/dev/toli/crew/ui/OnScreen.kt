@@ -24,6 +24,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.toli.crew.GalleryActivity
@@ -79,9 +81,11 @@ abstract class OnScreen {
     fun expect(vararg want: String) = assertEquals(want.toList(), calls)
 
     /** Everything on the screen that a finger cannot hit, a screen reader cannot name, or an edge cuts off. Also returns how many clickable parts were looked at. */
+    var texts = 0 // measured by the last look for faults
     fun faults(): Pair<Int, List<String>> {
         val out = mutableListOf<String>()
         var clickable = 0
+        texts = 0
         rule.onAllNodes(isRoot()).fetchSemanticsNodes().forEach { root ->
             val px = root.layoutInfo.density.density
             fun walk(n: SemanticsNode, sideways: Boolean, down: Boolean) {
@@ -97,19 +101,21 @@ abstract class OnScreen {
                     if (!sideways && (at.x < -1 || at.x + n.size.width > root.size.width + 1)) out += "over the side: $what"
                     if (!down && (at.y < -1 || at.y + n.size.height > root.size.height + 1)) out += "over the end: $what"
                 }
-                if (n.config.getOrNull(SemanticsProperties.EditableText) == null) n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.let { get -> // a field scrolls what does not fit
-                    val r = mutableListOf<TextLayoutResult>()
-                    // Not hasVisualOverflow: this result is laid out anew in the widest space allowed, so it says yes for every short text.
-                    if (get(r)) r.firstOrNull()?.let { t ->
-                        val w = (0 until t.lineCount).maxOfOrNull { t.getLineRight(it) - t.getLineLeft(it) } ?: 0f
-                        if (t.layoutInput.maxLines == Int.MAX_VALUE && (t.multiParagraph.height > n.size.height + 1 || w > n.size.width + 1)) out += "cut text: $what"
-                    }
-                }
                 val side = sideways || n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
                 val long = down || n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
                 n.children.forEach { walk(it, side, long) }
             }
             walk(root, false, false)
+        }
+        // Text is looked at piece by piece: a tile that is read out as one thing would only give its first text.
+        rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and SemanticsMatcher.keyNotDefined(SemanticsProperties.EditableText), useUnmergedTree = true).fetchSemanticsNodes().forEach { n -> // a field scrolls what does not fit
+            val r = mutableListOf<TextLayoutResult>()
+            if (n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(r) != true) return@forEach
+            // The result itself does not say what is on the screen: it is laid out anew. So the text is measured here in the width it was given.
+            val t = r.first().layoutInput
+            val full = TextMeasurer(t.fontFamilyResolver, n.layoutInfo.density, t.layoutDirection).measure(t.text, t.style, constraints = Constraints(maxWidth = n.size.width))
+            texts++
+            if (t.maxLines == Int.MAX_VALUE && full.size.height > n.size.height + 1) out += "cut text: ${t.text.text.take(50)}"
         }
         return clickable to out
     }
