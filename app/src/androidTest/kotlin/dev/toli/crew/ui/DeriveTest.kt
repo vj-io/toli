@@ -69,6 +69,9 @@ class DeriveTest {
         assertTrue(isProved(job("card_proven")))
         assertTrue("done without a proof", !isProved(job("card_proven").copy(proofs = emptyList())))
         assertTrue("a later test of the same version that failed", !isProved(job("card_again_failed")))
+        val two = job("card_two")
+        assertTrue("both phones passed it", isProved(two))
+        assertTrue("one of two phones failed it", !isProved(two.copy(proofs = two.proofs.dropLast(1) + two.proofs.last().let { p -> p.copy(results = p.results.mapIndexed { i, r -> if (i == 0) r.copy(pass = false) else r }) })))
         assertTrue("a proof of another version", !isProved(job("card_proven").copy(version = "another")))
     }
 

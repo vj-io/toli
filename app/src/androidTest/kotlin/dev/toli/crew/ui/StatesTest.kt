@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import dev.toli.crew.Samples
 import org.junit.Assert.assertEquals
@@ -54,6 +58,8 @@ class FaultsTest : OnScreen() {
     @Test fun onlyTextThatIsCutIsFound() {
         open("list")
         draw { Column { Box(Modifier.size(120.dp, 24.dp)) { Text("These words need more than one line here") }; Box(Modifier.width(300.dp)) { Text("These fit") } } }
-        assertEquals(listOf("cut text: These words need more than one line here"), faults().second)
+        val n = rule.onAllNodes(hasText("These words", substring = true)).onFirst().fetchSemanticsNode()
+        val r = mutableListOf<TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.first()
+        assertEquals("${n.size} ${r.size} lines ${r.lineCount} height ${r.multiParagraph.height} overflow ${r.hasVisualOverflow}", listOf("cut text: These words need more than one line here"), faults().second)
     }
 }
