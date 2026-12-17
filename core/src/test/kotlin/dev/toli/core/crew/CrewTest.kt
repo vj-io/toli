@@ -325,6 +325,19 @@ class CrewTest {
 
     // ---- Two phones that meet ----
 
+    @Test fun `a job paused by leaving the crew goes on here with try again`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("checks") { a.view(job).checksReady }
+        a.engine.leave()
+        rig.until("paused") { "You left" in a.state.waiting[job].orEmpty() }
+        delay(30 * 60_000)
+        assertFalse(a.view(job).over, "control: it waits for the user")
+        a.engine.retry(job)
+        rig.done(job, "a")
+        assertEquals(null, a.state.waiting[job])
+    }
+
     @Test fun `a phone that joins does not disturb work in progress`() = runTest {
         val rig = Rig(this)
         val a = rig.phone("a", ScriptModel("ma", msPerPiece = 100, answer = script()), 4_000)
