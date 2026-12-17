@@ -46,6 +46,7 @@ import dev.toli.core.model.ModelError
 import dev.toli.core.model.ModelRequest
 import dev.toli.core.prove.AppDriver
 import dev.toli.core.prove.prove
+import dev.toli.core.ToliJson
 import dev.toli.core.sha256
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -116,7 +117,7 @@ class CrewEngine(
     private val pending = ArrayList<LogEntry>()
     /** Jobs whose entries other phones have received from here. */
     private val told = HashSet<String>()
-    /** Proofs this phone made since it started. A received proof in its name that is not here was made by someone else. */
+    /** Proofs this phone made since it started. Each also leaves a [mark] in the store, for after a restart. */
     private val made = HashSet<Proof>()
     /** Finished jobs to test once more. */
     private val again = LinkedHashSet<String>()
@@ -342,7 +343,7 @@ class CrewEngine(
         // Entries are not signed, so this is what a phone can still check: only the Lead adds to a finished job (the others send
         // wishes), and nothing in this phone's name goes in that this phone did not write or prove.
         if (from != lead && views[job]?.over == true) return false
-        if (fresh.any { it.node == self || (it.event as? JobEvent.Proved)?.proof?.let { p -> p.by == self && p !in made } == true }) return false
+        if (fresh.any { it.node == self || (it.event as? JobEvent.Proved)?.proof?.let { p -> p.by == self && !madeHere(p) } == true }) return false
         if (at > 0 && fresh[0].prev != mine.getOrNull(at - 1)?.hash) { // We parted earlier than this.
             if (first > 0 && mayTruncate) post(from, CrewMsg.LogWant(job, 0))
             return false
@@ -871,6 +872,7 @@ class CrewEngine(
                     }
                 }
                 made += proof
+                attempt { store.putBlob(mark(proof)) } // before the Lead can log it, so that a restart in between does not disown it
                 CrewMsg.ProofMade(req.id, proof) to proof.shot?.let(store::blob)
             }
             is CrewMsg.TryFix -> {
@@ -929,7 +931,12 @@ class CrewEngine(
         publish()
     }
 
-    private fun keepBlob(bytes: ByteArray, hash: Hash): Boolean = bytes.size <= MAX_BLOB && sha256(bytes) == hash && attempt { store.putBlob(bytes) }.isSuccess
+    private fun keepBlob(bytes: ByteArray, hash: Hash): Boolean =
+        bytes.size <= MAX_BLOB && bytes.decodeToString(0, minOf(bytes.size, MADE.length)) != MADE && sha256(bytes) == hash && attempt { store.putBlob(bytes) }.isSuccess
+
+    /** A blob that says this phone made [proof]. [keepBlob] takes none from another phone, so only this phone can leave one. */
+    private fun mark(proof: Proof) = (MADE + sha256(ToliJson.encodeToString(Proof.serializer(), proof))).encodeToByteArray()
+    private fun madeHere(proof: Proof) = proof in made || store.blob(sha256(mark(proof))) != null
 
     // ---- Plumbing ----
 
@@ -988,6 +995,7 @@ class CrewEngine(
         const val MAX_THINK = 4 * MAX_BUNDLE_BYTES
         const val MAX_BLOB = 4_000_000
         const val MAX_PART = 1_000_000
+        const val MADE = "toli-made-proof:"
         /**
          * How far above this phone's term a received entry or roster may be. Honest terms grow by one per election or new request,
          * and the Lead starts again from 0 when it is alone and idle. Without a limit, one message with the highest term made

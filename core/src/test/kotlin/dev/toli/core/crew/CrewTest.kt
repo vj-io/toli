@@ -285,6 +285,19 @@ class CrewTest {
         rig.checkLogs("a", "b")
     }
 
+    @Test fun `a Prover that restarts before its proof reaches its log still takes it`() = runTest {
+        val rig = pair(ScriptModel("ma", msPerPiece = 300, answer = script("broken:total"))); val a = rig.phones.getValue("a"); val old = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("b's proof is in") { old.events(job).any { it is JobEvent.Proved } }
+        old.kill(true); old.store.dead = false
+        old.store.truncate(job, old.log(job).indexOfFirst { it.event is JobEvent.Proved }) // it never reached the disk
+        val b = rig.phone("b", store = old.store, ram = 8_000)
+        rig.net.connect("a", "b")
+        rig.done(job, "a", "b")
+        assertEquals(a.log(job), b.log(job))
+        assertEquals("b", b.view(job).proofs.first().by)
+    }
+
     @Test fun `a new Lead without a model proves what there is and then waits`() = runTest {
         val rig = pair(ScriptModel("ma", answer = script("broken:total"))); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         b.driver.msPerCheck = 2_000
@@ -685,7 +698,8 @@ class CrewTest {
         rig.until("idle answered") { thoughts().any { it.re == "idle" } }
         assertNotNull(thoughts().single().error, "no work from the Lead, no model")
         assertEquals(0, model.asked.size)
-        rig.phones.getValue("a").engine.ask(REQUEST, "en") // b writes the checks with a's model
+        val a = rig.phones.getValue("a")
+        val job = a.engine.ask(REQUEST, "en") // b writes the checks with a's model
         rig.until("b thinks") { model.asked.size == 1 }
         think("big", "y".repeat(1_000_000))
         rig.until("big answered") { thoughts().any { it.re == "big" } }
@@ -694,5 +708,10 @@ class CrewTest {
         assertEquals(setOf("idle", "big", "t1"), thoughts().filter { it.error != null }.map { it.re }.toSet(), "b's own question holds one of the two places")
         assertEquals(listOf("t0"), thoughts().filter { it.error == null }.map { it.re })
         assertTrue(model.asked.none { it.messages.any { m -> m.text.length > 100_000 } })
+        a.engine.stop(job)
+        rig.until("stopped") { a.view(job).over }
+        think("late")
+        rig.until("late answered") { thoughts().any { it.re == "late" } }
+        assertNotNull(thoughts().single { it.re == "late" }.error, "the work is over, and so is the loan")
     }
 }
