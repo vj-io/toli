@@ -437,7 +437,7 @@ class CrewTest {
         val a = rig.phone("a", ScriptModel("ma", msPerPiece = 1_500, answer = script()), 12_000)
         val job = a.engine.ask(REQUEST, "en")
         rig.until("a writes") { a.state.code != null }
-        val b = rig.phone("b", ScriptModel("mb", msPerPiece = 1, answer = script()))
+        val b = rig.phone("b", ScriptModel("mb", msPerPiece = 1, answer = script()), 16_000) // Stronger, so it leads afterwards.
         rig.net.connect("a", "b")
         rig.until("b has the log") { b.log(job).size >= 3 }
         rig.net.silent += setOf("a", "b")
