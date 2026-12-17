@@ -63,7 +63,7 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val direct = WifiDirectPath(context)
     private val lan = LanPath(context)
-    private val finder = LanFinder(context)
+    private val finder = LanFinder(context, lan)
     private val bench = LinkBench(link)
 
     private val _status = MutableStateFlow(LinkStatus())
@@ -377,7 +377,7 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
         link.dropPath(peer, PathKind.WIFI_DIRECT) // so that the wait below cannot see the old path
         direct.leave()
         val five = quietly {
-            direct.host(mine, listOf(Radio.Band5))
+            group = direct.host(mine, listOf(Radio.Band5))
             withTimeout(TRIAL_MS) {
                 link.peers.first { it[peer]?.path == PathKind.WIFI_DIRECT }
                 speed(peer)

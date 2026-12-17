@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.net.InetAddress
 import java.net.ServerSocket
 
 @RunWith(AndroidJUnit4::class)
@@ -42,6 +43,17 @@ class PathsTest {
         assertTrue(Speed(4_000, 220.0).beats(safe))
         assertFalse("fast but slow to answer", Speed(102_000, 60.0).beats(safe))
         assertFalse("quick but thin", Speed(4_000, 20.0).beats(safe))
+    }
+
+    @Test fun onlyTheWifiSubnetCountsAsLan() {
+        fun same(a: String, b: String, prefix: Int) = LanPath.sameSubnet(InetAddress.getByName(a).address, InetAddress.getByName(b).address, prefix)
+        assertTrue(same("172.20.10.2", "172.20.10.14", 28))
+        assertFalse(same("172.20.10.2", "172.20.10.17", 28))
+        assertFalse(same("172.20.10.2", "192.168.49.1", 28))
+        assertFalse(same("172.20.10.2", "172.20.10.2", 0))
+        val lan = LanPath(ApplicationProvider.getApplicationContext())
+        assertTrue("control: this phone's own address", lan.isHere(InetAddress.getByName(lan.addresses().first())))
+        assertFalse("a Wi-Fi Direct address", lan.isHere(InetAddress.getByName("192.168.49.1")))
     }
 
     @Test fun diallingFindsTheOneAddressThatAnswers() = runBlocking {

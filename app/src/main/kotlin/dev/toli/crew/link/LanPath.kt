@@ -15,7 +15,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.InterfaceAddress
 import java.net.NetworkInterface
 import java.net.Socket
 
@@ -45,12 +47,15 @@ class LanPath(context: Context) {
      * IPv4 addresses another phone on the same Wi-Fi or on this phone's hotspot can dial. USB tethering, mobile data
      * and Wi-Fi Direct interfaces are left out. Interface names, because a hotspot has no Network object.
      */
-    fun addresses(): List<String> = runCatching { NetworkInterface.getNetworkInterfaces().toList() }.getOrDefault(emptyList())
-        .filter { it.isUp && WIFI_NAME.containsMatchIn(it.name) }
-        .flatMap { it.inetAddresses.toList() }
-        .filterIsInstance<Inet4Address>()
-        .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
-        .mapNotNull { it.hostAddress }
+    fun addresses(): List<String> = own().mapNotNull { it.address.hostAddress }
+
+    private fun own(): List<InterfaceAddress> = runCatching { NetworkInterface.getNetworkInterfaces().toList() }.getOrDefault(emptyList())
+        .filter { runCatching { it.isUp }.getOrDefault(false) && WIFI_NAME.containsMatchIn(it.name) }
+        .flatMap { it.interfaceAddresses }
+        .filter { it.address is Inet4Address && !it.address.isLinkLocalAddress }
+
+    /** True when [addr] is in the subnet of this phone's Wi-Fi or hotspot. An address inside a Wi-Fi Direct group is not. */
+    fun isHere(addr: InetAddress): Boolean = own().any { sameSubnet(addr.address, it.address.address, it.networkPrefixLength.toInt()) }
 
     /** Dials all [addrs] at once and returns the first socket that connects, or null. Does not wait for the others. */
     suspend fun dial(addrs: List<String>, port: Int, limitMs: Int = 3_000): Socket? = coroutineScope {
@@ -62,6 +67,9 @@ class LanPath(context: Context) {
     }
 
     companion object {
+        internal fun sameSubnet(a: ByteArray, b: ByteArray, prefix: Int): Boolean =
+            a.size == b.size && prefix > 0 && (0 until prefix).all { i -> (a[i / 8].toInt() xor b[i / 8].toInt()) shr (7 - i % 8) and 1 == 0 }
+
         private val WIFI_NAME = Regex("^(wlan|swlan|ap|softap)\\d")
 
         /** Connects one socket, through [net] when given because mobile data may be the default network. Null when nobody answers. */
