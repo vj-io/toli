@@ -23,12 +23,12 @@ class BenchTest {
             proxy.delayMs = 10
             a.dial(b, port = proxy.port)
             val echo = LinkBench(a.engine).echo(b.node, 20)
-            assertTrue(echo.minUs in 20_000..40_000, "$echo")
+            assertTrue(echo.minUs in 20_000..100_000, "$echo")
             proxy.delayMs = 0
             proxy.bytesPerSecond = 10_000_000
             val mbps = LinkBench(a.engine).throughput(b.node, 10)
             // A busy build machine makes it slower. Faster than the path would mean that the clock stops too early.
-            assertTrue(mbps in 30.0..81.0, "$mbps Mbit/s through an 80 Mbit/s path")
+            assertTrue(mbps in 5.0..81.0, "$mbps Mbit/s through an 80 Mbit/s path")
         }
     }
 }

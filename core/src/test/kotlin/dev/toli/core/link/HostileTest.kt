@@ -113,6 +113,16 @@ class HostileTest {
         assertNull(b.link(a))
     }
 
+    @Test fun `a hello must name a session and speak this version`() = pair { a, b ->
+        Raw(a, b).use {
+            it.send(Frame.HELLO) { Hello(PathKind.LAN, 0, 0, longArrayOf(0, 0), "raw").put(this) }
+            assertTrue(it.refused())
+        }
+        Raw(a, b).use { it.send(Frame.HELLO) { put(99); put(ByteArray(40)) }; assertTrue(it.refused()) }
+        Raw(a, b).use { it.send(Frame.HELLO) { put(1) }; assertTrue(it.refused()) }
+        assertNull(b.link(a))
+    }
+
     @Test fun `garbage instead of TLS does no harm`() = pair { a, b ->
         repeat(20) { i -> Socket(LOCAL, b.server.localPort).use { runCatching { it.getOutputStream().write(Random(i).nextBytes(5_000)) } } }
         a.dial(b)

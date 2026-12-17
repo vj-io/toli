@@ -159,8 +159,8 @@ class LinkEngine(
         try {
             var kind: Byte = 0
             val w = limited(raw, HANDSHAKE_MS, lobby) { tls.open(raw, null).also { wire = it; kind = it.read(b) } }
+            synchronized(strangers) { strangers.remove(raw) } // newcomers must not push out a friend or a joiner who waits for the owner
             if (kind == Frame.JOIN) {
-                synchronized(strangers) { strangers.remove(raw) } // it may have to wait for the owner, without a thread
                 val proof = ByteArray(32).also(b::get)
                 val yes = admit(w.peer, proof, b.restAsText()) ?: return w.free()
                 limited(raw, HANDSHAKE_MS) {
@@ -183,6 +183,7 @@ class LinkEngine(
         val node = wire.peer.take(16)
         repeat(3) {
             val h = Hello.from(b)
+            if (h.epoch == 0L) throw ProtocolException("Hello without a session")
             val s = synchronized(sessions) {
                 val old = sessions[node]
                 when {
