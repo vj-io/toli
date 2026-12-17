@@ -8,6 +8,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.toli.core.job.JobEvent
+import dev.toli.core.model.LocalModels
 import dev.toli.crew.ui.BrainUi
 import dev.toli.crew.ui.PairingUi
 import dev.toli.crew.ui.Phase
@@ -40,7 +41,7 @@ class JobTest {
         val toli = (ins.targetContext.applicationContext as Toli).let { app -> lateinit var c: Controller; ins.runOnMainSync { c = app.controller }; c }
         ActivityScenario.launch(MainActivity::class.java).use {
             val crew = args.getString("toliCrew")
-            if (url != "none") ins.runOnMainSync { if (url == "local") toli.useLocalModel() else toli.setCloudModel(url!!, args.getString("toliModel") ?: "codex", "none") }
+            if (url != "none") ins.runOnMainSync { if (url == "local") { if (args.getString("toliModel") == "E4B") toli.brains.useLocal(LocalModels.E4B) else toli.useLocalModel() } else toli.setCloudModel(url!!, args.getString("toliModel") ?: "codex", "none") }
             if (url != "none") waitFor(120_000) { toli.state.value.brain is BrainUi.Ready }
             for (old in toli.state.value.history.filterNot { it.phase.ended }) { // A run that was cut off leaves its job behind.
                 ins.runOnMainSync { toli.openJob(old.id); toli.stopJob() }

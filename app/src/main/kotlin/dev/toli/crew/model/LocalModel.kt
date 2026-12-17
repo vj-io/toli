@@ -62,7 +62,7 @@ data class LocalStats(
 @OptIn(ExperimentalApi::class)
 class LocalModel(
     context: Context,
-    private val spec: ModelSpec,
+    val spec: ModelSpec,
     private val idleMs: Long = 5 * 60_000,
     private val readMem: () -> Mem = { parseMeminfo(File("/proc/meminfo").readText()) },
 ) : ModelClient {
