@@ -27,7 +27,6 @@ import dev.toli.core.prove.AppDriver
 import dev.toli.core.prove.LoadReport
 import dev.toli.core.prove.Outcome
 import dev.toli.core.sha256
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,38 +41,45 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.TimeoutException
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
-/** Phones in one JVM. Messages go through JSON like on the wire, in order per pair, a few milliseconds late. */
+/**
+ * Phones in one JVM, with the promises of the real LinkEngine: messages go through JSON, small ones keep their order, large ones too,
+ * and a small one overtakes a large one. One message holds at most 4 MB of text.
+ */
 class FakeNet(private val scope: CoroutineScope) {
     class Sent(val from: NodeId, val to: NodeId, val msg: CrewMsg)
     val links = HashMap<NodeId, FakeLink>()
     val sent = ArrayList<Sent>()
     /** Pairs that lose every message while both still believe in the session. */
     val silent = HashSet<Set<NodeId>>()
-    private val wires = HashMap<Pair<NodeId, NodeId>, Channel<Pair<String, ByteArray?>>>()
+    private val wires = HashMap<Triple<NodeId, NodeId, Boolean>, Channel<Pair<String, ByteArray?>>>()
 
     fun connect(a: NodeId, b: NodeId) {
         links.getValue(a).add(b); links.getValue(b).add(a)
     }
 
     fun cut(a: NodeId, b: NodeId) {
-        wires.remove(a to b)?.close(); wires.remove(b to a)?.close()
+        wires.keys.filter { setOf(it.first, it.second) == setOf(a, b) }.forEach { wires.remove(it)?.close() }
         links[a]?.drop(b); links[b]?.drop(a)
     }
 
     fun carry(from: NodeId, to: NodeId, msg: CrewMsg, blob: ByteArray?) {
+        val json = ToliJson.encodeToString(CrewMsg.serializer(), msg)
+        require(json.length <= 4 * 1024 * 1024) { "too large" }
         sent += Sent(from, to, msg)
-        wires.getOrPut(from to to) {
+        val large = json.length + (blob?.size ?: 0) > 16_384
+        wires.getOrPut(Triple(from, to, large)) {
             Channel<Pair<String, ByteArray?>>(Channel.UNLIMITED).also { wire ->
-                scope.launch { for ((text, bytes) in wire) { delay(5); if (setOf(from, to) !in silent) links[to]?.arrive(from, ToliJson.decodeFromString(CrewMsg.serializer(), text), bytes) } }
+                scope.launch { for ((text, bytes) in wire) { delay(if (large) 80 else 5); if (setOf(from, to) !in silent) links[to]?.arrive(from, ToliJson.decodeFromString(CrewMsg.serializer(), text), bytes) } }
             }
-        }.trySend(ToliJson.encodeToString(CrewMsg.serializer(), msg) to blob)
+        }.trySend(json to blob)
     }
 }
 
@@ -90,7 +96,7 @@ class FakeLink(private val net: FakeNet, override val self: NodeId) : CrewLink {
     }
     fun arrive(from: NodeId, msg: CrewMsg, blob: ByteArray?) {
         val m = Inbound(from, msg, blob)
-        if (msg is CrewMsg.Reply) asked.remove(msg.re)?.second?.complete(m)
+        if (msg is CrewMsg.Reply) asked.remove(msg.re)?.let { it.second.complete(m); return }
         check(inbox.tryEmit(m))
     }
     override suspend fun send(to: NodeId, msg: CrewMsg, blob: ByteArray?) {
@@ -102,11 +108,8 @@ class FakeLink(private val net: FakeNet, override val self: NodeId) : CrewLink {
         asked[msg.id] = to to answer
         try {
             send(to, msg, blob)
-            return withTimeout(timeoutMs) { answer.await() }
-        } catch (e: CancellationException) {
-            if (to in peers.value) net.carry(self, to, CrewMsg.Cancel(msg.id), null)
-            throw e
-        } finally { asked -= msg.id }
+            return withTimeoutOrNull(timeoutMs) { answer.await() } ?: throw TimeoutException("No answer from $to")
+        } finally { if (asked.remove(msg.id) != null && to in peers.value) net.carry(self, to, CrewMsg.Cancel(msg.id), null) }
     }
 }
 

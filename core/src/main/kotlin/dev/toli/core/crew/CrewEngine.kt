@@ -109,9 +109,12 @@ class CrewEngine(
 
     // Jobs
     private val views = LinkedHashMap<String, JobView>()
-    private val paused = HashSet<String>()
+    /** Jobs that wait for the user of this phone, and why. */
+    private val paused = HashMap<String, String>()
     /** What the user of this phone wants from the Lead and has not yet seen in the log. */
     private val pending = ArrayList<LogEntry>()
+    /** Jobs whose entries other phones have received from here. */
+    private val told = HashSet<String>()
     /** Finished jobs to test once more. */
     private val again = LinkedHashSet<String>()
 
@@ -156,7 +159,7 @@ class CrewEngine(
 
     fun start() {
         scope.launch { load() }
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { link.inbox.collect { receive(it) } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { link.inbox.collect { attempt { receive(it) } } }
         scope.launch { link.peers.collect { peersChanged(it) } }
         scope.launch { while (true) { beat(); delay(beatMs) } }
     }
@@ -170,7 +173,7 @@ class CrewEngine(
     /** Goes on with a stopped job: the same checks and code, new rounds, new budget. */
     fun retry(job: String) {
         scope.launch {
-            if (paused.remove(job)) wake.trySend(Unit)
+            if (paused.remove(job) != null) wake.trySend(Unit)
             views[job]?.takeIf { it.stopped != null }?.let { want(job, it.requests.last()) }
         }
     }
@@ -192,7 +195,7 @@ class CrewEngine(
             val crew = sessions()
             crew.forEach { post(it, CrewMsg.Leave("left")) }
             left += crew
-            paused += views.values.filterNot { it.over }.map { it.id }
+            views.values.filterNot { it.over }.forEach { paused[it.id] = "You left the crew that was working on this." }
             takeLead(term, sync = false)
         }
     }
@@ -218,7 +221,9 @@ class CrewEngine(
      */
     private fun want(job: String, event: JobEvent) {
         val wish = LogEntry(job, -1, term, clock(), self, views[job]?.log?.last()?.hash.orEmpty(), event)
-        if (lead == self) grant(self, wish) else { pending += wish; post(lead, CrewMsg.Log(listOf(wish))) }
+        if (lead == self) return grant(self, wish)
+        if (event !is JobEvent.Stopped || views[job]?.over != true) pending += wish // Stopping a new test run leaves no trace in the log, so it is said once.
+        post(lead, CrewMsg.Log(listOf(wish)))
     }
 
     private fun grant(from: NodeId, wish: LogEntry) {
@@ -241,13 +246,22 @@ class CrewEngine(
         interrupt(wish.job)
     }
 
-    /** True when the log already holds what was asked for. */
-    private fun granted(wish: LogEntry, view: JobView) =
-        if (wish.event is JobEvent.Done) view.log.dropWhile { it.hash != wish.prev }.drop(1).any { it.event is JobEvent.Proved }
-        else view.log.any { it.at == wish.at && it.event == wish.event }
+    /** True when the log holds what was asked for, or went past it: a late second tap on "stop" must not stop the retry. */
+    private fun granted(wish: LogEntry, view: JobView): Boolean {
+        val since = if (wish.prev.isEmpty()) view.log.drop(1) else view.log.dropWhile { it.hash != wish.prev }.drop(1)
+        return view.log.any { it.at == wish.at && it.event == wish.event } || since.map { it.event }.any {
+            when (val w = wish.event) {
+                is JobEvent.Done -> it is JobEvent.Proved
+                is JobEvent.Stopped -> it is JobEvent.Stopped || it is JobEvent.Done || it is JobEvent.Pinned
+                is JobEvent.Pinned -> it is JobEvent.Pinned && it.hash == w.hash
+                is JobEvent.Disputed -> it is JobEvent.Disputed && it.checkId == w.checkId
+                else -> false
+            }
+        }
+    }
 
     private fun remind() {
-        pending.removeAll { it.event is JobEvent.Done && clock() - it.at > WISH_MS }
+        pending.removeAll { it.event !is JobEvent.Pinned && clock() - it.at > WISH_MS }
         pending.forEach { post(lead, CrewMsg.Log(listOf(it))) }
     }
 
@@ -262,7 +276,7 @@ class CrewEngine(
         for (job in store.jobs()) {
             var view = JobView(job)
             for (e in attempt { store.read(job) }.getOrElse { emptyList() }) {
-                if (view.refuses(e) != null) { if (e.seq > 0) store.truncate(job, view.log.size); break }
+                if (view.refuses(e) != null) { if (e.seq > 0) attempt { store.truncate(job, view.log.size) }; break }
                 view += e
             }
             if (view.log.isNotEmpty()) views[job] = view
@@ -292,7 +306,7 @@ class CrewEngine(
         if (event is JobEvent.Proved) partial -= event.proof.version
         tries -= job
         shunned.clear()
-        sessions().forEach { post(it, CrewMsg.Log(listOf(entry))) }
+        sessions().forEach { sendLog(it, listOf(entry)) }
         publish()
     }
 
@@ -321,9 +335,14 @@ class CrewEngine(
             if (first > 0 && mayTruncate) post(from, CrewMsg.LogWant(job, 0))
             return false
         }
-        val view = mine.take(at).fold(JobView(job)) { v, e -> v + e }.extend(fresh).getOrElse { return false }
+        val shared = mine.take(at).fold(JobView(job)) { v, e -> v + e }
+        val view = shared.extend(fresh).getOrElse { return false }
         if (at < mine.size) store.truncate(job, at)
-        store.append(job, fresh)
+        try { store.append(job, fresh) } catch (e: Exception) { // Back to what is surely stored. The next entry shows the gap and fetches the rest.
+            if (at > 0) views[job] = shared else views -= job
+            attempt { store.truncate(job, at) }
+            throw e
+        }
         views[job] = view
         pending.removeAll { it.job == job && granted(it, view) }
         fresh.forEach { (it.event as? JobEvent.Proved)?.let { p -> partial -= p.proof.version } }
@@ -333,17 +352,34 @@ class CrewEngine(
 
     /** "I have everything before [CrewMsg.LogWant.fromSeq]." Answers with the rest, and with the entry before it so that a fork shows. */
     private fun receiveLogWant(from: NodeId, m: CrewMsg.LogWant) {
-        claims.getOrPut(from) { HashMap() }[m.job] = m.fromSeq
+        claims.getOrPut(from) { HashMap() }.let { if (it.size < 100) it[m.job] = m.fromSeq.coerceIn(0, 100_000) }
         val mine = views[m.job]?.log.orEmpty()
         if (m.fromSeq > mine.size && (lead == self || election?.isActive == true)) post(from, CrewMsg.LogWant(m.job, mine.size))
         sendLog(from, mine.drop((minOf(m.fromSeq, mine.size) - 1).coerceAtLeast(0)))
     }
 
-    private fun sendLog(to: NodeId, entries: List<LogEntry>) { if (entries.isNotEmpty()) post(to, CrewMsg.Log(entries)) }
+    /** In parts, because the link limits the size of one message. */
+    private fun sendLog(to: NodeId, entries: List<LogEntry>) {
+        told += (entries.firstOrNull() ?: return).job
+        var part = ArrayList<LogEntry>()
+        var size = 0
+        for (e in entries) {
+            val more = (e.event as? JobEvent.Built)?.bundle?.files?.values?.sumOf { it.length } ?: 10_000
+            if (part.isNotEmpty() && size + more > MAX_PART) { post(to, CrewMsg.Log(part)); part = ArrayList(); size = 0 }
+            part += e
+            size += more
+        }
+        post(to, CrewMsg.Log(part))
+    }
 
-    /** Jobs the crew knows about. Apps that this phone finished alone stay private. */
-    private fun JobView.shared() = !over || log.any { e ->
-        e.node != self || e.event is JobEvent.LeadChanged || (e.event as? JobEvent.Proved)?.proof?.by.let { it != null && it != self }
+    /** Jobs the crew knows about. Apps that this phone finished alone stay private. After a restart only the log can tell. */
+    private fun JobView.shared() = !over || id in told || log.any { e ->
+        e.node != self || when (val ev = e.event) {
+            is JobEvent.ChecksReady -> ev.by != self
+            is JobEvent.Proved -> ev.proof.by != self
+            is JobEvent.LeadChanged -> true
+            else -> false
+        }
     }
 
     // ---- Crew: status, roles, lead ----
@@ -376,6 +412,7 @@ class CrewEngine(
     private fun peersChanged(now: Map<NodeId, PeerLink>) {
         val gone = known.keys - now.keys
         val new = now.keys - known.keys
+        val leader = nameOf(lead)
         known = now
         for (node in gone) {
             outboxes.remove(node)?.cancel()
@@ -383,7 +420,7 @@ class CrewEngine(
             running.values.filter { it.first == node }.forEach { it.second.cancel() }
         }
         new.forEach { node -> statuses[self]?.let { post(node, CrewMsg.Status(it)) } }
-        if (lead in gone) elect("${nameOf(lead)} left")
+        if (lead in gone) elect("$leader left")
         wake.trySend(Unit)
         publish()
     }
@@ -421,7 +458,7 @@ class CrewEngine(
     private fun receiveRoster(from: NodeId, m: CrewMsg.Roster) {
         if (m.term !in term..MAX_TERM || (m.lead != from && from != lead)) return
         when {
-            m.lead == lead && lead != self -> { term = m.term; roles = m.roles; members = m.members; renewLease() }
+            m.lead == lead && lead != self -> { election?.cancel(); term = m.term; roles = m.roles; members = m.members; renewLease() }
             m.term > term -> if (m.lead == self) { roles = m.roles; takeLead(m.term, sync = true) } else follow(m)
             lead == self -> statuses[from]?.let { if (outranks(statuses[self] ?: status(), it)) raise(term + 1) } // Two Leads in one term: the stronger goes on in a new one.
         }
@@ -453,6 +490,7 @@ class CrewEngine(
         if (lead == self || election?.isActive == true) return
         lease?.cancel()
         val lost = lead
+        heard -= lost // Not here until it speaks again.
         election = scope.launch {
             val open = views.values.filterNot { it.over }
             val mine = open.sumOf { it.log.size }
@@ -481,7 +519,7 @@ class CrewEngine(
             }
             for (v in views.values.filterNot { it.over || it.id in paused }) {
                 val last = v.log.last()
-                if (last.node != self && (last.event as? JobEvent.LeadChanged)?.to != self) append(v.id, JobEvent.LeadChanged(last.node, self, why.ifEmpty { "${nameOf(last.node)} is not here" }))
+                if (last.node != self && (last.event as? JobEvent.LeadChanged)?.to != self) attempt { append(v.id, JobEvent.LeadChanged(last.node, self, why.ifEmpty { "${nameOf(last.node)} is not here" })) }
             }
             pending.toList().also { pending.clear() }.forEach { grant(self, it) }
             beat()
@@ -497,7 +535,7 @@ class CrewEngine(
         val to = next.entries.first { Role.LEAD in it.value }.key
         if (to == self) { roles = next; return }
         val why = if (myModel() == null) "${nameOf(to)} has a model" else "${nameOf(self)} is hot or low on battery"
-        for (v in views.values.filterNot { it.over }) append(v.id, JobEvent.LeadChanged(self, to, why))
+        for (v in views.values.filterNot { it.over }) attempt { append(v.id, JobEvent.LeadChanged(self, to, why)) }
         val handover = CrewMsg.Roster(term + 1, to, members, next)
         sessions().forEach { post(it, handover) }
         follow(handover)
@@ -516,7 +554,7 @@ class CrewEngine(
             again.removeAll { views[it]?.over != true }
             var todo: Pair<JobView, Next>? = again.firstOrNull()?.let { views.getValue(it) }?.let { it to Next.Prove(it.current!!, crew.holder(Role.PROVER), null) }
             for (v in views.values.filterNot { it.over }.sortedBy { v -> v.log.last { it.event is JobEvent.Pinned }.at }) {
-                val next = if (v.id in paused) Next.Wait("You left the crew that was working on this.") else nextStep(v, crew, limits, spentOn(v))
+                val next = paused[v.id]?.let { Next.Wait(it) } ?: nextStep(v, crew, limits, spentOn(v))
                 if (next is Next.Wait) waiting[v.id] = next.why else if (todo == null) todo = v to next
             }
             publish()
@@ -543,7 +581,7 @@ class CrewEngine(
         when {
             count < MAX_TRIES && (e as? ModelError)?.retryable != false -> delay(1_000L * count)
             again.remove(job) -> tries -= job // The old verdict stays.
-            else -> append(job, JobEvent.Stopped(plain(e)))
+            else -> attempt { append(job, JobEvent.Stopped(plain(e))) }.onFailure { paused[job] = "This phone cannot store the next step: ${it.message}" }
         }
     }
 
@@ -581,7 +619,7 @@ class CrewEngine(
     }
 
     private suspend fun build(view: JobView) {
-        val model = myModel() ?: throw AgentFailure(NO_MODEL)
+        val model = myModel() ?: throw ModelError(NO_MODEL, retryable = true)
         val from = clock()
         val base = view.bundle
         var planned = view.planned
@@ -649,13 +687,13 @@ class CrewEngine(
 
     /** Runs the lanes side by side, lanes of one phone one after the other. The first pass ends it. */
     private suspend fun race(view: JobView, race: Race, crew: Crew) {
-        var failure: Throwable? = null
+        val failures = ArrayList<Throwable>()
         coroutineScope {
             val over = CompletableDeferred<Unit>()
             val phones = race.lanes.filter { it.lane !in race.proofs }.groupBy { if (it.node in crew.phones && crew.canThink(it.node)) it.node else self }
             val runners = phones.map { (node, lanes) ->
                 launch {
-                    val passed = lanes.any { lane -> attempt { lane(view, race, lane, node) }.onFailure { failure = it }.getOrDefault(false) }
+                    val passed = lanes.any { lane -> attempt { lane(view, race, lane, node) }.onFailure { failures += it }.getOrDefault(false) }
                     if (passed) over.complete(Unit)
                 }
             }
@@ -665,8 +703,9 @@ class CrewEngine(
         }
         val now = views.getValue(view.id)
         val open = now.race ?: return
-        val kept = now.winner(open) ?: if (open.proofs.isNotEmpty()) now.bestOf(open, self) else throw failure ?: AgentFailure("No phone could write a fix.")
-        keep(view.id, kept)
+        // A model that answered with nothing useful has used its turn. The next round asks it differently. Any other trouble is tried again.
+        if (open.proofs.isEmpty() && failures.none { it is AgentFailure }) throw failures.firstOrNull() ?: AgentFailure("No phone could write a fix.")
+        keep(view.id, now.winner(open) ?: now.bestOf(open, self))
     }
 
     private suspend fun lane(view: JobView, race: Race, lane: Lane, node: NodeId): Boolean {
@@ -680,7 +719,7 @@ class CrewEngine(
             val reply = call(node, ask, THINK_MS).first as? CrewMsg.FixTried
             val bundle = reply?.bundle ?: throw WorkerFailed(node, reply?.error ?: "no fix")
             bundle.problem()?.let { throw WorkerFailed(node, "The fix cannot be used: $it.") }
-            if (bundle.hash == race.from) throw WorkerFailed(node, "The model changed nothing.")
+            if (bundle.hash == race.from) throw AgentFailure(reply.note)
             chargeFor(view, node, 1, bundle.files.values.sumOf(::tokensIn))
             append(view.id, JobEvent.Built(bundle.hash, bundle, node, reply.note.take(300), reply.model.take(200), reply.ms, race.round, lane.lane))
             bundle.hash
@@ -709,7 +748,7 @@ class CrewEngine(
 
     private fun agent(model: ModelClient, job: String) = Agent(model, io) { calls, tokens -> if (lead == self) charge(job, calls, tokens) }
 
-    private fun model(): ModelClient = myModel() ?: if (lead != self && statuses[lead]?.brain != null) Borrowed(statuses[lead]?.brain.orEmpty()) else throw AgentFailure(NO_MODEL)
+    private fun model(): ModelClient = myModel() ?: if (lead != self && statuses[lead]?.brain != null) Borrowed(statuses[lead]?.brain.orEmpty()) else throw ModelError(NO_MODEL, retryable = true)
 
     /** The Lead's model, used from here. The key stays on the Lead. */
     private inner class Borrowed(override val name: String) : ModelClient {
@@ -737,16 +776,11 @@ class CrewEngine(
         return supervisorScope {
             val asked = async { flush(to); link.ask(to, req, null, timeoutMs) }
             val watch = launch { while (present(to)) delay(beatMs); asked.cancel() }
-            try {
-                val answer = asked.await()
-                (answer.msg as? CrewMsg.Reply ?: throw WorkerFailed(to, "an unexpected answer")) to answer.blob
-            } catch (e: CancellationException) {
-                post(to, CrewMsg.Cancel(req.id))
-                currentCoroutineContext().ensureActive()
-                throw PeerGone(to) // Silent or too slow. Either way this step goes to another phone.
-            } finally {
-                watch.cancel()
-            }
+            val answer = attempt(alsoCancelled = true) { asked.await() } // The link tells the other phone when we stop waiting.
+            watch.cancel()
+            currentCoroutineContext().ensureActive()
+            val got = answer.getOrElse { throw PeerGone(to) } // Gone, silent or too slow. Either way this step goes to another phone.
+            (got.msg as? CrewMsg.Reply ?: throw WorkerFailed(to, "an unexpected answer")) to got.blob
         }
     }
 
@@ -789,6 +823,7 @@ class CrewEngine(
                 req.bundle.problem()?.let { throw AgentFailure("The app cannot be run: $it.") }
                 if (req.bundle.hash != req.version) throw AgentFailure("The app does not match its version.")
                 val me = status()
+                showJob?.cancel()
                 val proof = testing(req.version, self, req.checks) {
                     screen.withLock {
                         showing = Shown(req.job, req.version, false)
@@ -805,8 +840,12 @@ class CrewEngine(
                 req.bundle.problem()?.let { throw AgentFailure("The app cannot be changed: $it.") }
                 val model = model()
                 val failed = req.failure.results.mapNotNull { r -> req.checks.firstOrNull { it.id == r.checkId }?.let { it to r } }
-                val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy) { writing(req.job, it) }
-                CrewMsg.FixTried(req.id, draft.bundle, draft.note, model.name, clock() - since) to null
+                try {
+                    val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy) { writing(req.job, it) }
+                    CrewMsg.FixTried(req.id, draft.bundle, draft.note, model.name, clock() - since) to null
+                } catch (e: AgentFailure) { // The unchanged app says: tried, and nothing useful came out.
+                    CrewMsg.FixTried(req.id, req.bundle, e.message.orEmpty(), model.name, clock() - since) to null
+                }
             }
             is CrewMsg.Think -> {
                 if (lent >= MAX_LENT) throw AgentFailure("The Lead's model is busy.")
@@ -843,15 +882,15 @@ class CrewEngine(
     }
 
     private fun checked(from: NodeId, m: CrewMsg.Checked, shot: ByteArray?) {
-        m.result.shot?.let { if (shot != null) keepBlob(shot, it) }
         val view = views[m.job] ?: return
         if (view.live.none { it.id == m.result.checkId } || (m.version !in proving && view.proofOf(m.version) != null)) return
+        m.result.shot?.let { if (shot != null) keepBlob(shot, it) }
         val before = partial[m.version]?.takeIf { it.first == from }?.second.orEmpty()
         partial[m.version] = from to before.filter { it.checkId != m.result.checkId } + m.result
         publish()
     }
 
-    private fun keepBlob(bytes: ByteArray, hash: Hash): Boolean = (bytes.size <= MAX_BLOB && sha256(bytes) == hash).also { if (it) store.putBlob(bytes) }
+    private fun keepBlob(bytes: ByteArray, hash: Hash): Boolean = bytes.size <= MAX_BLOB && sha256(bytes) == hash && attempt { store.putBlob(bytes) }.isSuccess
 
     // ---- Plumbing ----
 
@@ -907,6 +946,7 @@ class CrewEngine(
         const val MAX_TRIES = 3
         const val MAX_LENT = 2
         const val MAX_BLOB = 4_000_000
+        const val MAX_PART = 1_000_000
     }
 }
 

@@ -103,6 +103,9 @@ class CrewTest {
         assertEquals("found it", view.races.single().built.getValue(1).note)
         assertEquals(listOf(LaneState.CANCELLED, LaneState.PASSED, LaneState.CANCELLED), rig.phones.getValue("a").state.lanes(job).map { it.state })
         assertTrue(rig.sent<CrewMsg.Cancel>("a", "c").isNotEmpty())
+        val asked = rig.net.sent.map { it.msg }.filterIsInstance<CrewMsg.TryFix>()
+        assertEquals(listOf(listOf("c2"), listOf("c2")), asked.map { t -> t.checks.map { it.id } }, "other phones hear only of failed checks")
+        assertTrue(asked.all { t -> t.failure.results.map { it.checkId } == listOf("c2") })
         delay(120_000)
         assertEquals(a.asked.size - 1, a.finished, "the Lead's own lane stopped writing")
         assertEquals(c.asked.size - 1, c.finished, "the other lane stopped writing")
@@ -369,6 +372,107 @@ class CrewTest {
             assertEquals("a", a.view(job).proofs.single().by)
             assertEquals(listOf(Role.LEAD, Role.STAGE, Role.PROVER), a.state.phones.first().roles)
         }
+    }
+
+    @Test fun `a Prover that is there but never answers is replaced`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        b.driver.msPerCheck = 60 * 60_000L
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a")
+        assertEquals("a", a.view(job).proofs.single().by)
+        assertEquals(2, a.state.phones.size)
+        assertEquals(0, b.driver.users, "its test run was cancelled")
+    }
+
+    @Test fun `silence of any length leaves one Lead and one Done`() = runTest(timeout = kotlin.time.Duration.parse("3m")) {
+        var takeovers = 0; var runs = 0
+        for (gap in 3_000L..10_000L step 250) {
+            val rig = trio(ScriptModel("ma", msPerPiece = 400, answer = script()), ScriptModel("mb", answer = script()), ScriptModel("mc", answer = script()))
+            val job = rig.phones.getValue("a").engine.ask(REQUEST, "en")
+            rig.until("a writes") { rig.phones.getValue("a").state.code != null }
+            rig.net.silent += setOf(setOf("a", "b"), setOf("a", "c"))
+            delay(gap)
+            rig.net.silent.clear()
+            rig.done(job, "a", "b", "c")
+            rig.until("all agree after $gap ms", 30_000) { rig.phones.values.let { all -> all.map { it.state.lead }.toSet().size == 1 && all.map { it.log(job) }.toSet().size == 1 } }
+            assertEquals(1, rig.phones.getValue("a").events(job).count { it is JobEvent.Done }, "after $gap ms")
+            rig.checkLogs("a", "b", "c")
+            runs++
+            if (rig.phones.getValue("a").events(job).any { it is JobEvent.LeadChanged }) takeovers++
+            rig.phones.values.toList().forEach { it.kill(true) }
+        }
+        assertTrue(takeovers in 1 until runs, "$takeovers of $runs gaps led to a takeover")
+    }
+
+    @Test fun `a stop that came too late does not stop the next round`() = runTest {
+        val rig = pair(ScriptModel("ma", msPerPiece = 400, answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = b.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        b.engine.stop(job); delay(3); b.engine.stop(job)
+        rig.until("stopped") { b.view(job).stopped != null }
+        rig.until("the model call ends at once", 50) { a.state.code == null }
+        b.engine.retry(job)
+        rig.done(job, "a", "b")
+        b.engine.stop(job)
+        delay(3_000)
+        b.engine.change(job, "Make it blue")
+        rig.until("changed") { a.view(job).requests.size == 2 && a.view(job).over }
+        assertEquals(JobPhase.DONE, a.view(job).phase)
+        assertEquals(1, a.events(job).count { it is JobEvent.Stopped })
+    }
+
+    @Test fun `a wish that arrives twice is granted once`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val text = "Make it blue"
+        val wish = LogEntry(job, -1, 0, rig.now, "b", b.log(job).last().hash, JobEvent.Pinned(text, sha256(text), "en"))
+        repeat(2) { b.link.send("a", CrewMsg.Log(listOf(wish))) }
+        rig.until("changed") { a.view(job).requests.size == 2 && a.view(job).over }
+        assertEquals(2, a.events(job).count { it is JobEvent.Pinned })
+    }
+
+    @Test fun `two phones that finished the same job apart agree again`() = runTest {
+        val rig = Rig(this)
+        val a = rig.phone("a", ScriptModel("ma", msPerPiece = 1_500, answer = script()), 12_000)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        val b = rig.phone("b", ScriptModel("mb", msPerPiece = 1, answer = script()), 16_000) // Stronger, so it leads afterwards.
+        rig.net.connect("a", "b")
+        rig.until("b has the log") { b.log(job).size >= 3 }
+        rig.net.silent += setOf("a", "b")
+        rig.until("both are done") { a.view(job).over && b.view(job).over }
+        assertTrue(a.log(job) != b.log(job))
+        assertTrue(a.events(job).none { it is JobEvent.LeadChanged || it is JobEvent.Proved && it.proof.by != "a" })
+        rig.net.silent.clear()
+        rig.until("they agree", 30_000) { a.log(job) == b.log(job) }
+        assertEquals(1, a.events(job).count { it is JobEvent.Done })
+    }
+
+    @Test fun `a copy that cannot be stored is fetched again`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val b = rig.phones.getValue("b"); var full = 2
+        b.store.onAppend = { _, e -> if (e.event is JobEvent.Built && full-- > 0) error("No space left") }
+        val job = rig.phones.getValue("a").engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        assertTrue(full <= 0)
+        assertEquals(rig.phones.getValue("a").log(job), b.log(job))
+        assertEquals(b.log(job), b.store.read(job))
+    }
+
+    @Test fun `a long log reaches a new phone in parts`() = runTest {
+        var n = 0
+        val filler = "// " + "y".repeat(190_000)
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("ma", msPerPiece = 0, answer = script("broken:total\n$filler") { "=== app.js\nbroken:total ${n++}\n$filler\n=== END" }), 12_000, limits = dev.toli.core.job.Limits(outputTokens = 10_000_000))
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("stopped") { a.view(job).over }
+        a.engine.change(job, "Make it blue")
+        rig.until("working again") { !a.view(job).over }
+        rig.phone("b")
+        rig.net.connect("a", "b")
+        rig.until("b has everything") { rig.phones.getValue("b").log(job).size >= 24 }
+        val sizes = rig.sent<CrewMsg.Log>("a", "b").map { m -> dev.toli.core.ToliJson.encodeToString(CrewMsg.serializer(), m.msg).length }
+        assertTrue(sizes.max() < 1_500_000 && sizes.sum() > 1_200_000, "$sizes")
+        assertEquals(a.log(job).take(24), rig.phones.getValue("b").log(job).take(24))
     }
 
     @Test fun `a Prover whose model fails does not stop the job`() = runTest {
