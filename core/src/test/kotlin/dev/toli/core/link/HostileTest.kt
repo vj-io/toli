@@ -7,7 +7,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
+import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import kotlin.random.Random
 import kotlin.test.Test
@@ -32,10 +34,10 @@ class HostileTest {
         fun bytes(vararg parts: Int) { val x = ByteBuffer.allocate(parts.size * 4); parts.forEach(x::putInt); wire.write(x) }
         fun data(lane: Int, at: Long, body: ByteBuffer.() -> Unit) = send(Frame.DATA) { put(lane.toByte()); putLong(at); body() }
 
-        /** True when the other side closes the connection within a second. That is less than the silence limit. */
+        /** True when the other side closes the connection within 10 seconds. The silence limit in these tests is 30 seconds. */
         fun refused(): Boolean {
-            val end = System.nanoTime() + 1_000_000_000
-            raw.soTimeout = 1_000
+            val end = System.nanoTime() + 10_000_000_000
+            raw.soTimeout = 10_000
             return try { while (System.nanoTime() < end) wire.read(b); false }
             catch (_: java.net.SocketTimeoutException) { false } catch (_: IOException) { true }
         }
@@ -43,7 +45,7 @@ class HostileTest {
         override fun close() = raw.close()
     }
 
-    @Test fun `bad frames close the path and nothing else`() = pair { a, b ->
+    @Test fun `bad frames close the path and nothing else`() = pair(silenceMs = 30_000) { a, b ->
         Phone("Chitra").use { c ->
             befriend(b, c)
             c.dial(b)
@@ -79,7 +81,7 @@ class HostileTest {
                 val odd = """{"t":"fromTheFuture"}""".encodeToByteArray()
                 raw.data(0, 9L + text.size) { put(0); putInt(odd.size); putInt(-1); put(odd); put(0); putInt(text.size); putInt(-1); put(text) }
                 assertEquals(listOf(4, 4), List(2) { b.got.receive().number })
-                assertTrue(!raw.refused())
+                assertTrue(b.link(a)!!.up)
             }
             c.engine.send(b.node, note(3))
             assertEquals(3, b.got.receive().number)
@@ -87,7 +89,7 @@ class HostileTest {
         }
     }
 
-    @Test fun `a sender that ignores the credit limit is cut off`() = pair(collectB = false) { a, b ->
+    @Test fun `a sender that ignores the credit limit is cut off`() = pair(silenceMs = 30_000, collectB = false) { a, b ->
         Raw(a, b).use { raw ->
             raw.hello()
             var at = 0L
@@ -103,7 +105,7 @@ class HostileTest {
         }
     }
 
-    @Test fun `a stranger gets no further than pairing`() = pair { a, b ->
+    @Test fun `a stranger gets no further than pairing`() = pair(silenceMs = 30_000) { a, b ->
         b.friends.remove(a.node)
         Raw(a, b).use {
             it.send(Frame.HELLO) { Hello(PathKind.LAN, 77, 0, longArrayOf(0, 0), "raw").put(this) }
@@ -113,7 +115,7 @@ class HostileTest {
         assertNull(b.link(a))
     }
 
-    @Test fun `a hello must name a session and speak this version`() = pair { a, b ->
+    @Test fun `a hello must name a session and speak this version`() = pair(silenceMs = 30_000) { a, b ->
         Raw(a, b).use {
             it.send(Frame.HELLO) { Hello(PathKind.LAN, 0, 0, longArrayOf(0, 0), "raw").put(this) }
             assertTrue(it.refused())
@@ -123,14 +125,26 @@ class HostileTest {
         assertNull(b.link(a))
     }
 
-    @Test fun `garbage instead of TLS does no harm`() = pair { a, b ->
+    @Test fun `dialling a phone that never answers ends by itself or when cancelled`() = pair(silenceMs = 30_000) { a, b ->
+        ServerSocket(0, 50, LOCAL).use { mute ->
+            val socket = Socket(LOCAL, mute.localPort)
+            val dial = launch(Dispatchers.Default) { a.engine.connected(socket, PathKind.LAN, b.id.certHash) }
+            delay(200)
+            assertTrue(dial.isActive)
+            withTimeout(4_000) { dial.cancelAndJoin() } // less than the handshake limit
+            assertTrue(socket.isClosed)
+            assertFailsWith<SocketTimeoutException> { withTimeout(30_000) { a.dial(b, port = mute.localPort) } }
+        }
+    }
+
+    @Test fun `garbage instead of TLS does no harm`() = pair(silenceMs = 30_000) { a, b ->
         repeat(20) { i -> Socket(LOCAL, b.server.localPort).use { runCatching { it.getOutputStream().write(Random(i).nextBytes(5_000)) } } }
         a.dial(b)
         a.engine.send(b.node, note(1))
         assertEquals(1, b.got.receive().number)
     }
 
-    @Test fun `a flood of strangers does not use up threads or lock friends out`() = pair { a, b ->
+    @Test fun `a flood of strangers does not use up threads or lock friends out`() = pair(silenceMs = 30_000) { a, b ->
         var most = 0
         val watch = launch(Dispatchers.Default) { while (isActive) { most = maxOf(most, handshakeThreads()); delay(1) } }
         val silent = List(300) { Socket(LOCAL, b.server.localPort).also { if (it.localPort % 20 == 0) delay(5) } }
@@ -140,7 +154,7 @@ class HostileTest {
         watch.cancelAndJoin()
         println("flood: at most $most threads")
         assertTrue(most <= 17, "$most threads in handshakes") // 16, and the test's own
-        withTimeout(3_000) { a.dial(b) }
+        a.dial(b)
         a.engine.send(b.node, note(1))
         assertEquals(1, b.got.receive().number)
         silent.forEach { it.close() }

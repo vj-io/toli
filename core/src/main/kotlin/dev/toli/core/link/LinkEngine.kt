@@ -15,6 +15,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -32,6 +33,7 @@ import java.io.IOException
 import java.net.ProtocolException
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -75,11 +77,13 @@ class LinkEngine(
     internal val waitNs = waitMs * 1_000_000
     internal val bulkDelayNs = bulkDelayMs * 1_000_000
 
-    /** Blocking sockets take two threads per path and one per unfinished handshake. Heartbeats run here too, because other work in the app may fill Dispatchers.Default. */
-    private val io = Dispatchers.IO.limitedParallelism(256)
+    /** For blocking sockets: two threads per path and one per unfinished handshake. */
+    internal val io = Dispatchers.IO.limitedParallelism(256)
     /** Strangers never hold more threads than this, however fast they come. */
     private val lobby = io.limitedParallelism(MAX_STRANGERS)
-    internal val scope = CoroutineScope(SupervisorJob() + io)
+    /** For heartbeats, time limits and delivery. Not [io], which sockets may fill, and not Dispatchers.Default, which the app may fill. */
+    private val calm = Dispatchers.IO.limitedParallelism(8)
+    internal val scope = CoroutineScope(SupervisorJob() + calm)
     private val doors = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + io)
     private val tls = Tls(identity)
     private val sessions = ConcurrentHashMap<NodeId, Session>()
@@ -141,7 +145,7 @@ class LinkEngine(
 
     /** Cancelling the returned job closes [server]. */
     override fun accept(server: ServerSocket, kind: PathKind): Job = doors.launch {
-        val closer = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { server.close() } }
+        val closer = launch(calm, CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { server.close() } }
         while (isActive && !server.isClosed) {
             val raw = try { server.accept() } catch (_: IOException) { delay(50); continue } // closed, or out of file handles for now
             synchronized(strangers) {
@@ -249,8 +253,12 @@ class LinkEngine(
     /** Runs blocking socket work. Closes the socket when time is up or the caller is cancelled, which ends the work. */
     private suspend fun <T> limited(raw: Socket, ms: Long, on: CoroutineDispatcher = io, work: () -> T): T = withContext(on) {
         var done = false
-        val guard = launch(io, CoroutineStart.UNDISPATCHED) { try { delay(ms) } finally { if (!done) raw.close() } }
-        try { work().also { done = true } } finally { guard.cancel() }
+        var late = false
+        val guard = launch(calm, CoroutineStart.UNDISPATCHED) { try { delay(ms); late = true } finally { if (!done) raw.close() } }
+        try { work().also { done = true } } catch (e: IOException) {
+            ensureActive() // a cancelled caller sees its cancellation, not the closed socket
+            throw if (late) SocketTimeoutException("The other phone did not answer in time") else e
+        } finally { guard.cancel() }
     }
 
     override fun dropPath(node: NodeId, kind: PathKind) { sessions[node]?.drop(kind) }
