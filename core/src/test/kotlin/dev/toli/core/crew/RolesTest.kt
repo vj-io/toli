@@ -29,6 +29,8 @@ class RolesTest {
         Row("a fourth, hot phone rests", listOf(phone("a", 12_000), phone("b", 8_000), phone("c", 6_000), phone("d", 4_000, thermal = 3)), emptyMap(), abc + ("d" to emptyList())),
         Row("a stronger phone that joins does not take the lead", listOf(phone("a", 8_000), phone("b", 6_000), phone("c", 16_000)), ab, abc),
         Row("the only model takes the lead", listOf(phone("a", brain = null), phone("b")), ab, mapOf("a" to listOf(STAGE, PROVER), "b" to listOf(LEAD))),
+        Row("a cloud model takes the lead from a local one", listOf(phone("a", local = true), phone("c")), ab, mapOf("a" to listOf(STAGE, PROVER), "c" to listOf(LEAD))),
+        Row("a tired phone with a cloud model waits until it has recovered", listOf(phone("a", local = true), phone("b", thermal = 2)), ab, ab),
         Row("a hot Lead hands over", listOf(phone("a", thermal = 3), phone("b")), ab, mapOf("a" to listOf(STAGE, PROVER), "b" to listOf(LEAD))),
         Row("a hot Lead with the only model stays", listOf(phone("a", thermal = 4), phone("b", brain = null)), ab, ab),
         Row("a low Lead on a charger stays", listOf(phone("a", battery = 5, charging = true), phone("b")), ab, ab),

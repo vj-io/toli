@@ -436,6 +436,7 @@ class CrewEngine(
                     post(m.from, roster())
                     views.values.filterNot { it.over }.forEach { sendLog(m.from, it.log) }
                 }
+                giveWay()
             }
             is CrewMsg.Roster -> receiveRoster(m.from, msg)
             is CrewMsg.Leave -> {
@@ -539,6 +540,14 @@ class CrewEngine(
         val handover = CrewMsg.Roster(term + 1, to, members, next)
         sessions().forEach { post(it, handover) }
         follow(handover)
+    }
+
+    /** A slow step of a model on this phone is given up when a phone with a cloud model can lead. [drive] then hands the lead over. */
+    private fun giveWay() {
+        val job = busy?.job ?: return
+        if (lead != self || myModel()?.local != true) return
+        val next = assignRoles(here().values, roles).entries.first { Role.LEAD in it.value }.key
+        if (next != self && statuses[next]?.brainIsLocal == false) interrupt(job)
     }
 
     private fun crew(): Crew = if (lead == self) Crew(self, roles, here() - shunned) else Crew(lead, roles, statuses.filterKeys { it in roles || it == self })

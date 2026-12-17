@@ -170,6 +170,23 @@ class OpenAiClientTest {
         }
     }
 
+    @Test fun `a used up limit is named, also when it comes inside the stream`() {
+        val body = """{"error":{"message":"You exceeded your current quota $KEY","code":"insufficient_quota"}}"""
+        TestServer { Resp(429, body, mapOf("Retry-After" to "0")) }.use { s ->
+            val e = errOf { client(s).all() }
+            assertContains(e.message!!, "used up"); assertFalse(e.retryable); assertFalse(KEY in e.message!!)
+            assertEquals(3, s.requests.size, "some services call a short pause a quota, so it still tries again")
+        }
+        TestServer { Resp(headers = STREAM, pieces = listOf(ev("""{"error":{"message":"You've hit your usage limit."}}""").toByteArray())) }.use { s ->
+            val e = errOf { client(s).all() }
+            assertContains(e.message!!, "used up"); assertFalse(e.retryable)
+        }
+        TestServer { Resp(headers = STREAM, pieces = listOf(ev("""{"error":{"message":"Overloaded"}}""").toByteArray())) }.use { s ->
+            val e = errOf { client(s).all() }
+            assertContains(e.message!!, "reported an error"); assertTrue(e.retryable)
+        }
+    }
+
     @Test fun `5xx is retried and then succeeds`() {
         var n = 0
         TestServer { if (n++ < 2) Resp(503, "{}") else Resp(headers = STREAM, pieces = listOf((ev(chunk("back", "stop")) + "data: [DONE]\n").toByteArray())) }.use { s ->

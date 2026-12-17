@@ -83,6 +83,23 @@ class CrewTest {
         }
     }
 
+    @Test fun `a phone with a cloud model takes over from a slow model in the middle of a step`() = runTest {
+        val slow = ScriptModel("small", msPerPiece = 60_000, local = true, answer = script())
+        val rig = Rig(this)
+        val a = rig.phone("a", slow, 8_000)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("the slow model works") { slow.asked.size == 1 }
+        val b = rig.phone("b", ScriptModel("cloud", answer = script()), 8_000)
+        rig.connectAll()
+        val joined = rig.now
+        rig.done(job, "a", "b")
+        assertTrue(rig.now - joined < 60_000, "took ${rig.now - joined} ms")
+        assertEquals("b", a.state.lead)
+        assertEquals(0, slow.finished, "the slow step was given up")
+        assertEquals("b", a.view(job).log.map { it.event }.all<JobEvent.LeadChanged>().single().to)
+        rig.checkLogs("a", "b")
+    }
+
     @Test fun `in a fix race a phone's own model works beside a local Lead, but not instead of a cloud model`() = runTest {
         for (leadLocal in listOf(false, true)) {
             val own = ScriptModel("small", local = true, answer = lanes("", patch("broken:total", "good()", "found it")))

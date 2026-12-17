@@ -1,6 +1,8 @@
 package dev.toli.crew.runtime
 
+import android.app.ActivityManager
 import android.graphics.BitmapFactory
+import android.os.Debug
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -12,13 +14,20 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.get
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
 import dev.toli.core.job.Step
 import dev.toli.core.job.Step.*
+import dev.toli.core.model.LocalModels
+import dev.toli.core.model.ModelMessage
+import dev.toli.core.model.ModelRequest
 import dev.toli.core.prove.Outcome
+import dev.toli.crew.model.LocalModel
+import java.util.concurrent.CountDownLatch
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -26,6 +35,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,10 +44,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
-import java.util.concurrent.CountDownLatch
-import kotlin.coroutines.resume
 
 @RunWith(AndroidJUnit4::class)
 class WebAppDriverTest {
@@ -50,7 +61,27 @@ class WebAppDriverTest {
         screen.onActivity { driver = WebAppDriver(it); stage = driver.view as ViewGroup; it.setContentView(stage) }
     }
 
-    @After fun shut() { runBlocking { driver.close() }; screen.close() }
+    @After fun shut() {
+        model?.let { m ->
+            val free = ActivityManager.MemoryInfo().also(InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(ActivityManager::class.java)::getMemoryInfo)
+            note("after ${name.methodName}: model loaded ${m.stats.value.loaded}, Toli ${Debug.getPss() / 1024} MB, phone ${free.availMem shr 20} MB free, short of memory ${free.lowMemory}")
+        }
+        runBlocking { driver.close() }; screen.close()
+    }
+
+    @get:Rule val name = TestName()
+
+    /** With `-e toliModel E2B` every test runs while the model on this phone is in memory, as in a job without a computer. */
+    companion object {
+        private var model: LocalModel? = null
+        @BeforeClass @JvmStatic fun loadModel() {
+            if (InstrumentationRegistry.getArguments().getString("toliModel") != "E2B") return
+            model = LocalModel(InstrumentationRegistry.getInstrumentation().targetContext, LocalModels.E2B)
+            runBlocking { model!!.stream(ModelRequest("Answer briefly.", listOf(ModelMessage("user", "Say hello.")), maxTokens = 8)).collect {} }
+            note("model: ${model!!.stats.value}")
+        }
+        @AfterClass @JvmStatic fun dropModel() { model?.unload() }
+    }
 
     private fun run(app: AppBundle, vararg steps: Step): Outcome = runBlocking { driver.load(app); driver.run(Check("c", "check", steps = steps.toList())) }
     private fun web() = stage.getChildAt(0) as WebView
@@ -149,7 +180,7 @@ class WebAppDriverTest {
         val r = run(fixture("greedy.html"), Tap("go"), ExpectVisible("go")).result
         note("greedy: $r")
         assertFalse(r.pass)
-        assertTrue(r.got, r.got in listOf("The app crashed", "Android stopped the app, perhaps because it used too much memory", "The app froze and did not answer for 4 seconds"))
+        assertTrue(r.got, r.got == "The app crashed" || r.got == "The app froze and did not answer for 4 seconds" || "The whole browser process ended" in r.got!!)
         stillWorks()
     }
 
@@ -163,17 +194,31 @@ class WebAppDriverTest {
     }
 
     /** Android stops pages when the phone is short of memory. terminate() ends the page in the same way, seen from the driver. */
-    @Test fun aPageStoppedByAndroidGetsOneMoreTry(): Unit = runBlocking {
-        fun stop() = screen.onActivity { WebViewCompat.getWebViewRenderProcess(web())!!.terminate() }
+    @Test fun aPageStoppedByAndroidIsTriedAgain(): Unit = runBlocking {
+        var last: WebView? = null
+        suspend fun stopNext() {
+            while (true) {
+                delay(20)
+                val w = withContext(Dispatchers.Main) { (stage.getChildAt(0) as? WebView)?.takeIf { it !== last && it.progress == 100 && "toli.invalid" in it.url.orEmpty() } }
+                if (w != null) { last = w; break }
+            }
+            delay(300)
+            withContext(Dispatchers.Main) { WebViewCompat.getWebViewRenderProcess(last!!)!!.terminate() }
+        }
         val check = Check("c", "check", steps = listOf(Wait(1500), ExpectVisible("add")))
         driver.load(fixture("wrong.html"))
-        val once = async(Dispatchers.Default) { driver.run(check) }
-        delay(700); stop()
-        once.await().passes()
-        val twice = async(Dispatchers.Default) { driver.run(check) }
-        delay(700); stop()
-        delay(1700); stop()
-        twice.await().fails(0, "The app keeps running", "Android stopped the app, perhaps because it used too much memory")
+        last = null
+        val fine = async(Dispatchers.Default) { driver.run(check) }
+        repeat(2) { stopNext() }
+        fine.await().passes()
+        last = null
+        val bad = async(Dispatchers.Default) { driver.run(check) }
+        repeat(3) { stopNext() }
+        val r = bad.await().result
+        note("stopped: $r")
+        assertEquals(listOf(false, 0, "The app keeps running"), listOf(r.pass, r.failedStep, r.expected))
+        val said = Regex("The browser stopped the app, not Android, and gave no reason\\. The whole browser process ended, not only the page\\. Memory: app (\\d+ MB|not measured by the phone), Toli (\\d+) MB, phone (\\d+) MB free of (\\d+) MB\\. This happened 3 times in a row").matchEntire(r.got!!)
+        assertTrue(r.got, said != null && said.groupValues[2].toInt() > 20 && said.groupValues[3].toInt() in 1 until said.groupValues[4].toInt())
         stillWorks()
     }
 
@@ -221,8 +266,8 @@ class WebAppDriverTest {
                 }
                 stage.addView(plain)
             }
-            runBlocking { delay(1500); withContext(Dispatchers.Main) { plain.evaluateJavascript("document.querySelector('[data-testid=go]').click()", null) }; delay(4000) }
-            note("control heard ${ears.heard}")
+            runBlocking { delay(1500); withContext(Dispatchers.Main) { plain.evaluateJavascript("document.querySelector('[data-testid=go]').click()", null) }; delay(5000) }
+            note("control heard ${ears.heard} with networks ${ears.networks}")
             assertTrue("${ears.heard}", ears.heard.containsAll(listOf("fetch", "xhr", "beacon", "socket", "image", "script", "style", "frame", "form", "ping", "preconnect", "prefetch", "worker", "workersocket", "framefetch", "udp")))
             screen.onActivity { stage.removeView(plain); plain.destroy() }
         }

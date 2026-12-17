@@ -18,6 +18,7 @@ import dev.toli.crew.ui.BrainUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -26,7 +27,12 @@ import java.io.File
 import java.net.URI
 
 /** The one model this phone thinks with: a cloud endpoint, the model on the phone, or none. */
-class Brains(private val context: Context, private val scope: CoroutineScope, private val onSpendWarning: (SpendStatus) -> Unit) {
+class Brains(
+    private val context: Context, private val scope: CoroutineScope,
+    /** True while a job is running; the one-time speed test of the phone's model never starts then. */
+    private val busy: () -> Boolean = { false },
+    private val onSpendWarning: (SpendStatus) -> Unit,
+) {
     private val store = BrainStore(context)
     private val dir = LocalModel.modelDir(context)
     private val pick = pickLocalModel(parseMeminfo(File("/proc/meminfo").readText()))
@@ -39,6 +45,7 @@ class Brains(private val context: Context, private val scope: CoroutineScope, pr
     @Volatile private var prices = emptyMap<String, Price>()
     private var download: ModelDownload? = null
     private var loading: Job? = null
+    private var speedTest: Job? = null
 
     init {
         scope.launch {
@@ -86,8 +93,19 @@ class Brains(private val context: Context, private val scope: CoroutineScope, pr
         if (!ModelDownload.verified(spec, dir)) return download()
         if ((client as? LocalModel)?.name != spec.id) (client as? LocalModel)?.unload()
         store.brain = Brain.LOCAL
-        client = client as? LocalModel ?: LocalModel(context, spec)
+        val model = client as? LocalModel ?: LocalModel(context, spec).also { client = it }
         ui.value = BrainUi.Ready(spec.id, local = true)
+        if (model.gpuVerdict == null) testSpeed(model)
+    }
+
+    /** Once per model and app version, in the background: finds out whether the GPU gives the same text and is faster. Shows nothing. */
+    private fun testSpeed(model: LocalModel) {
+        if (speedTest?.isActive == true) return
+        speedTest = scope.launch(Dispatchers.Default) {
+            delay(30_000) // let the app settle first
+            while (busy() || client !== model) delay(15_000) // a job may be running; try again later
+            model.selfTestGpu()
+        }
     }
 
     fun download() {

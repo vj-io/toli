@@ -2,7 +2,12 @@ package dev.toli.crew.runtime
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.content.pm.PackageManager
+import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -44,12 +49,30 @@ class RunActivityTest {
         while (!ok()) { assertTrue("Timed out: $what", SystemClock.elapsedRealtime() < end); SystemClock.sleep(50) }
     }
     private fun node(text: String): AccessibilityNodeInfo? = device.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.firstOrNull()
-    private fun press(text: String) {
-        runCatching { until("$text on screen") { node(text) != null } }.onFailure { e ->
-            val r = device.rootInActiveWindow; fun t(n: AccessibilityNodeInfo?): String = if (n == null) "" else "${n.text ?: ""}|" + (0 until n.childCount).joinToString("") { t(n.getChild(it)) }
-            note("on screen instead: ${r?.packageName} ${if (r?.packageName == context.packageName) t(r) else ""}"); throw e
-        }
+    private fun ActivityScenario<RunActivity>.press(text: String) {
+        runCatching { until("$text on screen") { node(text) != null } }.onFailure { describe(); throw it }
         assertTrue(node(text)!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    /** Says why a dialog may be missing: the state of the phone, the windows, the activity and the page. Of other apps only the package name. */
+    private fun ActivityScenario<RunActivity>.describe() {
+        fun words(n: AccessibilityNodeInfo?): String = if (n == null) "" else n.text?.let { "$it|" }.orEmpty() + (0 until n.childCount).joinToString("") { words(n.getChild(it)) }
+        val m = ActivityManager.MemoryInfo().also(context.getSystemService(ActivityManager::class.java)::getMemoryInfo)
+        note("lit ${context.getSystemService(PowerManager::class.java).isInteractive}, locked ${context.getSystemService(KeyguardManager::class.java).isKeyguardLocked}, short of memory ${m.lowMemory}, free ${m.availMem shr 20} MB")
+        device.serviceInfo = device.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        SystemClock.sleep(300)
+        note("window in front: ${device.rootInActiveWindow?.packageName}")
+        for (w in device.windows) w.root.let { r -> note("window type ${w.type} focused ${w.isFocused} ${r?.packageName} ${if (r?.packageName == context.packageName) words(r) else ""}") }
+        note("activity $state")
+        if (state != Lifecycle.State.DESTROYED) {
+            onActivity { a ->
+                val w = find(a.findViewById(android.R.id.content))
+                note("activity finishing ${a.isFinishing}, window focus ${a.hasWindowFocus()}, page ${w?.progress}% ${w?.width}x${w?.height}")
+            }
+            note("page: " + runCatching { ask("[document.readyState,document.hasFocus(),document.visibilityState,typeof toliAsk,document.querySelector('b')?.textContent,document.querySelector('p')?.textContent].join(' ')") }.getOrElse { "no answer, $it" })
+        }
+        if (Build.VERSION.SDK_INT >= 30) for (e in context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 4))
+            note("ended ${(System.currentTimeMillis() - e.timestamp) / 1000} s ago: ${e.processName.substringAfter(':')} reason ${e.reason} status ${e.status} ${e.description} rss ${e.rss / 1024} MB")
     }
 
     private val counter = page("<p></p><script>localStorage.n=+(localStorage.n||0)+1;document.querySelector('p').textContent=localStorage.n</script>")
@@ -85,13 +108,13 @@ class RunActivityTest {
     @Test fun motionSensorsNeedTheOwner() {
         launchRun("shake", "Shake", shaker).use { s ->
             until("question") { node("Let “Shake” use the motion sensors?") != null }
-            press("Don't allow")
+            s.press("Don't allow")
             until("answer") { s.ask("document.querySelector('b').textContent") == "denied" }
             SystemClock.sleep(1000)
             assertEquals("0", s.ask(text))
         }
         launchRun("shake", "Shake", shaker).use { s ->
-            press("Allow this time") // asked again: the answer is not remembered
+            s.press("Allow this time") // asked again: the answer is not remembered
             until("sensor events") { (s.ask(text).toIntOrNull() ?: 0) > 3 }
             assertEquals("granted", s.ask("document.querySelector('b').textContent"))
         }
@@ -102,7 +125,7 @@ class RunActivityTest {
         for ((what, words) in listOf("{video:true}" to "the camera", "{audio:true}" to "the microphone")) launchRun("cam", "Mirror", app(what)).use { s ->
             until("question about $words") { node("Let “Mirror” use $words?") != null }
             assertEquals("", s.ask(text))
-            press("Don't allow")
+            s.press("Don't allow")
             until("refusal") { s.ask(text) == "NotAllowedError" }
         }
     }
@@ -114,7 +137,7 @@ class RunActivityTest {
         note("owner has granted ${given.map { it.second }}")
         assumeTrue("Toli has neither permission on this phone", given.isNotEmpty())
         for ((what, _) in given) launchRun("cam", "Mirror", page("<p></p><script>navigator.mediaDevices.getUserMedia($what).then((s)=>{s.getTracks().forEach((t)=>t.stop());document.querySelector('p').textContent='on'},e=>{document.querySelector('p').textContent=e.name})</script>")).use { s ->
-            press("Allow this time")
+            s.press("Allow this time")
             until("$what answered") { s.ask(text).isNotEmpty() }
             assertEquals("on", s.ask(text))
         }

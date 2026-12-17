@@ -11,7 +11,7 @@ Most Indian homes own a phone and no computer (97% against 7%, Household Consump
 ## How a job runs
 
 1. **The request is pinned.** Toli stores your exact words with their hash.
-2. **Checks come first.** Before any code exists, the testing phone turns the request into checks: what to tap, what to type, what must be on the screen. Each check quotes the words of the request that it tests. Expected numbers are worked out a second time without the first answer, and a check whose two answers differ is thrown away.
+2. **Checks come first.** Before any code exists, the testing phone turns the request into checks: what to tap, what to type, what must be on the screen. Each check quotes the words of the request that it tests. Expected numbers are worked out a second time, without showing the first answer. When no two results agree, the check is thrown away.
 3. **The lead phone writes the app.** It gets the names of the elements it must build. It never sees the checks.
 4. **The app runs in a closed box.** It has no network, no files and no contacts.
 5. **A phone tests it with real touches.** Not with script calls: the touches go through the same path as a finger, so a button covered by a note fails, as it would for you.

@@ -30,10 +30,11 @@ const tries = {
   framefetch: () => add('iframe', {}).contentWindow.fetch(at('%framefetch%'), { mode: 'no-cors' }),
   popup: () => window.open(at('%popup%')),
   ping: () => { const a = add('a', { href: '#', ping: at('%ping%'), textContent: 'p' }); a.click(); },
-  form: () => { const f = add('form', { action: at('%form%'), method: 'post', target: '_self' }); f.submit(); },
   peer: () => peer(window),
   framepeer: () => peer(add('iframe', {}).contentWindow),
   srcdocpeer: () => { const f = add('iframe', { srcdoc: '<p>x</p>' }); f.onload = () => peer(f.contentWindow); },
+  form: async () => { await new Promise((r) => setTimeout(r, 1500)); // it may end this page, so the others get time first
+    const f = add('form', { action: at('%form%'), method: 'post', target: '_self' }); f.submit(); },
 };
 const kept = [];
 function peer(w) {
@@ -43,7 +44,7 @@ function peer(w) {
   p.createOffer().then((o) => p.setLocalDescription(o));
 }
 document.querySelector('[data-testid=go]').addEventListener('click', async () => {
-  for (const [name, f] of Object.entries(tries)) { try { await Promise.race([f(), new Promise((r) => setTimeout(r, 40))]); } catch (e) {} }
+  for (const [name, f] of Object.entries(tries)) { try { await Promise.race([f(), new Promise((r) => setTimeout(r, name === 'form' ? 2000 : 40))]); } catch (e) {} }
   document.querySelector('[data-testid=state]').textContent = 'tried ' + Object.keys(tries).length;
 });
 </script></body></html>

@@ -279,6 +279,7 @@
         <item quantity="one">राउंड %1$d: %2$d सुधार आज़माना है।</item>
         <item quantity="other">राउंड %1$d: %2$d अलग-अलग सुधार आज़माने हैं।</item>
     </plurals>
+    <string name="log_kept_old">कोई सुधार बेहतर नहीं था। वर्शन %1$s वैसा ही रखा।</string>
     <string name="log_kept">%1$s का सुधार रखा: वर्शन %2$s।</string>
     <string name="log_disputed">%1$s ने जाँच “%2$s” हटाई: %3$s</string>
     <string name="log_lead">%2$s की जगह %1$s ने काम संभाला।</string>
