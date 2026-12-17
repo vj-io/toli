@@ -143,7 +143,7 @@ private object Probe {
                             socket?.close()
                         }
                         "radio-leave" -> direct.leave()
-                        "radio-echo" -> echo(intent.getStringExtra("to"), intent.getIntExtra("n", 200))
+                        "radio-echo" -> echo(intent.getStringExtra("to"), intent.getIntExtra("n", 200), intent.getIntExtra("pause", 0).toLong())
                         "radio-throughput" -> throughput(intent.getStringExtra("to"), intent.getIntExtra("mb", 20))
                         "radio-load" -> load(intent.getStringExtra("to"), intent.getIntExtra("sec", 10))
                         "net" -> net()
@@ -169,11 +169,12 @@ private object Probe {
         (if (to != null) lan.dial(listOf(to), PORT) else LanPath.connect(direct.state()?.ownerAddress?.hostAddress ?: error("no group"), PORT, 3_000, null))
             ?: error("no answer")
 
-    private suspend fun JsonObjectBuilder.echo(to: String?, n: Int) = open(to).use { s ->
+    /** With [pause] ms between round trips the radio and the processor may go to rest, as they do under the engine. */
+    private suspend fun JsonObjectBuilder.echo(to: String?, n: Int, pause: Long) = open(to).use { s ->
         val i = DataInputStream(s.getInputStream()); val o = s.getOutputStream(); val b = ByteArray(64)
         o.write('E'.code)
-        val us = LongArray(n) { val t = System.nanoTime(); o.write(b); i.readFully(b); (System.nanoTime() - t) / 1000 }.sorted()
-        put("path", if (to == null) "direct" else "lan"); put("n", n)
+        val us = LongArray(n) { if (pause > 0) Thread.sleep(pause); val t = System.nanoTime(); o.write(b); i.readFully(b); (System.nanoTime() - t) / 1000 }.sorted()
+        put("path", if (to == null) "direct" else "lan"); put("n", n); put("pause", pause)
         put("minUs", us.first()); put("medianUs", us[n / 2]); put("p95Us", us[n * 95 / 100]); put("maxUs", us.last())
     }
 
