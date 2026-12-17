@@ -96,13 +96,11 @@ fun FinishedScreen(
 /** The checks of a finished app run once more: the app itself where it is being tested, and its tiles as they turn over. */
 @Composable
 private fun TestingAgain(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, open: (String) -> Unit, bounds: @Composable (String) -> Modifier) {
-    val by = job.checks.firstNotNullOfOrNull { it.by }
-    val here = by == null || by == crew.phones.firstOrNull { it.isSelf }?.name
     val side = Modifier.padding(horizontal = Space.l)
     TwoPane(last = true, start = {
         HeaderTile(job, side, Phase.PROVE)
-        if (here) Box(side.fillMaxWidth().height(380.dp).border(Edge.line, Ink.ink, Shapes.tile).padding(Edge.line).clip(Shapes.tile)) { stage(Modifier.fillMaxSize()) }
-        else Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.who_does, by, stringResource(R.string.doing_prove)), Type.strong) }
+        if (testsHere(job, crew.phones)) Box(side.fillMaxWidth().height(380.dp).border(Edge.line, Ink.ink, Shapes.tile).padding(Edge.line).clip(Shapes.tile)) { stage(Modifier.fillMaxSize()) }
+        else Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.who_does, job.checks.firstNotNullOfOrNull { it.by } ?: stringResource(R.string.a_phone), stringResource(R.string.doing_prove)), Type.strong) }
     }, end = { CheckTiles(job, job.checks, crew.step, false, open, bounds, side) })
 }
 

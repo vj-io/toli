@@ -113,6 +113,13 @@ fun bugsFixed(job: JobUi): List<Bug> {
 fun finalProofs(job: JobUi): List<Proof> =
     job.proofs.filter { it.version == job.version }.associateBy { it.by }.values.toList()
 
+/** Whether this phone runs the checks. Two phones of one model often have the same name, so the engine's word counts before the name does. */
+fun testsHere(job: JobUi, phones: List<PhoneUi>): Boolean {
+    val self = phones.firstOrNull { it.isSelf } ?: return true
+    val by = job.checks.firstNotNullOfOrNull { it.by }
+    return told(self)?.let { it == Doing.TEST } ?: (by == null || by == self.name)
+}
+
 /** "Proved" is shown only when this exact version was tested and the newest proof of every phone that tested it passed. */
 fun isProved(job: JobUi): Boolean = job.phase == Phase.DONE && finalProofs(job).let { p -> p.isNotEmpty() && p.all { it.pass } }
 

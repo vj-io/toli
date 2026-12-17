@@ -195,9 +195,13 @@
     <!-- Adding a phone -->
     <string name="join_title">टोली में जुड़ें</string>
     <string name="pair_starting">कोड तैयार हो रहा है</string>
+    <string name="pair_ask">दूसरे फ़ोन के लिए कोड दिखाएँ, या उसका कोड स्कैन करें।</string>
     <string name="pair_how">दूसरे फ़ोन पर Toli खोलें, “फ़ोन जोड़ें” दबाएँ, फिर “कोड स्कैन करें”।</string>
     <string name="qr_label">इस टोली में जुड़ने का QR कोड</string>
     <string name="joined">%1$s जुड़ गया</string>
+    <string name="linked">जुड़ गया</string>
+    <string name="linked_with">%1$s से जुड़ गए</string>
+    <string name="add_another">एक और फ़ोन जोड़ें</string>
     <string name="join_other">कोड दूसरे फ़ोन पर दिख रहा है?</string>
     <string name="scan_code">कोड स्कैन करें</string>
     <string name="scan_how">कैमरा दूसरे फ़ोन के कोड की तरफ़ रखें।</string>
