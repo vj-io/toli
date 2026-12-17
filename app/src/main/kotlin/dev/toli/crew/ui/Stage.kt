@@ -80,6 +80,11 @@ private fun UnderTest(job: JobUi, crew: Crew, actions: CrewActions, onLeave: () 
     val scroll = rememberScrollState()
     LaunchedEffect(row?.check?.id) { scroll.scrollTo(0) }
     Column(Modifier.weight(1f).verticalScroll(scroll).padding(Space.l), Arrangement.spacedBy(Space.m)) {
+        job.why?.let { why ->
+            Badge(stringResource(R.string.problem), Face.PROBLEM)
+            Say(said(why), Type.strong)
+            if (crew.leads && !crew.stuck) DeskButton(stringResource(R.string.go_on_here), actions::retryJob, look = Look.MAIN)
+        }
         if (row == null) { Say(stringResource(R.string.proof_soon), Type.strong); return@Column }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
             Pips(job.checks.map(::faceOf), provedWords(proved(job.checks), job.checks.size), Modifier.weight(1f))

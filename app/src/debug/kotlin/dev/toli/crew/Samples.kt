@@ -201,6 +201,7 @@ object Samples {
         "prover_failed" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.PROVE, rows(3, fail = "c3"), v1))),
         "prover_passed" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.PROVE, rows(6), v1))),
         "prover_solo" to Sample(of(solo, job = job(Phase.PROVE, rows(4, 4, "c3", "Galaxy A17"), v1)), step = 1),
+        "prover_paused" to Sample(of(solo, job = job(Phase.PROVE, rows(4, 4, "c3", "Galaxy A17"), v1, why = "This phone cannot store the next step: No space left on device")), step = 1),
 
         "card_proven" to Sample(of(solo, job = soloDone)),
         "card_two" to Sample(of(leadOf2, job = soloDone.copy(proofs = listOf(bad, proof(v3, O, "OnePlus 10T"), proof(v3, A, "Galaxy A17"))))),

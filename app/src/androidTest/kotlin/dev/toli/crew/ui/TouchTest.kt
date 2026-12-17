@@ -72,6 +72,9 @@ class TouchTest : OnScreen() {
         open("job_paused")
         press(s(R.string.go_on_here))
         expect("retryJob()")
+        open("prover_paused") // a phone alone that was testing
+        press(s(R.string.go_on_here))
+        expect("retryJob()")
         open("job_no_model")
         assertEquals("without a model the way on is to choose one", 0, shown(s(R.string.go_on_here)))
     }
