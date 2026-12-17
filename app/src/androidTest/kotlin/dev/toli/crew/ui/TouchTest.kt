@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -35,6 +36,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class TouchTest : OnScreen() {
     private val share = "Each person owes an equal share"
@@ -360,6 +362,16 @@ class TouchTest : OnScreen() {
         GalleryActivity.calls.clear(); now(alone.copy(pairing = PairingUi.Confirm("Redmi Note 13", "1111"), job = proving.job, phones = two)); now(proving.copy(phones = three))
         press(s(R.string.done)); expect("cancelPairing()"); assertEquals("the board again", 1, shown(s(R.string.stop_hold)))
     }
+
+    private fun wholeCode(land: Boolean) {
+        open("pair_host", font = 1.5f, land = land)
+        rule.waitUntil(8_000) { rule.onNode(isRoot()).fetchSemanticsNode().size.let { it.width > it.height } == land }
+        val code = rule.onNode(hasContentDescription(s(R.string.qr_label))).fetchSemanticsNode()
+        assertEquals("the part of the code that can be seen without scrolling", code.size.height, code.boundsInRoot.height.roundToInt())
+        assertTrue("large enough for a camera", code.size.height / code.layoutInfo.density.density >= 200)
+    }
+    @Test fun theWholeCodeIsSeenUpright() = wholeCode(false)
+    @Test fun theWholeCodeIsSeenLying() = wholeCode(true)
 
     @Test fun onlyAJobThatCameWithTheAppIsMarked() {
         val job = sample("home_examples").history.first()
