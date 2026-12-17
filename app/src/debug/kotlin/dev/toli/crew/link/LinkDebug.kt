@@ -2,7 +2,6 @@ package dev.toli.crew.link
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -16,6 +15,10 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
 import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.DirectGroup
 import dev.toli.core.link.LinkBench
@@ -64,11 +67,13 @@ class LinkDebugReceiver : BroadcastReceiver() {
     }
 }
 
-class LinkDebugActivity : Activity() {
+/** With --ez scan true it shows the scanner and logs the length of what it reads, never the text. */
+class LinkDebugActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContentView(TextView(this).apply { text = "Toli link measurement"; textSize = 24f; setPadding(48, 200, 48, 48) })
+        if (intent.getBooleanExtra("scan", false)) setContent { QrScanner(Modifier.fillMaxSize()) { Log.i("ToliLink", "scanned ${it.length} characters, invitation: ${Invite.parse(it) != null}") } }
+        else setContentView(TextView(this).apply { text = "Toli link measurement"; textSize = 24f; setPadding(48, 200, 48, 48) })
         Probe.start(applicationContext)
         // Without a foreground service Android cuts the sockets as soon as another app comes to the front.
         LinkService.show(this, "a measurement", working = intent.getBooleanExtra("working", false))
