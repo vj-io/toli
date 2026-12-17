@@ -349,6 +349,26 @@ class OnePhoneTest {
         rig.checkLogs("a")
     }
 
+    @Test fun `a request or change that cannot be stored says so`() = runTest {
+        val rig = Rig(this); val store = MemoryStore(); var full = true
+        val a = rig.phone("a", ScriptModel("m", answer = script()), store = store)
+        store.onAppend = { _, e -> if (full && e.event is JobEvent.Pinned) error("No space left") }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("told why") { "No space left" in a.state.waiting[job].orEmpty() }
+        assertTrue(job !in a.state.jobs)
+        full = false
+        val second = a.engine.ask(REQUEST, "en")
+        rig.ended(a, second)
+        full = true
+        a.engine.change(second, "Make it blue")
+        rig.until("told why") { "No space left" in a.state.waiting[second].orEmpty() }
+        assertEquals(JobPhase.DONE, a.view(second).phase)
+        full = false
+        a.engine.change(second, "Make it blue")
+        rig.until("changed") { a.view(second).requests.size == 2 && a.view(second).over }
+        assertEquals(null, a.state.waiting[second], "the reason goes once the change is stored")
+    }
+
     /** The whole path with a failed proof and a fix, and after how many entries the phone restarts. */
     private suspend fun TestScope.crashAfter(entries: Int): Rig.Phone {
         val rig = Rig(this); val store = MemoryStore()

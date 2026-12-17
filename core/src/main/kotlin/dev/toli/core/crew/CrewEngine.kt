@@ -143,6 +143,8 @@ class CrewEngine(
     private val tries = HashMap<String, Int>()
     private val shunned = HashSet<NodeId>()
     private val waiting = HashMap<String, String>()
+    /** Wishes this phone could not write to the log, by job. Shown as waiting until a wish for that job is written. */
+    private val unstored = HashMap<String, String>()
 
     // Working
     private val running = HashMap<String, Pair<NodeId, Job>>()
@@ -243,7 +245,8 @@ class CrewEngine(
             is JobEvent.Disputed -> {}
             else -> return
         }
-        if (attempt { append(wish.job, event, wish.at) }.isFailure) return
+        if (attempt { append(wish.job, event, wish.at) }.onFailure { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() }.isFailure) return
+        unstored -= wish.job
         paused -= wish.job
         interrupt(wish.job)
     }
@@ -942,7 +945,7 @@ class CrewEngine(
         _state.value = EngineState(
             self, lead, term,
             nodes.map { PhoneState(it, nameOf(it), roles[it].orEmpty(), statuses[it], known[it], doing(it, crew, next, open)) },
-            members, views.toMap(), waiting.toMap(), code, showing, partial.toMap(),
+            members, views.toMap(), waiting + unstored, code, showing, partial.toMap(),
         )
     }
 
