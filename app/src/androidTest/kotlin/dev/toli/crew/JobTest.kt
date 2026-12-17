@@ -1,6 +1,8 @@
 package dev.toli.crew
 
 import android.graphics.Bitmap
+import android.net.TrafficStats
+import android.os.Process
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
@@ -57,6 +59,7 @@ class JobTest {
             ins.runOnMainSync { toli.ask(request) }
             waitFor(5_000) { toli.state.value.job != null }
             Log.i("ToliTest", "job ${toli.state.value.job!!.id}")
+            val sent = TrafficStats.getUidTxBytes(Process.myUid()); val received = TrafficStats.getUidRxBytes(Process.myUid())
             val start = SystemClock.elapsedRealtime()
             var last = ""
             waitFor(args.getString("toliMinutes")?.toLong()?.times(60_000) ?: 900_000) {
@@ -78,6 +81,7 @@ class JobTest {
                 })
             }
             shot("end")
+            Log.i("ToliTest", "network during the job: ${TrafficStats.getUidTxBytes(Process.myUid()) - sent} bytes sent, ${TrafficStats.getUidRxBytes(Process.myUid()) - received} received")
             assertEquals(job.why, Phase.DONE, job.phase)
             assertTrue(job.proofs.any { it.version == job.version && it.pass })
             if (url == "local") job.log.map { it.event }.filterIsInstance<JobEvent.Built>().forEach { assertTrue("written by ${it.model}", "on this phone" in it.model) }
