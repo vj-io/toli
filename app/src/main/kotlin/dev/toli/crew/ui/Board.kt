@@ -138,7 +138,7 @@ fun TwoPane(modifier: Modifier = Modifier, gap: Dp = Space.m, last: Boolean = fa
         } else {
             val (one, two) = halves.map { it.measure(Constraints(minWidth = c.maxWidth, maxWidth = c.maxWidth)) }
             val top = if (one.height == 0 || two.height == 0) one.height else one.height + gap.roundToPx()
-            layout(c.maxWidth, top + two.height) { one.place(0, 0); two.place(0, top) }
+            layout(c.maxWidth, maxOf(top + two.height, c.minHeight)) { one.place(0, 0); two.place(0, top) }
         }
     }
 }
@@ -252,7 +252,7 @@ fun lastLines(text: String, n: Int): String {
 private fun PlanTile(plan: List<String>, modifier: Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
     Tile(modifier.fillMaxWidth(), onClick = { open = !open }, clickLabel = stringResource(if (open) R.string.show_less else R.string.show_all)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = Space.touch - Space.m * 2), verticalAlignment = Alignment.CenterVertically) {
             Say(stringResource(R.string.part_plan), Type.strong, Modifier.weight(1f))
             Say(pluralStringResource(R.plurals.plan_steps, plan.size, plan.size), Type.label)
         }

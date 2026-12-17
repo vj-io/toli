@@ -85,13 +85,16 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val connector = Connector(app, link, links)
     private val voice = Voice(app)
     val driver = WebAppDriver(app)
-    val brains = Brains(app, scope) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
+    val brains: Brains = Brains(app, scope, busy = { jobRunning() }) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
     private val started = System.currentTimeMillis() - SystemClock.elapsedRealtime() // A correction of the phone's clock must not make other phones look gone.
     private val engine = CrewEngine(
         link.self, if (BuildConfig.DEBUG) Traced(link) else link, FileLogStore(jobsFolder(app)), driver, { brains.client },
         { device.status(link.self, null, false, foreground()) }, { started + SystemClock.elapsedRealtime() }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
         reach = { node -> connector.members().firstOrNull { it.node == node } },
     )
+
+    /** A job that is not over and moved in the last ten minutes. */
+    private fun jobRunning(): Boolean = engine.state.value.jobs.values.any { !it.over && (it.log.lastOrNull()?.at ?: 0) > System.currentTimeMillis() - 600_000 }
 
     private val local = MutableStateFlow(Local())
     private val words = Words(app)
@@ -109,9 +112,9 @@ class Controller(private val app: Application, private val foreground: () -> Boo
             engine.state.map { e -> e.jobs.values.filter { !it.over && e.lead != e.self }.maxByOrNull { it.startedAt }?.id }
                 .distinctUntilChanged().filterNotNull().collect { id -> local.update { if (it.open == null) it.copy(open = id) else it } }
         }
-        scope.launch { // A Lead tells its own connector what it tells the others.
+        scope.launch { // Every phone's connector learns the crew, so that two phones that joined the same one trust each other.
             engine.state.map { CrewMsg.Roster(it.term, it.lead, it.members, it.phones.associate { p -> p.node to p.roles }) }
-                .distinctUntilChanged().collect { if (it.lead == link.self && it.members.size > 1) connector.use(it) }
+                .distinctUntilChanged().collect { if (it.members.size > 1) connector.use(it) }
         }
         scope.launch {
             engine.state.map { e -> e.phones.drop(1).joinToString { it.name } to e.jobs.values.any { !it.over && it.id !in e.waiting } }

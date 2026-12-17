@@ -16,6 +16,14 @@ class DeriveTest {
     private fun state(name: String) = Samples.all.getValue(name).state
     private fun job(name: String) = state(name).job!!
 
+    @Test fun onlyThePhoneThatTestsShowsTheAppMeanwhile() {
+        val again = job("card_again") // run by "Galaxy A17", which is this phone
+        val phones = state("job_lane_testing").phones.map { it.copy(name = "Galaxy A17") }
+        assertEquals(listOf(true, false, false), listOf("Testing the app", "Ready", "Showing the app").map { does -> testsHere(again, phones.map { it.copy(doing = if (it.isSelf) does else "Testing the app") }) })
+        assertTrue("by name when the engine says nothing", testsHere(again, phones.map { it.copy(doing = "") }))
+        assertTrue(!testsHere(job("card_again_other"), phones.map { it.copy(doing = "") }))
+    }
+
     @Test fun aPhoneIsCalledByItsName() {
         assertEquals("OnePlus 10T 5G", phoneName("OnePlus 10T 5G (OnePlus CPH2413)"))
         assertEquals("only the last part is the model", "Redmi (work)", phoneName("Redmi (work) (Xiaomi 23124)"))
@@ -61,6 +69,9 @@ class DeriveTest {
         assertTrue(isProved(job("card_proven")))
         assertTrue("done without a proof", !isProved(job("card_proven").copy(proofs = emptyList())))
         assertTrue("a later test of the same version that failed", !isProved(job("card_again_failed")))
+        val two = job("card_two")
+        assertTrue("both phones passed it", isProved(two))
+        assertTrue("one of two phones failed it", !isProved(two.copy(proofs = two.proofs.dropLast(1) + two.proofs.last().let { p -> p.copy(results = p.results.mapIndexed { i, r -> if (i == 0) r.copy(pass = false) else r }) })))
         assertTrue("a proof of another version", !isProved(job("card_proven").copy(version = "another")))
     }
 

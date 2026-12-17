@@ -49,7 +49,7 @@ import kotlinx.coroutines.delay
 enum class Over { NONE, MODEL, PHONES, CHANGE, LEAVE, STOP, LOG, PAIR }
 
 /** What is already open and typed at the first frame. Only the debug gallery sets it. */
-class Opening(val over: Over = Over.NONE, val text: String = "", val waiting: Boolean = false, val celebrate: Boolean = false, val check: String? = null)
+class Opening(val over: Over = Over.NONE, val text: String = "", val waiting: Boolean = false, val celebrate: Boolean = false, val check: String? = null, val before: List<NodeId>? = null, val linking: String? = null)
 val LocalOpening = staticCompositionLocalOf { Opening() }
 
 /**
@@ -114,15 +114,30 @@ private fun Screens(
     var celebrate by remember(job?.id) { mutableStateOf(opening.celebrate) }
     LaunchedEffect(job?.phase, job?.replay) { if (job != null && job.replay == null) { celebrate = celebrate || (job.phase == Phase.DONE && lastPhase?.ended == false); lastPhase = job.phase } }
 
-    // A phone that asks to join, or an answer this phone waits for, comes to the front by itself.
-    val pairingNow = s.pairing is PairingUi.Confirm || s.pairing is PairingUi.Joining
-    var wasPairing by remember { mutableStateOf(false) }
+    // Adding a phone. Who was here when the screen opened is kept, so that a phone that links meanwhile can be announced.
+    var before by rememberSaveable { mutableStateOf(opening.before ?: s.phones.map { it.node }) }
+    var linking by remember { mutableStateOf(opening.linking) } // the digits were compared, the phone is not in the crew yet
+    var joiner by remember { mutableStateOf(false) }
+    val openPair = { before = s.phones.map { it.node }; linking = null; joiner = false; over = Over.PAIR }
+    val linked = s.phones.filter { !it.isSelf && it.node !in before }.map { it.name }
     LaunchedEffect(s.pairing) {
-        if (pairingNow) over = Over.PAIR else if (wasPairing && s.pairing == PairingUi.Idle && over == Over.PAIR) close()
-        wasPairing = pairingNow
+        val p = s.pairing
+        // A phone that asks to join, or an answer this phone waits for, comes to the front by itself.
+        if ((p is PairingUi.Confirm || p is PairingUi.Joining) && over != Over.PAIR) openPair()
+        when (p) {
+            is PairingUi.Joining -> { joiner = true; linking = p.host }
+            is PairingUi.Confirm -> { joiner = false; linking = null }
+            is PairingUi.Failed, PairingUi.Scanning -> linking = null
+            else -> {}
+        }
     }
-    val addPhone = { over = Over.PAIR; actions.hostCrew() }
-    val closePair = { actions.cancelPairing(); close() }
+    LaunchedEffect(linking, s.pairing) { if (linking != null && s.pairing !is PairingUi.Joining) { delay(20_000); linking = null } } // it did not come: offer a code again
+    // Nobody has to tap on a phone that only helps: the crew's job takes over by itself.
+    val helping = joiner && linked.isNotEmpty() && job != null
+    LaunchedEffect(helping) { if (helping && over == Over.PAIR) { delay(2_000); if (over == Over.PAIR) close() } }
+    val addPhone = { openPair(); actions.hostCrew() }
+    // Closing leads back to where the owner came from, or to the job that is being worked on.
+    val closePair = { actions.cancelPairing(); close(); if (job == null) s.history.firstOrNull { !it.phase.ended }?.let { actions.openJob(it.id) } }
 
     val working = remember(s.phones, s.lead, s.brain, job) { workers(s) }
     // Dragged back to an earlier step, the phones show what they did then, not what they do now.
@@ -139,7 +154,7 @@ private fun Screens(
     BackHandler(job != null) { actions.closeJob() }
     when {
         over == Over.LOG && job != null -> { BackHandler(onBack = close); LogScreen(job.log, name, close) }
-        over == Over.PAIR -> { BackHandler(onBack = closePair); PairScreen(s.pairing, scanner, actions, closePair) }
+        over == Over.PAIR -> { BackHandler(onBack = closePair); PairScreen(s.pairing, linked, linking, joiner, scanner, actions, { linking = it }, addPhone, closePair) }
         job == null -> HomeScreen(crew, s.history, s.voice, draft, ring, actions, build, openModel, openPhone, addPhone)
         else -> when (screenFor(s)) {
             Screen.STAGE -> StageScreen(job, crew, stage, leave)

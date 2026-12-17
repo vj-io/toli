@@ -36,6 +36,9 @@ import kotlinx.serialization.json.putJsonObject
 data class ModelInfo(val id: String, val price: Price? = null)
 data class Price(val inPerMTok: Double, val outPerMTok: Double)
 
+const val LIMIT_REACHED = "The limit or credit of the model service is used up. Try again later or choose another model."
+private val USED_UP = Regex("usage.?limit|quota|insufficient|credit|billing", RegexOption.IGNORE_CASE)
+private fun usedUp(body: String) = USED_UP.containsMatchIn(body)
 const val KEY_REFUSED = "The API key was refused. Check the key."
 
 /** An endpoint on this same device or, over `adb reverse`, on the developer's computer. Costs nothing and may use plain http in a debug build. */
@@ -151,7 +154,7 @@ class OpenAiClient(
         suspend fun chunk(json: String, isMessage: Boolean) {
             val o = try { Json.parseToJsonElement(json) as? JsonObject } catch (e: Exception) { null }
                 ?: throw ModelError("The model service sent a reply that could not be read.", retryable = true)
-            if (o["error"] is JsonObject) throw ModelError("The model service reported an error while answering.", retryable = true)
+            (o["error"] as? JsonObject)?.let { throw if (usedUp(it.toString())) ModelError(LIMIT_REACHED, retryable = false) else ModelError("The model service reported an error while answering.", retryable = true) }
             (o["usage"] as? JsonObject)?.let { u ->
                 inTok = (u["prompt_tokens"] as? JsonPrimitive)?.intOrNull ?: inTok
                 outTok = (u["completion_tokens"] as? JsonPrimitive)?.intOrNull ?: outTok
@@ -225,11 +228,12 @@ class OpenAiClient(
                 when (code) {
                     400 -> throw Rejected(code, err)
                     401, 403 -> throw ModelError(KEY_REFUSED, retryable = false)
-                    402 -> throw ModelError("The account has no credit left.", retryable = false)
+                    402 -> throw ModelError(LIMIT_REACHED, retryable = false)
                     404 -> throw ModelError("Model not found. Check the model name in Settings.", retryable = false)
                     429, in 500..599 -> {
                         if (attempt >= maxTries) {
-                            throw if (code == 429) ModelError("Too many requests. Try again in a moment.", retryable = true)
+                            throw if (code == 429 && usedUp(err)) ModelError(LIMIT_REACHED, retryable = false)
+                            else if (code == 429) ModelError("Too many requests. Try again in a moment.", retryable = true)
                             else ModelError("The model service is having trouble. Try again soon.", retryable = true)
                         }
                         val wait = (retryAfter?.coerceIn(0, 60)?.times(1000) ?: (backoffMs shl (attempt - 1))) + (0..250L).random()

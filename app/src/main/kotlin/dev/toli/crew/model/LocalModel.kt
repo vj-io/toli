@@ -74,13 +74,19 @@ class LocalModel(
     private var idle: Job? = null
     @Volatile private var unloadWhenFree = false
     private val _stats = MutableStateFlow(LocalStats())
+    /** Benchmark hooks: force a backend, or set the CPU thread count (null = the library's choice). */
+    @Volatile var forceGpu: Boolean? = null
+    @Volatile var threads: Int? = null
+    /** Keep a prefilled conversation per system prompt and copy it for each call. */
+    @Volatile var warm = false
+    private val bases = LinkedHashMap<String, com.google.ai.edge.litertlm.Conversation>()
 
     override val name get() = "${spec.id} on this phone"
     override val local get() = true
     val stats: StateFlow<LocalStats> get() = _stats
     val file: File get() = File(modelDir(app), spec.fileName)
 
-    /** Null until [selfTestGpu] ran for this model and app version. */
+    /** Null until [selfTestGpu] ran for this model and app version; then whether the GPU passed and is faster. */
     val gpuVerdict: Boolean? get() = verdictKey.let { if (prefs.contains(it)) prefs.getBoolean(it, false) else null }
     private val verdictKey get() = "gpu_ok:${spec.id}:${BuildConfig.VERSION_CODE}"
 
@@ -108,7 +114,7 @@ class LocalModel(
         gate.withLock {
             idle?.cancel()
             try {
-                val eng = load(useGpu = gpuVerdict == true)
+                val eng = load(useGpu = forceGpu ?: (gpuVerdict == true))
                 generate(eng, req, last)
             } finally {
                 if (unloadWhenFree) { unloadWhenFree = false; closeEngine() } else scheduleIdleUnload()
@@ -119,14 +125,22 @@ class LocalModel(
     private suspend fun kotlinx.coroutines.flow.FlowCollector<ModelDelta>.generate(eng: Engine, req: ModelRequest, last: ModelMessage) {
         val history = req.messages.dropLast(1).map { if (it.role == "assistant") Message.model(it.text) else Message.user(it.text) }
         val system = if (req.json) req.system + "\n\nReply with a single JSON value and nothing else: no prose, no code fences." else req.system
+        val maxOut = req.maxTokens.coerceIn(1, MAX_OUTPUT)
+        fun config(withHistory: Boolean) = ConversationConfig(
+            systemInstruction = Contents.of(system),
+            initialMessages = if (withHistory) history else emptyList(),
+            samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = req.temperature, seed = 0),
+            maxOutputToken = maxOut,
+            enableResponseFormat = false,
+            prefillPrefaceOnInit = warm && history.isEmpty(),
+        )
         val conv = try {
-            eng.createConversation(ConversationConfig(
-                systemInstruction = Contents.of(system),
-                initialMessages = history,
-                samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = req.temperature, seed = 0),
-                maxOutputToken = req.maxTokens.coerceIn(1, MAX_OUTPUT),
-                enableResponseFormat = false,
-            ))
+            if (warm && history.isEmpty()) {
+                // The same system prompt comes back for every call of a role: keep its prefilled conversation and copy it.
+                val key = "$maxOut|${req.temperature}|$system"
+                if (bases.size >= 4 && key !in bases) bases.values.forEach { it.close() }.also { bases.clear() }
+                bases.getOrPut(key) { eng.createConversation(config(false)) }.clone()
+            } else eng.createConversation(config(true))
         } catch (e: Exception) { throw ModelError("The model on this phone could not start this request.", retryable = true, cause = e) }
         try {
             conv.sendMessageAsync(last.text).collect { m -> emit(ModelDelta.Text(m.text())) }
@@ -168,11 +182,12 @@ class LocalModel(
     }
 
     private fun config(gpu: Boolean) = EngineConfig(
-        modelPath = file.path, backend = if (gpu) Backend.GPU() else Backend.CPU(),
+        modelPath = file.path, backend = if (gpu) Backend.GPU() else Backend.CPU(threads, null),
         maxNumTokens = CONTEXT_TOKENS, cacheDir = File(app.cacheDir, "litert").apply { mkdirs() }.path,
     )
 
     private fun closeEngine() {
+        bases.values.forEach { runCatching { it.close() } }; bases.clear()
         engine?.close(); engine = null
         _stats.value = _stats.value.copy(loaded = false)
     }
@@ -183,16 +198,31 @@ class LocalModel(
     }
 
     /**
-     * Runs the same copy-this-text prompt greedily on the CPU and the GPU, keeps the verdict for this model and app version.
-     * GPU output is known to be silently wrong on some phones, so the GPU is only trusted when the texts are identical.
+     * Decides once per model and app version whether the GPU should be used. First the same copy-this-text prompt runs greedily on
+     * CPU and GPU and the texts must be identical (GPU output is known to be silently wrong on some phones). Then both backends run
+     * a prompt of about 800 tokens, and the GPU is kept only if it finishes a typical call (that prompt plus [TYPICAL_OUT] tokens of
+     * answer) sooner. Decode speed matters as much as prefill: one measured phone prefills faster on the GPU but decodes slower.
      */
-    suspend fun selfTestGpu(): Boolean = gate.withLock {
-        closeEngine()
-        prefs.edit().putBoolean(verdictKey, false).commit() // a native crash during the GPU run then leaves "not trusted", not "unknown"
-        val ok = try { copyText(false).let { cpu -> cpu.isNotBlank() && cpu == copyText(true) } } catch (e: Exception) { false }
-        prefs.edit().putBoolean(verdictKey, ok).commit()
-        ok
+    suspend fun selfTestGpu(): Boolean {
+        val copyOk = gate.withLock {
+            closeEngine()
+            prefs.edit().putBoolean(verdictKey, false).commit() // a native crash during the GPU run then leaves "not trusted", not "unknown"
+            try { copyText(false).let { cpu -> cpu.isNotBlank() && cpu == copyText(true) } } catch (e: Exception) { false }
+        }
+        var use = false
+        if (copyOk) {
+            val saved = forceGpu
+            try {
+                forceGpu = false; val cpu = measure(BENCH_PROMPT, 48)
+                forceGpu = true; val gpu = measure(BENCH_PROMPT, 48)
+                use = callSeconds(gpu) < callSeconds(cpu)
+            } catch (e: Exception) { use = false } finally { forceGpu = saved }
+        }
+        prefs.edit().putBoolean(verdictKey, use).commit()
+        return use
     }
+
+    private fun callSeconds(s: LocalStats): Double = BENCH_TOKENS / (s.prefillTps ?: 1e-6) + TYPICAL_OUT / (s.decodeTps ?: 1e-6)
 
     private suspend fun copyText(gpu: Boolean): String = withContext(Dispatchers.IO) {
         Engine(config(gpu)).use { e ->
@@ -209,10 +239,10 @@ class LocalModel(
     }
 
     /** Unloads, loads again and runs a fixed prompt, so [stats] holds load time, speeds and memory for this phone. */
-    suspend fun measure(): LocalStats {
+    suspend fun measure(prompt: String = MEASURE_PROMPT, maxTokens: Int = 96, keepLoaded: Boolean = false): LocalStats {
         gate.withLock { closeEngine() }
-        stream(ModelRequest("You are a helpful assistant.", listOf(ModelMessage("user", MEASURE_PROMPT)), temperature = 0.2, maxTokens = 96)).collect { }
-        return _stats.value.also { unload() } // a trial instance should not stay in memory for the idle period
+        stream(ModelRequest("You are a helpful assistant.", listOf(ModelMessage("user", prompt)), temperature = 0.2, maxTokens = maxTokens)).collect { }
+        return _stats.value.also { if (!keepLoaded) unload() } // a trial instance should not stay in memory for the idle period
     }
 
     private fun Message.text() = contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
@@ -223,6 +253,13 @@ class LocalModel(
 
     companion object {
         private const val CONTEXT_TOKENS = 8192
+        private const val TYPICAL_OUT = 1500
+        private const val BENCH_TOKENS = 800
+        /** About 800 tokens, like the checks prompt. */
+        val BENCH_PROMPT = buildString {
+            repeat(14) { append("Rule $it: the app is one HTML file with inline script and style, it must work offline, every button and input has an id and an accessible label, state survives a reload through localStorage, and numbers are shown with two decimals. ") }
+            append("Now write a function that sums an array of numbers.")
+        }
         private const val MAX_OUTPUT = 4096
         private const val COPY_PROMPT = "function add(a, b) { return a + b; } // 12345 abc"
         private const val MEASURE_PROMPT = "Write a JavaScript function that returns the sum of an array of numbers, and explain it in two sentences."

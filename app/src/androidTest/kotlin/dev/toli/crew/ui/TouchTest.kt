@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import dev.toli.core.job.CheckResult
+import dev.toli.crew.GalleryActivity
 import dev.toli.crew.R
 import dev.toli.crew.Samples
 import dev.toli.crew.actions
@@ -155,6 +156,13 @@ class TouchTest : OnScreen() {
     @Test fun theChangeStaysTyped() = staysTyped("ask_change", null, null)
     @Test fun theReasonStaysTyped() = staysTyped("check_problem", R.string.check_wrong, null)
     @Test fun theModelStaysTypedButNotItsKey() = staysTyped("model_new", R.string.model_cloud_open, R.string.cloud_model, R.string.cloud_key)
+
+    @Test fun aShortPageStartsAtTheTop() {
+        open("pair_joining_code")
+        val top = { find(hasContentDescription("4 8 2 7")).fetchSemanticsNode().run { positionInRoot.y / layoutInfo.density.density } }
+        assertTrue("upright: ${top()} dp", top() < 160)
+        turn(true); assertTrue("lying: ${top()} dp", top() < 160)
+    }
 
     // ---- The crew ----
 
@@ -298,8 +306,63 @@ class TouchTest : OnScreen() {
         assertEquals("gone once its job has opened", 0, shown(hasSetTextAction() and hasText("a tip calculator")))
     }
 
+    private fun sample(name: String) = Samples.all.getValue(name).state
+    private fun now(next: CrewUiState) { state = next; rule.waitForIdle() }
+    private val alone = sample("home_new")
+    private val two = sample("home").phones
+    private val three = sample("pair_joined").phones
+
+    @Test fun aPhoneThatLinksIsAnnounced() {
+        val joined = { name: String -> shown(s(R.string.joined, name)) }
+        watch(alone, still = true)
+        press(s(R.string.add_phone)); expect("hostCrew()")
+        now(alone.copy(pairing = PairingUi.Starting)); assertEquals("asked for, so it may say so", 1, shown(s(R.string.pair_starting)))
+        now(alone.copy(pairing = PairingUi.Showing("toli://join?x=1", "", emptyList()))); assertEquals(1, shown(s(R.string.qr_label)))
+        now(alone.copy(pairing = PairingUi.Confirm("OnePlus 10T", "4827"))); press(s(R.string.yes_same)); expect("hostCrew()", "confirmPair(true)")
+        for (p in listOf(PairingUi.Starting, PairingUi.Showing("toli://join?x=2", "", emptyList()), PairingUi.Idle)) {
+            now(alone.copy(pairing = p))
+            assertEquals("on its way in $p", listOf(1, 0, 0, 0), listOf(R.string.pair_starting, R.string.qr_label, R.string.pair_ask).map { shown(s(it)) }.let { listOf(shown(s(R.string.is_joining, "OnePlus 10T"))) + it })
+            now(alone.copy(pairing = p, phones = two))
+            assertEquals("linked in $p", listOf(1, 1, 1, 0, 0), listOf(joined("OnePlus 10T")) + listOf(R.string.done, R.string.add_another, R.string.pair_starting, R.string.pair_ask).map { shown(s(it)) })
+        }
+        press(s(R.string.add_another)); expect("hostCrew()", "confirmPair(true)", "hostCrew()")
+        assertEquals("only news is announced", 0, joined("OnePlus 10T"))
+        now(alone.copy(phones = three)); assertEquals(1 to 0, joined(three.last().name) to joined("OnePlus 10T"))
+        GalleryActivity.calls.clear(); press(s(R.string.done)); expect("cancelPairing()")
+        assertTrue("back where it began", shown(s(R.string.home_question)) > 0)
+    }
+
+    @Test fun thePhoneThatJoinsIsToldToo() {
+        watch(alone, still = true)
+        now(alone.copy(pairing = PairingUi.Joining("OnePlus 10T", "Compare", "4827")))
+        now(alone); assertEquals("on its way", 1, shown(s(R.string.joining, "OnePlus 10T")))
+        now(alone.copy(phones = two)); assertEquals(1, shown(s(R.string.linked_with, "OnePlus 10T")))
+        state = proving; rule.mainClock.advanceTimeBy(1_500); assertEquals("long enough to read", 1, shown(s(R.string.linked_with, "OnePlus 10T")))
+        rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle()
+        assertEquals("the job of the crew takes over", 0 to 1, shown(s(R.string.linked_with, "OnePlus 10T")) to shown(s(R.string.stop_hold)))
+    }
+
+    @Test fun nothingAskedForNothingPromised() {
+        watch(alone, still = true)
+        now(alone.copy(pairing = PairingUi.Confirm("OnePlus 10T", "4827"))); press(s(R.string.yes_same)); now(alone)
+        rule.mainClock.advanceTimeBy(21_000); rule.waitForIdle()
+        assertEquals("the phone never came", listOf(0, 0, 1), listOf(s(R.string.pair_starting), s(R.string.is_joining, "OnePlus 10T"), s(R.string.pair_ask)).map { shown(it) })
+        GalleryActivity.calls.clear(); press(s(R.string.show_new_code)); expect("hostCrew()")
+    }
+
+    @Test fun closingLeadsToTheJobThatRuns() {
+        watch(alone, still = true)
+        press(s(R.string.add_phone))
+        now(alone.copy(phones = two, history = sample("home").history)); GalleryActivity.calls.clear()
+        press(s(R.string.done)); expect("cancelPairing()", "openJob(j2)")
+        now(proving) // the controller opened it
+        assertEquals("the board", 1, shown(s(R.string.stop_hold)))
+        GalleryActivity.calls.clear(); now(alone.copy(pairing = PairingUi.Confirm("Redmi Note 13", "1111"), job = proving.job, phones = two)); now(proving.copy(phones = three))
+        press(s(R.string.done)); expect("cancelPairing()"); assertEquals("the board again", 1, shown(s(R.string.stop_hold)))
+    }
+
     @Test fun aPhoneThatWantsToJoinComesToTheFront() {
-        watch(Samples.all.getValue("home").state, still = true)
+        watch(Samples.all.getValue("home").state.copy(history = emptyList()), still = true)
         state = state.copy(pairing = PairingUi.Confirm("Redmi Note 13", "4827")); rule.waitForIdle()
         assertEquals(1, shown(s(R.string.confirm_question)))
         back()

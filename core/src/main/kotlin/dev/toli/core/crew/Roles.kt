@@ -24,6 +24,7 @@ fun assignRoles(statuses: Collection<NodeStatus>, previous: Map<NodeId, List<Rol
     val old = statuses.firstOrNull { held(it, Role.LEAD) }
     val lead = if (old == null) statuses.maxWith(leadOrder) else statuses.filter {
         (it.brain != null && old.brain == null) ||
+            (it.brain != null && !it.brainIsLocal && old.brainIsLocal && fit(it, Role.LEAD)) ||
             (old.tired && fit(it, Role.LEAD) && (it.brain != null) == (old.brain != null))
     }.maxWithOrNull(leadOrder) ?: old
 

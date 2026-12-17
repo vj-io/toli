@@ -42,6 +42,11 @@ class JobTest {
             val crew = args.getString("toliCrew")
             if (url != "none") ins.runOnMainSync { if (url == "local") toli.useLocalModel() else toli.setCloudModel(url!!, args.getString("toliModel") ?: "codex", "none") }
             if (url != "none") waitFor(120_000) { toli.state.value.brain is BrainUi.Ready }
+            for (old in toli.state.value.history.filterNot { it.phase.ended }) { // A run that was cut off leaves its job behind.
+                ins.runOnMainSync { toli.openJob(old.id); toli.stopJob() }
+                waitFor(60_000) { toli.state.value.history.first { it.id == old.id }.phase.ended }
+            }
+            ins.runOnMainSync { toli.closeJob() }
             shot("home")
             if (crew == "join") return@use help(toli)
             if (crew == "host") host(toli)

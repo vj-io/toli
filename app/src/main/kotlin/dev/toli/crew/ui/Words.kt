@@ -143,7 +143,7 @@ fun logWords(e: LogEntry, name: (NodeId) -> String): String = when (val v = e.ev
         }
     }
     is JobEvent.RaceStarted -> pluralStringResource(R.plurals.log_race, v.lanes.size, v.round, v.lanes.size)
-    is JobEvent.FixKept -> stringResource(R.string.log_kept, name(v.by), short(v.version))
+    is JobEvent.FixKept -> if (v.lane < 0) stringResource(R.string.log_kept_old, short(v.version)) else stringResource(R.string.log_kept, name(v.by), short(v.version))
     is JobEvent.Disputed -> stringResource(R.string.log_disputed, name(v.by), plainId(v.checkId), v.reason)
     is JobEvent.LeadChanged -> stringResource(R.string.log_lead, name(v.to), name(v.from))
     is JobEvent.Done -> stringResource(R.string.log_done, short(v.version))
