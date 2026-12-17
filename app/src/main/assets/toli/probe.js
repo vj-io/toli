@@ -171,6 +171,12 @@
     },
     typed: () => typed,
     refused: () => refused,
+    // The words on the page, for whoever repairs the app. When they are too many, messages come first.
+    words: () => {
+      const all = squash(document.body && document.body.innerText);
+      const told = all.length <= 400 ? [] : [...document.querySelectorAll('[role=alert], [role=status], [role=dialog], [aria-live], dialog[open], output')].filter((e) => seen(e, false)).map((e) => squash(e.innerText)).filter(Boolean);
+      return [...new Set(told), all].join(' | ').slice(0, 400).replace(/[\uD800-\uDBFF]$/, '');
+    },
     leave: () => { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); },
     // Sets a list directly, or says which checkbox, radio button or choice to tap.
     choose: (target, value) => {

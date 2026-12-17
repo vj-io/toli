@@ -205,6 +205,7 @@ class WebAppDriver(context: Context) : AppDriver {
         var step = -1
         var failure: Failure? = null
         var errors = emptyList<String>()
+        var words: String? = null
         box.busy = true
         val stopCounting = countFrames()
         val stopWatching = watchMemory()
@@ -219,6 +220,7 @@ class WebAppDriver(context: Context) : AppDriver {
             }
         } catch (e: Failed) {
             failure = Failure(e.expected, e.got)
+            words = page?.words()
         } catch (e: Broken) {
             if (e.bySystem && n < tries()) { again(e); return null }
             failure = Failure(if (step < 0) OPENS else check.steps[step].goal(), said(e) + if (e.bySystem) ". This happened $n times in a row" else "")
@@ -231,7 +233,7 @@ class WebAppDriver(context: Context) : AppDriver {
         }
         val shot = if (failure == null || page != null) runCatching { picture() }.getOrNull() else null
         return Outcome(
-            CheckResult(check.id, failure == null, step.takeIf { failure != null && it >= 0 }, failure?.expected, failure?.got, SystemClock.elapsedRealtime() - start, shot?.let(::sha256)),
+            CheckResult(check.id, failure == null, step.takeIf { failure != null && it >= 0 }, failure?.expected, failure?.got, SystemClock.elapsedRealtime() - start, shot?.let(::sha256), words),
             shot, page?.errors() ?: errors,
         )
     }
@@ -604,6 +606,11 @@ class WebAppDriver(context: Context) : AppDriver {
         }
     }
 
+    /** The words on the page. Null when it does not answer at once: they help to repair the app, but the result must not wait for them or change because of them. */
+    private suspend fun Page.words(): String? = try {
+        withTimeoutOrNull(WORDS_LIMIT) { (js("__toli.words()") as? JsonPrimitive)?.contentOrNull }?.ifBlank { null }
+    } catch (_: Broken) { null }
+
     private class Failure(val expected: String, val got: String)
     private class Failed(val expected: String, val got: String) : Exception(got)
     private class Broken(val said: String, val bySystem: Boolean = false) : Exception(said) { val at = System.currentTimeMillis() }
@@ -629,6 +636,7 @@ class WebAppDriver(context: Context) : AppDriver {
         const val WATCH = 100L
         const val RECORD_LIMIT = 1_000L
         const val LOST = 250L
+        const val WORDS_LIMIT = 500L
         const val NO_ANSWER = "The page is still loading"
         const val OPENS = "The app opens"
         const val STOPPED = "The app was stopped from outside"

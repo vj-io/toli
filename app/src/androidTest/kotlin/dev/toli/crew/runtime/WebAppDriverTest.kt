@@ -90,7 +90,7 @@ class WebAppDriverTest {
 
     private fun Outcome.passes(errors: List<String> = emptyList()) {
         assertTrue("${result.expected} / ${result.got}", result.pass)
-        assertNull(result.failedStep); assertNull(result.expected); assertNull(result.got)
+        assertNull(result.failedStep); assertNull(result.expected); assertNull(result.got); assertNull(result.page)
         assertEquals(errors, consoleErrors)
         assertNotNull(shot)
     }
@@ -325,6 +325,16 @@ class WebAppDriverTest {
         val late = page("<button data-testid=again onclick='location.reload()'>Again</button><script src='late.js'></script><p data-testid=n>here</p>", "late.js" to "for (const t = Date.now(); Date.now() - t < 400;);")
         run(late, Tap("again"), ExpectHidden("n")).fails(1, "“n” is hidden", "It is still visible")
         run(late, Tap("again"), ExpectCount("n", 0)).fails(1, "“n” appears 0 times", "It shows 1")
+    }
+
+    @Test fun aFailureTellsWhatThePageSaid() {
+        fun app(rows: Int) = page("<h1>Tip</h1><ul>${"<li>Dinner  for\nfour</li>".repeat(rows)}</ul><p hidden>secret</p><p data-testid=total></p><p role=alert></p>" +
+            "<button data-testid=go onclick=\"document.querySelector('[role=alert]').textContent='Please enter a valid tip percentage'\">Go</button>")
+        fun said(rows: Int) = run(app(rows), Tap("go"), ExpectNumber("total", 5.0)).also { it.fails(1, "“total” shows 5", "It is empty") }.result.page
+        assertEquals("Tip Dinner for four Please enter a valid tip percentage Go", said(1))
+        val long = said(60)!!
+        assertTrue(long, long.startsWith("Please enter a valid tip percentage | Tip Dinner for four Dinner") && long.length == 400)
+        assertNull(run(fixture("loop.html"), Tap("go")).result.page) // a frozen page is not asked
     }
 
     @Test fun storageStartsEmptyAndIsRemoved() {
