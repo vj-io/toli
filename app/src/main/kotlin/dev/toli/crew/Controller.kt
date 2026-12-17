@@ -85,13 +85,16 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val connector = Connector(app, link, links)
     private val voice = Voice(app)
     val driver = WebAppDriver(app)
-    val brains = Brains(app, scope) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
+    val brains: Brains = Brains(app, scope, busy = { jobRunning() }) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
     private val started = System.currentTimeMillis() - SystemClock.elapsedRealtime() // A correction of the phone's clock must not make other phones look gone.
     private val engine = CrewEngine(
         link.self, if (BuildConfig.DEBUG) Traced(link) else link, FileLogStore(jobsFolder(app)), driver, { brains.client },
         { device.status(link.self, null, false, foreground()) }, { started + SystemClock.elapsedRealtime() }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
         reach = { node -> connector.members().firstOrNull { it.node == node } },
     )
+
+    /** A job that is not over and moved in the last ten minutes. */
+    private fun jobRunning(): Boolean = engine.state.value.jobs.values.any { !it.over && (it.log.lastOrNull()?.at ?: 0) > System.currentTimeMillis() - 600_000 }
 
     private val local = MutableStateFlow(Local())
     private val words = Words(app)
