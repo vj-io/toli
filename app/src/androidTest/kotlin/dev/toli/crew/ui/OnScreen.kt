@@ -4,8 +4,10 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
@@ -32,7 +35,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.toli.crew.GalleryActivity
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 
 /** Opens the gallery on one screen and works it the way a person does: by the words on it. */
@@ -67,7 +69,7 @@ abstract class OnScreen {
 
     /** [what] is there once, at the latest five seconds after the phone was turned. If not, the failure shows the whole screen. */
     fun remains(after: String, what: SemanticsMatcher) = try { rule.waitUntil(5_000) { shown(what) == 1 } } catch (e: ComposeTimeoutException) {
-        throw AssertionError("$after, ${what.description} is there ${shown(what)} times on\n${rule.onAllNodes(isRoot()).printToString(30)}", e)
+        throw AssertionError("$after, ${what.description} is there ${shown(what)} times on\n${tree()}", e)
     }
 
     fun s(id: Int, vararg args: Any): String = res.getString(id, *args)
@@ -79,13 +81,26 @@ abstract class OnScreen {
     fun shown(words: String) = shown(named(words))
     fun type(words: String, field: String? = null) = find(hasSetTextAction() and (field?.let(::hasContentDescription) ?: hasSetTextAction())).performTextReplacement(words)
 
+    /** After typing, the keyboard comes up and moves everything. A finger waits for that, and scrolls to the button again if it has to. */
+    private fun untilStill(what: SemanticsMatcher) {
+        var place = Rect.Zero; var since = 0L
+        rule.waitUntil(8_000) {
+            val now = find(what).fetchSemanticsNode().boundsInRoot
+            if (now != place) { place = now; since = SystemClock.uptimeMillis() }
+            SystemClock.uptimeMillis() - since > 700
+        }
+    }
+
     /** [twice] is a nervous double tap: two taps 80 ms apart. */
     fun press(words: String, twice: Boolean = false) {
-        find(named(words) and hasClickAction()).performTouchInput { click(); if (twice) { advanceEventTime(80); click() } }
+        val what = named(words) and hasClickAction()
+        if (shown(isFocused() and hasSetTextAction()) > 0) untilStill(what)
+        find(what).performTouchInput { click(); if (twice) { advanceEventTime(80); click() } }
         rule.waitForIdle()
     }
 
-    fun expect(vararg want: String) = assertEquals(want.toList(), calls)
+    fun expect(vararg want: String) { if (calls != want.toList()) throw AssertionError("wanted ${want.toList()}, the screen asked for $calls. It shows\n${tree()}") }
+    private fun tree() = rule.onAllNodes(isRoot()).printToString(30)
 
     /** Everything on the screen that a finger cannot hit, a screen reader cannot name, or an edge cuts off. Also returns how many clickable parts were looked at. */
     var texts = 0 // measured by the last look for faults
