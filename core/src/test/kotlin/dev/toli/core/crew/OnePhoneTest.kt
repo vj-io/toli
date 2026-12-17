@@ -4,6 +4,7 @@ import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobPhase
 import dev.toli.core.job.Limits
 import dev.toli.core.job.LogEntry
+import dev.toli.core.job.MAX_CHECKS
 import dev.toli.core.job.NO_MODEL
 import dev.toli.core.job.NO_SCREEN
 import dev.toli.core.job.OUT_OF_BUDGET
@@ -239,6 +240,28 @@ class OnePhoneTest {
             assertEquals(proven, v.proven, "stop $stopAtOnce")
             assertTrue("broken" !in v.versions.getValue(proven).files.getValue("app.js"))
         }
+    }
+
+    @Test fun `a change that would pass the limit of checks says so plainly`() = runTest {
+        var n = 0; val ok = script()
+        val more = """{"ui":[],"drop":[],"checks":[${(1..5).joinToString(",") { """{"title":"New $it","why":"Make it nicer","steps":[{"t":"tap","target":"add"},{"t":"expectVisible","target":"row"}]}""" }}]}"""
+        val model = ScriptModel("m") { r -> when (r.kind) { Ask.CHECKS -> if ("asks for a change" in r.messages[0].text) more else ok(r); Ask.CHANGE -> app("good() // ${++n}"); else -> ok(r) } }
+        val rig = Rig(this); val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        var asked = 0
+        for (i in 1..10) {
+            val before = a.view(job).live.size
+            asked = model.asked.size
+            a.engine.change(job, "Make it nicer $i")
+            rig.until("change $i ended") { a.view(job).requests.size == i + 1 && a.view(job).over }
+            if (before + 5 <= MAX_CHECKS) assertEquals(JobPhase.DONE, a.view(job).phase, "change $i: ${a.view(job).stopped}") else break
+        }
+        val v = a.view(job)
+        assertEquals("This app would have 44 checks, and 40 is the most. Mark some checks as wrong, or start a new app.", v.stopped)
+        assertEquals(listOf(Ask.CHECKS), model.asked.drop(asked).map { it.kind }, "asked once, not three times")
+        assertTrue(a.events(job).takeLastWhile { it !is JobEvent.Pinned }.none { it is JobEvent.Disputed })
+        assertEquals(39, v.live.size)
     }
 
     @Test fun `stop ends it at once and retry goes on from there`() = runTest {

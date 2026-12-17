@@ -16,6 +16,7 @@ import dev.toli.core.job.Lane
 import dev.toli.core.job.Limits
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.LogStore
+import dev.toli.core.job.MAX_CHECKS
 import dev.toli.core.job.MAX_REQUEST
 import dev.toli.core.job.MAX_TERM
 import dev.toli.core.job.NO_MODEL
@@ -626,6 +627,8 @@ class CrewEngine(
         var number = view.log.mapNotNull { it.event as? JobEvent.ChecksReady }.flatMap { it.checks }.maxOfOrNull { it.id.drop(1).toIntOrNull() ?: 0 } ?: 0
         val fresh = reply.checks.filter { c -> view.checks.none { it.id == c.id } && usable(c, ui) }.map { it.copy(id = "c${++number}", source = "request") }
         if (fresh.isEmpty()) throw WorkerFailed(by, "The checks cannot be used.")
+        val count = kept.size + fresh.size
+        if (count > MAX_CHECKS) return append(view.id, JobEvent.Stopped("This app would have $count checks, and $MAX_CHECKS is the most. Mark some checks as wrong, or start a new app."))
         for (old in view.live - kept.toSet()) append(view.id, JobEvent.Disputed(old.id, "The new request replaces it.", by))
         append(view.id, JobEvent.ChecksReady(by, ui, kept + fresh, reply.model.take(200), reply.ms))
     }

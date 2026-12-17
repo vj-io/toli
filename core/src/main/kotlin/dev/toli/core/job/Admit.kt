@@ -9,6 +9,7 @@ const val MAX_LANES = 3
 const val MAX_TERM = 1_000_000_000
 const val MAX_REQUEST = 4_000
 const val MAX_BUNDLE_BYTES = 200_000
+const val MAX_CHECKS = 40
 private const val MAX_FILES = 20
 private const val MAX_EVENT_CHARS = 128_000
 private val jobId = Regex("[A-Za-z0-9_-]{1,64}")
@@ -60,7 +61,7 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
             "the request does not match its hash",
         )
         is JobEvent.ChecksReady -> unless(
-            !checksReady && ev.checks.isNotEmpty() && ev.checks.size <= 40 && ev.ui.size <= 100 &&
+            !checksReady && ev.checks.isNotEmpty() && ev.checks.size <= MAX_CHECKS && ev.ui.size <= 100 &&
                 ev.checks.distinctBy { it.id }.size == ev.checks.size && ev.checks.all { it.steps.size in 1..40 },
             "the checks are not usable",
         )
