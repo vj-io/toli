@@ -103,7 +103,7 @@ Reply with one JSON object and nothing else:
 Rules for the app:
 - Plain HTML, CSS and JavaScript in index.html, style.css and app.js. index.html loads the other two, app.js at the end of the body.
 - There is no internet. No libraries, no web fonts, no links to other sites.
-- Every element in the list carries data-testid with exactly that id. All rows of a list carry the same id. Use real input, select and button elements for those kinds.
+- Every element in the list carries data-testid with exactly that id. All rows of a list carry the same id: put it on every row element (each li, card or line), never on the list that holds them. Use real input, select and button elements for those kinds.
 - An element whose purpose is a number shows only that number, in plain digits, with at most 2 decimals and an optional unit such as ₹.
 - The app starts empty. No sample data. Results update at once after every change.
 - Save the user's data in localStorage after every change and load it at the start. An empty or damaged store must not break the app.
@@ -221,7 +221,8 @@ How to work: $strategy
         if (requests.size == 1) "\"\"\"${requests[0]}\"\"\""
         else requests.mapIndexed { i, r -> (if (i == 0) "First request: " else "Then: ") + "\"\"\"$r\"\"\"" }.joinToString("\n")
 
-    private fun elements(ui: List<UiId>) = ui.joinToString("\n") { "- ${it.id} (${it.kind}): ${it.purpose}" }
+    // A small model put a row's id on the list around the rows (seen with the on-phone model), so a row says where its id goes.
+    private fun elements(ui: List<UiId>) = ui.joinToString("\n") { "- ${it.id} (${it.kind}${if (it.kind == "row") ", on every row element" else ""}): ${it.purpose}" }
 
     private fun files(app: AppBundle) = app.files.entries.joinToString("\n") { (name, text) -> "=== $name\n$text" } + "\n=== END"
 
@@ -232,7 +233,8 @@ How to work: $strategy
         val empty = ui.filter { it.kind in FIELDS && it.id !in filled }.joinToString { it.id }
         // "It is not on the page" alone was not understood by a small model in seven versions in a row: the element was there, without its data-testid.
         val missing = if (result.got?.startsWith("It is not on the page") == true) steps.lastOrNull()?.let(::targetOf)?.substringBefore('#')?.let { id ->
-            "\n  No element carries data-testid=\"$id\". Give it to the element that is: ${ui.firstOrNull { it.id == id }?.purpose?.ifEmpty { null } ?: id}."
+            ui.firstOrNull { it.id == id }.let { u -> if (u?.kind == "row") "\n  Not enough elements carry data-testid=\"$id\". Give it to every row, each one: ${u.purpose.ifEmpty { id }}. The list around the rows does not get it."
+            else "\n  No element carries data-testid=\"$id\". Give it to the element that is: ${u?.purpose?.ifEmpty { null } ?: id}." }
         }.orEmpty() else ""
         return "- ${check.title}\n  Steps: ${steps.joinToString("; ", transform = ::say)}" +
             (if (empty.isEmpty()) "" else "\n  Fields that stayed empty: $empty") +

@@ -74,6 +74,8 @@ data class JobUi(
     val endedAt: Long? = null,
     /** Set while the user drags back through the job: the board shows the job as it was after this many log entries. */
     val replay: Int? = null,
+    /** The newest version that was proven, also after a change or test run that failed. Null when none ever was. Equal to [version] when that is it. */
+    val proven: Hash? = null,
 )
 
 data class CheckRow(val check: Check, val running: Boolean = false, val result: CheckResult? = null, val by: String? = null)

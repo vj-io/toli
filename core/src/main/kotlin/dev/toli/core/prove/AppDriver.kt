@@ -1,5 +1,6 @@
 package dev.toli.core.prove
 
+import dev.toli.core.NodeId
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
@@ -13,6 +14,14 @@ interface AppDriver {
     suspend fun run(check: Check): Outcome
     suspend fun screenshot(): ByteArray
     suspend fun metrics(): Metrics
+}
+
+/**
+ * Toli is not in front on this phone, so nothing it measures would be true. Says nothing about the app: the test waits, or runs on another phone.
+ * [node] is the phone that said so, when it is not this one.
+ */
+class NoScreen(val node: NodeId? = null) : Exception(WORDS) {
+    companion object { const val WORDS = "Toli is not on this phone's screen, so it cannot test the app." }
 }
 
 data class LoadReport(val loadMs: Long, val consoleErrors: List<String>)

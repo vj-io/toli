@@ -57,12 +57,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /** A new phone starts with finished jobs from real runs, so that its owner can replay and test one before Toli has a model. */
@@ -130,6 +132,10 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         if (request.isBlank()) return
         val id = engine.ask(request, languageOf(request))
         local.update { it.copy(open = id, replay = null) }
+        scope.launch { // A request this phone could not save says so. The draft stays on screen.
+            val e = withTimeoutOrNull(60_000) { engine.state.first { id in it.jobs || id in it.waiting } } ?: return@launch
+            if (id !in e.jobs) notice(e.waiting.getValue(id))
+        }
     }
 
     override fun openJob(id: String) = local.update { it.copy(open = id, replay = null) }

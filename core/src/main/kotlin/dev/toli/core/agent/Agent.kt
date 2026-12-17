@@ -30,18 +30,19 @@ class AppDraft(val title: String, val plan: List<String>, val note: String, val 
 class Agent(private val model: ModelClient, private val io: CoroutineContext, private val onSpent: (Int, Int) -> Unit) {
 
     suspend fun writeChecks(requests: List<String>, oldUi: List<UiId>, oldChecks: List<Check>): ChecksDraft {
-        val request = if (oldChecks.isEmpty()) requests.joinToString("\n") else requests.last()
+        val told = requests.joinToString("\n") // A word from any request was told to the builder; "why" quotes only the newest.
+        val request = if (oldChecks.isEmpty()) told else requests.last()
         val atLeast = if (oldChecks.isEmpty()) 4 else 1
         val question = ModelMessage("user", Prompts.checks(requests, oldUi, oldChecks))
         val first = ask(Prompts.CHECKS, listOf(question), json = true)
         var read = readChecks(first.text, oldUi)
-        val problems = shortcomings(request, read.checks, atLeast, read.ui)
+        val problems = shortcomings(request, read.checks, atLeast, read.ui, told)
         if (problems.isNotEmpty()) {
             val again = listOf(question, ModelMessage("assistant", first.text), ModelMessage("user", Prompts.repairChecks(read.dropped + problems)))
             val second = readChecks(ask(Prompts.CHECKS, again, json = true).text, oldUi)
-            if (shortcomings(request, second.checks, atLeast, second.ui).size <= problems.size && second.checks.isNotEmpty()) read = second
+            if (shortcomings(request, second.checks, atLeast, second.ui, told).size <= problems.size && second.checks.isNotEmpty()) read = second
         }
-        val checks = recompute(requests, read.ui, choose(request, read.checks, atLeast, if (oldChecks.isEmpty()) 8 else 5, read.ui))
+        val checks = recompute(requests, read.ui, choose(request, read.checks, atLeast, if (oldChecks.isEmpty()) 8 else 5, read.ui, told))
         if (checks.isEmpty()) throw AgentFailure("The model could not write checks for this request. Say it again with more detail.")
         return ChecksDraft(read.ui, checks, read.drop)
     }

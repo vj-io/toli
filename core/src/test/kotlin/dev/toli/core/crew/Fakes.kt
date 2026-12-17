@@ -17,6 +17,7 @@ import dev.toli.core.job.refuses
 import dev.toli.core.link.CrewLink
 import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.Inbound
+import dev.toli.core.link.Member
 import dev.toli.core.link.PathKind
 import dev.toli.core.link.PeerGone
 import dev.toli.core.link.PeerLink
@@ -25,6 +26,7 @@ import dev.toli.core.model.ModelDelta
 import dev.toli.core.model.ModelRequest
 import dev.toli.core.prove.AppDriver
 import dev.toli.core.prove.LoadReport
+import dev.toli.core.prove.NoScreen
 import dev.toli.core.prove.Outcome
 import dev.toli.core.sha256
 import kotlinx.coroutines.CompletableDeferred
@@ -136,14 +138,18 @@ class FakeDriver(var msPerCheck: Long = 100) : AppDriver {
     /** This phone measures a wrong value in the element with this id, whatever the app does. */
     var lie: String? = null
     var users = 0
+    /** Toli is not in front on this phone: the driver throws as WebAppDriver does, and the phone says so in its status. */
+    var away = false
+    private fun shown() { if (away) throw NoScreen() }
     private var text = ""
     private suspend fun <T> alone(ms: Long, block: () -> T): T {
         check(++users == 1) { "two users of one screen" }
         try { delay(ms); return block() } finally { users-- }
     }
-    override suspend fun load(bundle: AppBundle) = alone(50) { loaded += bundle; text = bundle.files.values.joinToString("\n"); LoadReport(50, errors()) }
+    override suspend fun load(bundle: AppBundle) = alone(50) { shown(); loaded += bundle; text = bundle.files.values.joinToString("\n"); LoadReport(50, errors()) }
     private fun errors() = if ("crash" in text) listOf("TypeError: x is undefined") else emptyList()
     override suspend fun run(check: Check) = alone(msPerCheck) {
+        shown()
         ran++
         fun wrong(id: String) = "broken:$id" in text || id == lie
         val bad = check.steps.indexOfFirst { s -> s is Step.ExpectNumber && wrong(s.target) || s is Step.ExpectVisible && wrong(s.target) }
@@ -207,14 +213,16 @@ class Rig(private val test: TestScope) {
     val phones = LinkedHashMap<NodeId, Phone>()
     val now: Long get() = test.currentTime
 
-    inner class Phone(val id: NodeId, val store: MemoryStore, var model: ScriptModel?, var ram: Int, private val limits: Limits) {
+    inner class Phone(val id: NodeId, val store: MemoryStore, var model: ScriptModel?, var ram: Int, private val limits: Limits, reach: (NodeId) -> Member? = { null }) {
         val driver = FakeDriver()
         var thermal = 0
+        /** What the phone says in its status. Follows the driver unless a test makes the status late. */
+        var inFront: () -> Boolean = { !driver.away }
         val link = FakeLink(net, id)
         private val job = Job(test.backgroundScope.coroutineContext[Job])
         val engine = CrewEngine(
-            id, link, store, driver, { model }, { NodeStatus(id, "Phone $id", "X1", ram, ram / 2, 80, false, thermal) },
-            { test.currentTime }, CoroutineScope(test.backgroundScope.coroutineContext + job), limits, io = EmptyCoroutineContext,
+            id, link, store, driver, { model }, { NodeStatus(id, "Phone $id", "X1", ram, ram / 2, 80, false, thermal, foreground = inFront()) },
+            { test.currentTime }, CoroutineScope(test.backgroundScope.coroutineContext + job), limits, io = EmptyCoroutineContext, reach = reach,
         )
         val state get() = engine.state.value
         fun view(job: String): JobView = state.jobs[job] ?: JobView(job)
@@ -230,8 +238,8 @@ class Rig(private val test: TestScope) {
         }
     }
 
-    fun phone(id: NodeId, model: ScriptModel? = null, ram: Int = 8_000, store: MemoryStore = MemoryStore(), limits: Limits = Limits()) =
-        Phone(id, store, model, ram, limits).also { phones[id] = it; it.engine.start() }
+    fun phone(id: NodeId, model: ScriptModel? = null, ram: Int = 8_000, store: MemoryStore = MemoryStore(), limits: Limits = Limits(), reach: (NodeId) -> Member? = { null }) =
+        Phone(id, store, model, ram, limits, reach).also { phones[id] = it; it.engine.start() }
 
     fun connectAll() { val ids = phones.keys.toList(); for (i in ids.indices) for (j in i + 1..ids.lastIndex) net.connect(ids[i], ids[j]) }
 

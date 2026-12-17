@@ -4,7 +4,9 @@ import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobPhase
 import dev.toli.core.job.Limits
 import dev.toli.core.job.LogEntry
+import dev.toli.core.job.MAX_CHECKS
 import dev.toli.core.job.NO_MODEL
+import dev.toli.core.job.NO_SCREEN
 import dev.toli.core.job.OUT_OF_BUDGET
 import dev.toli.core.model.ModelClient
 import dev.toli.core.model.ModelDelta
@@ -91,6 +93,43 @@ class OnePhoneTest {
         assertEquals(6, events.all<JobEvent.Built>().filter { it.round > 0 }.size)
         assertTrue(events.last() is JobEvent.Stopped && events.none { it is JobEvent.Done })
         assertTrue("3 rounds" in a.view(job).stopped!!)
+    }
+
+    @Test fun `Toli in the background is not a broken app, the test waits for the screen`() = runTest {
+        // late: the phone still says it is in front, so the driver is the first to notice.
+        for (late in listOf(false, true)) {
+            val rig = Rig(this); val model = ScriptModel("m", answer = script()); val a = rig.phone("a", model)
+            a.driver.away = true
+            if (late) a.inFront = { true }
+            val job = a.engine.ask(REQUEST, "en")
+            rig.until("written") { a.view(job).built }
+            delay(10 * 60_000)
+            assertEquals(0, model.asked.count { it.kind == Ask.FIX }, "late $late: ${a.events(job).names()}")
+            assertTrue(a.view(job).proofs.isEmpty() && !a.view(job).over, "late $late: ${a.events(job).names()}")
+            if (!late) assertEquals(NO_SCREEN, a.state.waiting[job])
+            a.driver.away = false
+            rig.ended(a, job)
+            assertEquals(JobPhase.DONE, a.view(job).phase, "late $late: ${a.events(job).names()}")
+            assertEquals(1, a.view(job).proofs.size)
+        }
+    }
+
+    @Test fun `testing a finished app again from the background keeps its proof`() = runTest {
+        for (late in listOf(false, true)) {
+            val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script()))
+            val job = a.engine.ask(REQUEST, "en")
+            rig.ended(a, job)
+            a.driver.away = true
+            if (late) a.inFront = { true }
+            a.engine.proveAgain(job)
+            delay(60_000)
+            assertEquals(JobPhase.DONE, a.view(job).phase, "late $late: ${a.events(job).names()}")
+            assertEquals(1, a.view(job).proofs.size)
+            if (!late) assertEquals(NO_SCREEN, a.state.waiting[job])
+            a.driver.away = false
+            rig.until("tested again") { a.view(job).proofs.size == 2 }
+            assertEquals(JobPhase.DONE, a.view(job).phase)
+        }
     }
 
     @Test fun `a useless answer costs a turn, not the job`() = runTest {
@@ -183,6 +222,48 @@ class OnePhoneTest {
         assertEquals("Hostel split", v.title)
     }
 
+    @Test fun `a change that fails or is stopped keeps the proven app at hand`() = runTest {
+        for (stopAtOnce in listOf(false, true)) {
+            var n = 0; val ok = script()
+            val rig = Rig(this)
+            val a = rig.phone("a", ScriptModel("m") { r -> when (r.kind) { Ask.CHANGE -> patch("good()", "broken:total"); Ask.FIX -> "=== app.js\nbroken:total ${++n}\n=== END"; else -> ok(r) } })
+            val job = a.engine.ask(REQUEST, "en")
+            rig.ended(a, job)
+            val proven = a.view(job).done!!
+            assertEquals(proven, a.view(job).proven)
+            a.engine.change(job, "Make it blue")
+            if (stopAtOnce) a.engine.stop(job)
+            rig.until("the change ended") { a.view(job).requests.size == 2 && a.view(job).over }
+            val v = a.view(job)
+            assertEquals(JobPhase.STOPPED, v.phase, "stop $stopAtOnce: ${a.events(job).names()}")
+            if (!stopAtOnce) assertTrue(v.current != proven, "control: the failed change is the current version")
+            assertEquals(proven, v.proven, "stop $stopAtOnce")
+            assertTrue("broken" !in v.versions.getValue(proven).files.getValue("app.js"))
+        }
+    }
+
+    @Test fun `a change that would pass the limit of checks says so plainly`() = runTest {
+        var n = 0; val ok = script()
+        val more = """{"ui":[],"drop":[],"checks":[${(1..5).joinToString(",") { """{"title":"New $it","why":"Make it nicer","steps":[{"t":"tap","target":"add"},{"t":"expectVisible","target":"row"}]}""" }}]}"""
+        val model = ScriptModel("m") { r -> when (r.kind) { Ask.CHECKS -> if ("asks for a change" in r.messages[0].text) more else ok(r); Ask.CHANGE -> app("good() // ${++n}"); else -> ok(r) } }
+        val rig = Rig(this); val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        var asked = 0
+        for (i in 1..10) {
+            val before = a.view(job).live.size
+            asked = model.asked.size
+            a.engine.change(job, "Make it nicer $i")
+            rig.until("change $i ended") { a.view(job).requests.size == i + 1 && a.view(job).over }
+            if (before + 5 <= MAX_CHECKS) assertEquals(JobPhase.DONE, a.view(job).phase, "change $i: ${a.view(job).stopped}") else break
+        }
+        val v = a.view(job)
+        assertEquals("This app would have 44 checks, and 40 is the most. Mark some checks as wrong, or start a new app.", v.stopped)
+        assertEquals(listOf(Ask.CHECKS), model.asked.drop(asked).map { it.kind }, "asked once, not three times")
+        assertTrue(a.events(job).takeLastWhile { it !is JobEvent.Pinned }.none { it is JobEvent.Disputed })
+        assertEquals(39, v.live.size)
+    }
+
     @Test fun `stop ends it at once and retry goes on from there`() = runTest {
         val rig = Rig(this); val model = ScriptModel("m", msPerPiece = 500, answer = script())
         val a = rig.phone("a", model)
@@ -196,6 +277,20 @@ class OnePhoneTest {
         a.engine.retry(job)
         rig.until("done") { a.view(job).phase == JobPhase.DONE }
         assertEquals(1, a.events(job).all<JobEvent.ChecksReady>().size, "the checks were kept")
+    }
+
+    @Test fun `after every check was taken out, try again writes new ones`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total") { "nothing" }); val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        for (c in listOf("c1", "c2", "c3", "c4")) { a.engine.dispute(job, c, "wrong"); delay(20) } // before a test run of what is left can pass
+        rig.until("every check dropped") { a.view(job).live.isEmpty() && a.view(job).over }
+        assertEquals("Every check was removed, so nothing can prove this app.", a.view(job).stopped)
+        a.engine.retry(job)
+        rig.until("checks again") { a.events(job).all<JobEvent.ChecksReady>().size == 2 }
+        assertTrue(a.view(job).live.isNotEmpty())
+        rig.ended(a, job)
+        assertTrue("Every check" !in a.view(job).stopped.orEmpty(), "${a.events(job).names()}")
     }
 
     @Test fun `the budget ends a job`() = runTest {
@@ -247,6 +342,34 @@ class OnePhoneTest {
         assertEquals("The total is right", a.events(job).all<JobEvent.Disputed>().single().reason)
     }
 
+    @Test fun `a check dropped on a finished app is dropped, and the app is tested on the rest`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script()); val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        val calls = model.asked.size
+        a.engine.dispute(job, "c2", "The total is wrong")
+        rig.until("tested again") { a.view(job).proofs.size == 2 }
+        val v = a.view(job)
+        assertEquals(listOf("Disputed", "Proved"), a.events(job).takeLast(2).names())
+        assertEquals(JobPhase.DONE, v.phase)
+        assertEquals(listOf("c1", "c3", "c4"), v.live.map { it.id })
+        assertEquals(v.live.map { it.id }, v.proofs.last().results.map { it.checkId })
+        assertTrue(a.state.checks(job).all { it.result?.pass == true }, "every check on the card has its result")
+        assertEquals(calls, model.asked.size, "no model is needed")
+        for (c in listOf("c1", "c3")) { a.engine.dispute(job, c, "wrong"); rig.until("dropped $c") { a.view(job).live.none { it.id == c } && a.view(job).proofs.last().results.none { it.checkId == c } } }
+        val entries = a.log(job).size
+        a.engine.dispute(job, "c4", "wrong")
+        delay(60_000)
+        assertEquals(listOf("c4"), a.view(job).live.map { it.id }, "the last check of a finished app stays")
+        assertEquals(entries, a.log(job).size)
+        assertEquals(null, a.state.waiting[job], "a wish the log refuses leaves no reason behind")
+        a.engine.stop(job)
+        delay(60_000)
+        assertEquals(JobPhase.DONE, a.view(job).phase)
+        assertEquals(null, a.state.waiting[job], "nor does a stop that came after the end")
+        rig.checkLogs("a")
+    }
+
     @Test fun `a step that cannot be stored is not half there`() = runTest {
         val rig = Rig(this); val store = MemoryStore(); var full = true
         val a = rig.phone("a", ScriptModel("m", answer = script()), store = store)
@@ -289,6 +412,26 @@ class OnePhoneTest {
         rig.ended(a, job)
         assertEquals(JobPhase.DONE, a.view(job).phase)
         rig.checkLogs("a")
+    }
+
+    @Test fun `a request or change that cannot be stored says so`() = runTest {
+        val rig = Rig(this); val store = MemoryStore(); var full = true
+        val a = rig.phone("a", ScriptModel("m", answer = script()), store = store)
+        store.onAppend = { _, e -> if (full && e.event is JobEvent.Pinned) error("No space left") }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("told why") { "No space left" in a.state.waiting[job].orEmpty() }
+        assertTrue(job !in a.state.jobs)
+        full = false
+        val second = a.engine.ask(REQUEST, "en")
+        rig.ended(a, second)
+        full = true
+        a.engine.change(second, "Make it blue")
+        rig.until("told why") { "No space left" in a.state.waiting[second].orEmpty() }
+        assertEquals(JobPhase.DONE, a.view(second).phase)
+        full = false
+        a.engine.change(second, "Make it blue")
+        rig.until("changed") { a.view(second).requests.size == 2 && a.view(second).over }
+        assertEquals(null, a.state.waiting[second], "the reason goes once the change is stored")
     }
 
     /** The whole path with a failed proof and a fix, and after how many entries the phone restarts. */

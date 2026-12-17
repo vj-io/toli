@@ -41,6 +41,9 @@ class PromptsTest {
     @Test fun `a missing element is named with the attribute it lacks`() {
         val text = fix(listOf(Step.Type("bill", "50")), CheckResult("c1", false, 0, "“bill” accepts “50”", "It is not on the page"))
         assertContains(text, "No element carries data-testid=\"bill\". Give it to the element that is: bill.")
+        val rows = Prompts.fix(listOf("A list"), "en", listOf(UiId("task-row", "row", "one task")), AppBundle(mapOf("index.html" to "x")),
+            listOf(Check("c1", "Ticks", "Tick", listOf(Step.Tap("task-row#2"))) to CheckResult("c1", false, 0, "“task-row#2” can be tapped", "It is not on the page")), emptyList(), "Follow the data.")
+        assertContains(rows, "Give it to every row, each one: one task. The list around the rows does not get it.")
         assertFalse("No element carries" in fix(listOf(Step.Type("bill", "50"), Step.ExpectNumber("share", 25.0)), CheckResult("c1", false, 1, "“share” shows 25", "It shows 0")))
     }
 }
