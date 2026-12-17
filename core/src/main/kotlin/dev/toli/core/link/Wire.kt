@@ -13,6 +13,7 @@ import java.security.cert.X509Certificate
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
+import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509ExtendedTrustManager
 
@@ -122,8 +123,14 @@ internal class Tls(me: Identity) {
         tls.useClientMode = pin != null
         if (pin == null) tls.needClientAuth = true
         tls.enabledProtocols = arrayOf("TLSv1.3")
-        tls.startHandshake()
-        return Wire(raw, tls).also { if (pin != null && it.peer != pin) throw CertificateException("Not the expected phone") }
+        try {
+            tls.startHandshake()
+            return Wire(raw, tls).also { if (pin != null && it.peer != pin) throw SSLPeerUnverifiedException("Not the expected phone") }
+        } catch (e: Exception) {
+            raw.close()
+            runCatching { tls.close() } // frees native memory on Android
+            throw e
+        }
     }
 
     private class Pinned(private val pin: Hash?) : X509ExtendedTrustManager() {
