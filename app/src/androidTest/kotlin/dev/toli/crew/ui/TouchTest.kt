@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -158,13 +159,16 @@ class TouchTest : OnScreen() {
 
     @Test fun aPhoneTileOpensItsSheetWithThatPhoneFirst() {
         open("home_four")
-        assertEquals("the third phone is out of sight at first", 0, shown("Redmi Note 13"))
-        find(hasScrollToIndexAction()).performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.3f, durationMillis = 600) }
-        rule.waitForIdle()
-        press("Redmi Note 13")
-        val names = rule.onAllNodes(SemanticsMatcher("names a phone") { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == "Redmi Note 13" || it.text == "OnePlus 10T" } }).fetchSemanticsNodes()
+        val far = "Pixel 8a"
+        assertEquals("the fourth phone is out of sight at first", 0, shown(far))
+        repeat(4) {
+            if (shown(far) == 0) find(hasScrollToIndexAction()).performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.3f, durationMillis = 600) }
+            rule.waitForIdle()
+        }
+        press(far)
+        val names = rule.onAllNodes(SemanticsMatcher("names a phone") { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == far || it.text == "OnePlus 10T" } }).fetchSemanticsNodes()
             .filter { it.root?.semanticsOwner?.rootSemanticsNode == shownSheetRoot() }.sortedBy { it.positionInRoot.y }.map { n -> n.config[SemanticsProperties.Text].first().text }
-        assertEquals("Redmi Note 13", names.first())
+        assertEquals(listOf(far, "OnePlus 10T"), names)
     }
     private fun shownSheetRoot() = find(named(s(R.string.phones_title))).fetchSemanticsNode().root?.semanticsOwner?.rootSemanticsNode
 
@@ -265,7 +269,7 @@ class TouchTest : OnScreen() {
         open("list")
         state = done
         var placed = 0
-        draw { CompositionLocalProvider(LocalStill provides true) { ToliApp(state, actions(), { placed++; Box(it.testTag("live app")) }) } }
+        draw { CompositionLocalProvider(LocalStill provides true) { ToliApp(state, actions(), { remember { placed++ }; Box(it.testTag("live app")) }) } }
         assertEquals("no live app on the card", 0, shown(hasTestTag("live app")))
         fun run(n: Int) = done.job { copy(checks = checks.mapIndexed { i, r -> r.copy(running = i == n, result = r.result.takeIf { i < n }) }) }
         state = run(2); rule.waitForIdle()

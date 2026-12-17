@@ -59,7 +59,7 @@ fun WithDetail(job: JobUi, step: Int?, shot: suspend (Hash) -> ImageBitmap?, act
     val kept = rememberSaveableStateHolder() // the board comes back scrolled to where it was
     SharedTransitionLayout {
         AnimatedContent(shown, transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, label = "check") { open ->
-            val bounds: @Composable (String) -> Modifier = { Modifier.sharedBounds(rememberSharedContentState(it), this@AnimatedContent, boundsTransform = { _, _ -> grow }) }
+            val bounds: @Composable (String) -> Modifier = { Modifier.sharedBounds(rememberSharedContentState(it), this@AnimatedContent, fadeIn(fade), fadeOut(fade), boundsTransform = { _, _ -> grow }) }
             if (open == null) kept.SaveableStateProvider("board") { content({ id = it }, bounds) }
             else job.checks.indexOfFirst { it.check.id == open }.takeIf { it >= 0 }?.let { CheckDetail(job.checks[it], it, job.checks.size, step, shot, actions, close, bounds(open)) }
         }

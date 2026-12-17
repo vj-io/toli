@@ -229,6 +229,14 @@ fun Bar(part: Float, label: String, modifier: Modifier = Modifier, paused: Boole
 @Composable
 fun Modifier.clearOfBar() = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
 
+/** White that runs on under the camera hole and the buttons beside a phone that lies down. With [left], on both sides and with a line on top. */
+fun Modifier.panel(left: Boolean) = drawBehind {
+    val on = 160.dp.toPx()
+    val from = if (left) -on else 0f
+    drawRect(Ink.tile, Offset(from, 0f), Size(size.width + on - from, size.height))
+    if (left) drawLine(Ink.ink, Offset(from, 0f), Offset(size.width + on, 0f), Edge.line.toPx())
+}
+
 /** Paper with a faint grid. Lies under every screen. */
 fun Modifier.desk() = background(Ink.paper).drawWithCache {
     val step = Edge.grid.toPx()

@@ -249,7 +249,7 @@ private fun Scrubber(job: JobUi, name: (NodeId) -> String, actions: CrewActions)
     BackHandler(job.replay != null) { actions.replay(null) }
     val words = full.getOrNull(step - 1)?.let { logWords(it, name) }.orEmpty()
     val label = stringResource(R.string.replay)
-    Column(Modifier.fillMaxWidth().background(Ink.tile).drawBehind { drawLine(Ink.ink, Offset.Zero, Offset(size.width, 0f), Edge.line.toPx()) }.clearOfBar().padding(horizontal = Space.l, vertical = Space.s)) {
+    Column(Modifier.fillMaxWidth().panel(left = true).clearOfBar().padding(horizontal = Space.l, vertical = Space.s)) {
         if (step < total || finger != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Say(stringResource(R.string.replay_step, step, total), Type.label)
