@@ -51,7 +51,8 @@ fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, words: 
 private fun PhoneState.ui(e: EngineState) =
     PhoneUi(node, name, node == e.self, roles, status, link?.path, link?.rttMs, link?.moves ?: 0, doing.text)
 
-private val JobView.name get() = title.ifBlank { request.take(60) }
+/** The title, or the start of the request until there is one. */
+private val JobView.name get() = title.ifBlank { if (request.length <= 60) request else request.take(60).substringBeforeLast(' ') + "…" }
 
 private fun JobView.row(): JobRow {
     val results = current?.let { proofOf(it) }?.results.orEmpty()
@@ -66,7 +67,7 @@ private fun JobView.ui(now: EngineState, replay: Int?, words: LaneWords): JobUi 
     val names = log.mapNotNull { (it.event as? dev.toli.core.job.JobEvent.Proved)?.proof }.associate { it.by to it.device } + now.phones.associate { it.node to it.name }
     val code = e.code?.takeIf { it.job == id }
     return JobUi(
-        id = id, request = view.request, requestHash = view.requests.lastOrNull()?.hash.orEmpty(), title = view.name, phase = Phase.valueOf(view.phase.name),
+        id = id, request = view.request, requestHash = view.requests.lastOrNull()?.hash.orEmpty(), title = view.title, phase = Phase.valueOf(view.phase.name),
         plan = view.plan, writing = code?.tail.orEmpty(), writingFile = code?.file.orEmpty(),
         checks = e.checks(id).map { CheckRow(it.check, it.running, it.result, it.by?.let(names::get)) },
         version = view.current, round = view.races.lastOrNull()?.round ?: 0,
