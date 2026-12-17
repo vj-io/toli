@@ -78,7 +78,7 @@ data class JobUi(
 
 data class CheckRow(val check: Check, val running: Boolean = false, val result: CheckResult? = null, val by: String? = null)
 data class LaneUi(val lane: Lane, val phone: String, val state: String, val passed: Int? = null, val of: Int? = null, val kept: Boolean = false)
-data class JobRow(val id: String, val title: String, val phase: Phase, val at: Long, val passed: Int, val of: Int)
+data class JobRow(val id: String, val title: String, val phase: Phase, val at: Long, val passed: Int, val of: Int, /** Came with the app. */ val example: Boolean = false)
 data class VoiceUi(val listening: Boolean = false, val heard: String = "", val lang: String = "en-IN", val error: String? = null)
 data class PermissionAsk(val appTitle: String, val what: String)
 

@@ -42,7 +42,7 @@ fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, words: 
         brain = if (brain == BrainUi.None && lender != null) BrainUi.Ready(lender.status?.brain.orEmpty(), lender.status?.brainIsLocal == true, lender.name) else brain,
         pairing = (local.pairing as? PairingUi.Showing)?.copy(joined = e.phones.drop(1).map { it.name }) ?: local.pairing,
         job = local.open?.let { e.jobs[it] }?.ui(e, local.replay, words),
-        history = e.jobs.values.sortedByDescending { it.startedAt }.map { it.row() },
+        history = e.jobs.values.sortedByDescending { it.startedAt }.map { it.row(it.id in local.examples) },
         voice = voice,
         notice = local.notice,
     )
@@ -54,9 +54,9 @@ private fun PhoneState.ui(e: EngineState) =
 /** The title, or the start of the request until there is one. */
 private val JobView.name get() = title.ifBlank { if (request.length <= 60) request else request.take(60).substringBeforeLast(' ') + "…" }
 
-private fun JobView.row(): JobRow {
+private fun JobView.row(example: Boolean): JobRow {
     val results = current?.let { proofOf(it) }?.results.orEmpty()
-    return JobRow(id, name, Phase.valueOf(phase.name), startedAt, results.count { it.pass }, live.size)
+    return JobRow(id, name, Phase.valueOf(phase.name), startedAt, results.count { it.pass }, live.size, example)
 }
 
 /** With [replay] set, the job as it was after that many log entries. */

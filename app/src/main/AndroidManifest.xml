@@ -34,6 +34,8 @@
         <package android:name="com.oneplus.security" />
         <package android:name="com.samsung.android.lool" />
     </queries>
+    <!-- Asked for by LiteRT. Toli syncs nothing. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
 
     <application
         android:name=".Toli"
