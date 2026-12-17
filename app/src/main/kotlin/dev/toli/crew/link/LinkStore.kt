@@ -40,6 +40,7 @@ class LinkStore(context: Context, name: String, private val file: File = File(co
         /** Wi-Fi Direct groups by phone. Our own is the one we raise; a lead also makes one for each member. */
         val groups: Map<NodeId, DirectGroup> = emptyMap(),
         val crew: SavedCrew? = null,
+        val fiveBeside24: Boolean? = null,
     )
 
     private val disk = AtomicFile(file)
@@ -65,6 +66,11 @@ class LinkStore(context: Context, name: String, private val file: File = File(co
     var crew: SavedCrew?
         @Synchronized get() = saved.crew
         @Synchronized set(value) = change { it.copy(crew = value) }
+
+    /** Whether this phone hosts better on 5 GHz while its router is on 2.4 GHz. Null until measured. */
+    var fiveBeside24: Boolean?
+        @Synchronized get() = saved.fiveBeside24
+        @Synchronized set(value) = change { it.copy(fiveBeside24 = value) }
 
     /** The group [node] raises. Made once and kept, so that phones find it again after a restart without a new QR code. */
     @Synchronized fun group(node: NodeId): DirectGroup = saved.groups[node]

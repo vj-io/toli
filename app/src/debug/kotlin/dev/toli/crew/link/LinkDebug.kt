@@ -106,7 +106,7 @@ private object Probe {
                         "host" -> {
                             // --es freqs 5035,2437 forces the channels to try, the first of them may be one the phone refuses
                             val forced = intent.getStringExtra("freqs")?.split(',')?.map { Radio.Frequency(it.toInt()) }
-                            val want = forced ?: if (freq > 0) listOf(Radio.Frequency(freq)) else radiosFor(lan.routerFrequency, lan.dualBand)
+                            val want = forced ?: if (freq > 0) listOf(Radio.Frequency(freq)) else radiosFor(lan.routerFrequency, false)
                             put("router", lan.routerFrequency); put("asked", want.first().toString())
                             direct(direct.host(group, want))
                             put("ms", SystemClock.elapsedRealtime() - t0)
@@ -129,7 +129,7 @@ private object Probe {
                     }
                     if (cmd == "status" || cmd == "leave") {
                         direct.state()?.let { direct(it) } ?: put("group", null as String?)
-                        put("router", lan.routerFrequency); put("lan", lan.addresses().joinToString()); put("vpn", lan.vpn); put("dualBand", lan.dualBand)
+                        put("router", lan.routerFrequency); put("lan", lan.addresses().joinToString()); put("vpn", lan.vpn)
                     }
                 }
             }.getOrElse { e -> buildJsonObject { put("cmd", cmd); put("run", run); put("ms", SystemClock.elapsedRealtime() - t0); put("error", "${e.javaClass.simpleName}: ${e.message}") } }

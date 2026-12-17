@@ -7,16 +7,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.net.InetAddress
 import java.net.ServerSocket
-import java.net.Socket
-import java.net.SocketException
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.concurrent.thread
 
 @RunWith(AndroidJUnit4::class)
 class PathsTest {
@@ -26,11 +20,11 @@ class PathsTest {
     private val r5180 = Radio.Frequency(5180)
 
     @Test fun theRouterAndThePhoneDecideTheChannel() {
-        assertEquals("no router", listOf(band5, auto), radiosFor(null, dualBand = false))
-        assertEquals("5 GHz router: share its channel", listOf(r5180, band5, auto), radiosFor(5180, dualBand = false))
-        assertEquals("5 GHz router: share its channel", listOf(r5180, band5, auto), radiosFor(5180, dualBand = true))
-        assertEquals("2.4 GHz router, two radios", listOf(band5, r2437, auto), radiosFor(2437, dualBand = true))
-        assertEquals("2.4 GHz router, one radio", listOf(r2437, auto), radiosFor(2437, dualBand = false))
+        assertEquals("no router", listOf(band5, auto), radiosFor(null, fiveBeside24 = false))
+        assertEquals("5 GHz router: share its channel", listOf(r5180, band5, auto), radiosFor(5180, fiveBeside24 = false))
+        assertEquals("5 GHz router: share its channel", listOf(r5180, band5, auto), radiosFor(5180, fiveBeside24 = true))
+        assertEquals("2.4 GHz router, 5 GHz measured better", listOf(band5, r2437, auto), radiosFor(2437, fiveBeside24 = true))
+        assertEquals("2.4 GHz router, not measured or worse", listOf(r2437, auto), radiosFor(2437, fiveBeside24 = false))
     }
 
     @Test fun theCrewAgreesOnWhoComesNext() {
@@ -42,37 +36,11 @@ class PathsTest {
         assertEquals("after a move the new anchor is first", listOf("c", "a", "b"), Connector.succession("c", listOf("a", "b", "c"), "b"))
     }
 
-    @Test fun theDoorTellsDirectFromLan() {
-        val direct = AtomicBoolean(false)
-        val door = Door(0) { direct.get() }
-        fun arrives(at: ServerSocket): Boolean {
-            Socket(InetAddress.getLoopbackAddress(), door.port).use { out ->
-                at.accept().use { it.getOutputStream().write(7) }
-                return out.getInputStream().read() == 7
-            }
-        }
-        assertTrue(arrives(door.lan))
-        direct.set(true)
-        assertTrue(arrives(door.direct))
-        door.close()
-    }
-
-    @Test fun closingTheDoorWakesWhoeverWaits() {
-        val door = Door(0)
-        val woke = AtomicBoolean(false)
-        val t = thread { try { door.lan.accept() } catch (_: SocketException) { woke.set(true) } }
-        Thread.sleep(100)
-        door.close()
-        t.join(2_000)
-        assertTrue(woke.get())
-        assertThrows(SocketException::class.java) { door.lan.accept() }
-    }
-
-    @Test fun aTakenPortIsReplaced() {
-        val first = Door(0)
-        val second = Door(first.port)
-        assertFalse(first.port == second.port)
-        first.close(); second.close()
+    @Test fun fiveGigahertzMustWinOnBothCounts() {
+        val safe = Speed(echoUs = 7_000, mbps = 27.0)
+        assertTrue(Speed(4_000, 220.0).beats(safe))
+        assertFalse("fast but slow to answer", Speed(102_000, 60.0).beats(safe))
+        assertFalse("quick but thin", Speed(4_000, 20.0).beats(safe))
     }
 
     @Test fun diallingFindsTheOneAddressThatAnswers() = runBlocking {

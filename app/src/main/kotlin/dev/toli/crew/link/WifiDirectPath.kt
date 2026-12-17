@@ -37,14 +37,14 @@ sealed interface Radio {
  * Where to raise a group, best first. This is the one place to change when a phone behaves differently.
  *
  * On a 5 GHz router the group asks for the router's channel, so that one radio serves both. That case comes from published
- * measurements and was not measured by us. On a 2.4 GHz router it depends on the phone that hosts. With [dualBand] it runs
- * both bands at once, and 5 GHz was faster. Without it the radio hops between the two channels, and the router's own
- * channel was better (docs/bench/link.md).
+ * measurements and was not measured by us. On a 2.4 GHz router it depends on the phone that hosts: one of our test phones was
+ * faster on 5 GHz, the other hopped between the two channels and was far slower (docs/bench/link.md). So 5 GHz comes
+ * first only when [fiveBeside24] says that this phone was measured to be better there.
  */
-fun radiosFor(routerFrequency: Int?, dualBand: Boolean): List<Radio> = when {
+fun radiosFor(routerFrequency: Int?, fiveBeside24: Boolean): List<Radio> = when {
     routerFrequency == null -> listOf(Radio.Band5, Radio.Auto)
     routerFrequency in 5150..5895 -> listOf(Radio.Frequency(routerFrequency), Radio.Band5, Radio.Auto)
-    dualBand -> listOf(Radio.Band5, Radio.Frequency(routerFrequency), Radio.Auto)
+    fiveBeside24 -> listOf(Radio.Band5, Radio.Frequency(routerFrequency), Radio.Auto)
     else -> listOf(Radio.Frequency(routerFrequency), Radio.Auto)
 }
 
