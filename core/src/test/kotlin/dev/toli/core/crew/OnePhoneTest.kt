@@ -93,6 +93,16 @@ class OnePhoneTest {
         assertTrue("3 rounds" in a.view(job).stopped!!)
     }
 
+    @Test fun `a useless answer costs a turn, not the job`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total") { req -> if (req.strategy == 2) patch("broken:total", "good()") else "I would change the function." })
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals(JobPhase.DONE, a.view(job).phase)
+        assertEquals(listOf(-1, 1), a.events(job).all<JobEvent.FixKept>().map { it.lane })
+        assertEquals(listOf(0, 1, 1, 2), model.asked.filter { it.kind == Ask.FIX }.map { it.strategy })
+    }
+
     @Test fun `an error at the start is repaired once before any check runs`() = runTest {
         val rig = Rig(this); val model = ScriptModel("m", answer = script("crash") { req -> if (req.strategy == -1) patch("crash", "good()") else "" })
         val a = rig.phone("a", model)
@@ -235,6 +245,17 @@ class OnePhoneTest {
         rig.until("done") { a.view(job).phase == JobPhase.DONE }
         assertEquals(setOf("c1", "c3", "c4"), a.view(job).proofs.last().results.map { it.checkId }.toSet())
         assertEquals("The total is right", a.events(job).all<JobEvent.Disputed>().single().reason)
+    }
+
+    @Test fun `a step that cannot be stored is not half there`() = runTest {
+        val rig = Rig(this); val store = MemoryStore(); var full = true
+        val a = rig.phone("a", ScriptModel("m", answer = script()), store = store)
+        store.onAppend = { _, e -> if (e.event is JobEvent.Built && full) { full = false; error("No space left") } }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals(JobPhase.DONE, a.view(job).phase)
+        assertEquals(a.view(job).log, store.read(job))
+        rig.checkLogs("a")
     }
 
     /** The whole path with a failed proof and a fix, and after how many entries the phone restarts. */
