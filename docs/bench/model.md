@@ -52,3 +52,36 @@ Not measured: warm with E4B, warm with other system prompts alternating, the kep
 - OnePlus, warm test, first attempt: "Process crashed", cause not seen. The same test passed on three later runs.
 - Samsung, CPU thread counts 2, 4, 6, 8: not run (another worker replaced the test APK between my phone turns; ClassNotFoundException). The OnePlus E4B 3-run table and the thread-count runs are still open.
 - Samsung, E2B, selftest: the one "Process crashed" in dropbox dated 17 December 22:54 is not from these runs.
+
+## 5. Speculative decoding (CPU, greedy, `LocalBenchTest#spec`, build: round2 8de24f6 plus the spec hooks)
+
+Settings: `SpeculativeDecodingMode` OFF (library default), ON, ADAPTIVE; temperature 0; warm prefix off; one fresh engine per mode. "app" asks for one small HTML file (stopped at 450 tokens, so the file is cut and "parses" is false for every row, including OFF); "fix" asks for a patch with the app's FIX prompt (every fix answer has the FIND/REPLACE blocks, so it parses). "Text same" is against the OFF answer for that prompt, character by character. All 1 run each (the gain was above 15 percent every time, so the plan did not call for three).
+
+| Phone | Model | Backend | Mode | Prompt | Write tok/s | First token ms | Tokens out | Peak MB | Text same as OFF |
+|---|---|---|---|---|---|---|---|---|---|
+| OnePlus | E4B | CPU | off | app | 7.7 | 9914 | 450 | 2538 | n/a |
+| OnePlus | E4B | CPU | off | fix | 7.7 | 15503 | 151 | 2686 | n/a |
+| OnePlus | E4B | CPU | on | app | 14.8 | 5763 | 450 | 3125 | yes |
+| OnePlus | E4B | CPU | on | fix | 14.5 | 14748 | 151 | 3125 | yes |
+| OnePlus | E4B | CPU | adaptive | app | 14.7 | 5626 | 450 | 3125 | yes |
+| OnePlus | E4B | CPU | adaptive | fix | 15.2 | 14246 | 151 | 3125 | yes |
+| OnePlus | E2B | CPU | off | app | 13.6 | 4556 | 450 | 1456 | n/a |
+| OnePlus | E2B | CPU | off | fix | 15.1 | 7090 | 156 | 1473 | n/a |
+| OnePlus | E2B | CPU | on | app | 19.5 | 3085 | 450 | 1590 | yes |
+| OnePlus | E2B | CPU | on | fix | 19.5 | 7592 | 156 | 1636 | yes |
+| OnePlus | E2B | GPU | off | app | 19.6 | 8345 | 450 | 795 | n/a |
+| OnePlus | E2B | GPU | off | fix | 20.9 | 1052 | 231 | 872 | n/a |
+| OnePlus | E2B | GPU | on | app | 37.8 | 10719 | 450 | 872 | app: no (the file's text differs) |
+| OnePlus | E2B | GPU | on | fix | 33.9 | 1140 | 103 | 872 | fix: no (a different, shorter patch) |
+| Samsung | E2B | CPU | off | app | 7.4 | 5266 | 450 | 1547 | n/a |
+| Samsung | E2B | CPU | off | fix | 7.6 | 12613 | 156 | 1563 | n/a |
+| Samsung | E2B | CPU | on | app | 11.2 | 3523 | 450 | 1630 | yes |
+| Samsung | E2B | CPU | on | fix | 10.4 | 12195 | 156 | 1657 | yes |
+
+Findings: the E4B file runs with the mode on (it is not ignored). On every CPU row the write speed rises by 1.3 to 1.9 times with identical text, for about 80 to 590 MB more peak memory (E4B +587 MB, E2B +117 to +163 MB). On the GPU it is faster still (1.6 to 1.9 times) but the text changed in both prompts, so it is not used there. ADAPTIVE equals ON on E4B (one run, no reason to prefer it). I did not run the GPU OFF mode twice, so I cannot say whether GPU text is stable by itself.
+
+The app uses ON on the CPU only (`LocalModel.specMode`). With the kept prefix (warm) together, E2B on the OnePlus CPU: first token 1124 to 1193 ms and the whole call 2.8 s on later calls, against 5.3 s and 7.0 to 7.1 s cold, text the same as cold in all runs (build: this commit, 1 series of two, 3 calls each). Test `LocalModelTest#speculativeDecodingAndWarmPrefixKeepTheText` checks greedy text with the mode off, on, and on with a reused kept conversation; it passed on the OnePlus.
+
+## 6. Which model the phone uses
+
+`MIN_E4B_DECODE_TPS` is now 5.0 (policy: the larger model writes the correct checks, so about 7 tokens a second is accepted). `Brains` measures E4B in the speed-test process when its file is already verified on a phone in the 6.5 to 9.5 GiB band with 4 GiB or more free swap, stores the speed, and picks E4B if it reaches the limit. Test `LocalModelTest#e4bSpeedIsMeasuredInTheSpeedTestProcessAndDecidesTheModel` on the OnePlus: E4B measured 7.18 tokens/s in that process (48 tokens of the 800-token speed prompt, mode ON) and the pick was E4B. That is much lower than the 14.5 to 15.2 of the app and fix prompts above, so the short free-text answer gains little from the mode; the limit still passes with margin.

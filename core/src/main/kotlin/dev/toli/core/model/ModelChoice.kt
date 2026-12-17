@@ -32,7 +32,8 @@ private const val MIN_TOTAL_GIB_KB = 4 * GIB_KB          // below this: no local
 private const val E4B_ALWAYS_GIB_KB = 19 * GIB_KB / 2    // 9.5 GiB and up: the bigger model without a trial
 private const val E4B_TRIAL_GIB_KB = 13 * GIB_KB / 2     // 6.5 GiB and up with spare swap: the bigger model if a trial is fast enough
 private const val E4B_TRIAL_SWAP_KB = 4 * GIB_KB
-const val MIN_E4B_DECODE_TPS = 8.0                        // decode tokens per second the trial must reach
+/** Policy: the larger model writes correct checks and the smaller one does not, so about 7 tokens a second (measured on the 8 GB test phone without speculative decoding) is accepted. */
+const val MIN_E4B_DECODE_TPS = 5.0
 
 /** [spec] null means no local model; [why] is plain words for the screen. [trialE4b] asks the caller to measure E4B and ask again. */
 data class Pick(val spec: ModelSpec?, val why: String, val trialE4b: Boolean = false)

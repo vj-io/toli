@@ -13,6 +13,8 @@ import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import dev.toli.crew.BuildConfig
 import dev.toli.core.model.Mem
 import dev.toli.core.model.ModelClient
@@ -78,6 +80,11 @@ class LocalModel(
     @Volatile var threads: Int? = null
     /** Keep a prefilled conversation per system prompt and copy it for each call. CPU only: on the GPU it measured slower and gave different text. */
     @Volatile var warm = true
+    /**
+     * Speculative decoding on the CPU: writes 1.3 to 2 times faster on every CPU measured, with the same text. Not used on the GPU, where
+     * the text changed in the one pair measured. Null leaves the library's default (off). Takes effect when the engine is next loaded.
+     */
+    @Volatile var specMode: SpeculativeDecodingMode? = SpeculativeDecodingMode.ON
     @Volatile private var onGpu = false
     private val bases = LinkedHashMap<String, com.google.ai.edge.litertlm.Conversation>()
 
@@ -136,12 +143,15 @@ class LocalModel(
         val history = req.messages.dropLast(1).map { if (it.role == "assistant") Message.model(it.text) else Message.user(it.text) }
         val system = if (req.json) req.system + "\n\nReply with a single JSON value and nothing else: no prose, no code fences." else req.system
         val maxOut = req.maxTokens.coerceIn(1, MAX_OUTPUT)
+        val cpuSpec = specMode.takeIf { !onGpu }
         fun config(withHistory: Boolean) = ConversationConfig(
             systemInstruction = Contents.of(system),
             initialMessages = if (withHistory) history else emptyList(),
             samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = req.temperature, seed = 0),
             maxOutputToken = maxOut,
             enableResponseFormat = false,
+            enableSpeculativeDecoding = cpuSpec?.let { it != SpeculativeDecodingMode.OFF },
+            speculativeDecodingConfig = cpuSpec?.let { SpeculativeDecodingConfig(it) },
             prefillPrefaceOnInit = warm && !onGpu && history.isEmpty(),
         )
         val conv = try {
@@ -194,7 +204,7 @@ class LocalModel(
 
     private fun config(gpu: Boolean) = EngineConfig(
         modelPath = file.path, backend = if (gpu) Backend.GPU() else Backend.CPU(threads, null),
-        maxNumTokens = CONTEXT_TOKENS, cacheDir = File(app.cacheDir, "litert").apply { mkdirs() }.path,
+        maxNumTokens = CONTEXT_TOKENS, speculativeDecodingConfig = specMode.takeIf { !gpu }?.let { SpeculativeDecodingConfig(it) }, cacheDir = File(app.cacheDir, "litert").apply { mkdirs() }.path,
     )
 
     private fun closeEngine() {
@@ -254,6 +264,12 @@ class LocalModel(
     suspend fun <T> exclusive(block: suspend () -> T): T = gate.withLock { closeEngine(); block() }
 
     /** Unloads, loads again and runs a fixed prompt, so [stats] holds load time, speeds and memory for this phone. */
+    /** Measures this model's write speed with the settings the app really uses and keeps it in a file for [storedTps]. */
+    suspend fun recordSpeed() {
+        val tps = measure(BENCH_PROMPT, 48).decodeTps ?: return
+        val f = tpsFile(app, spec); f.parentFile!!.mkdirs(); f.writeText(tps.toString())
+    }
+
     suspend fun measure(prompt: String = MEASURE_PROMPT, maxTokens: Int = 96, keepLoaded: Boolean = false): LocalStats {
         gate.withLock { closeEngine() }
         stream(ModelRequest("You are a helpful assistant.", listOf(ModelMessage("user", prompt)), temperature = 0.2, maxTokens = maxTokens)).collect { }
@@ -279,6 +295,9 @@ class LocalModel(
         private const val COPY_PROMPT = "function add(a, b) { return a + b; } // 12345 abc"
         private const val MEASURE_PROMPT = "Write a JavaScript function that returns the sum of an array of numbers, and explain it in two sentences."
         /** Where the model file lives; `adb push` a model here and [ModelDownload][dev.toli.core.model.ModelDownload] will accept it after the hash check. */
+        private fun tpsFile(c: Context, spec: ModelSpec) = File(c.filesDir, "speed/${spec.id}-tps-${BuildConfig.VERSION_CODE}")
+        /** Write speed in tokens per second that [recordSpeed] measured on this phone for this app version, or null. */
+        fun storedTps(c: Context, spec: ModelSpec): Double? = runCatching { tpsFile(c, spec).readText().trim().toDouble() }.getOrNull()
         fun modelDir(context: Context) = File(context.getExternalFilesDir(null) ?: context.filesDir, "models")
     }
 }

@@ -3,6 +3,7 @@ package dev.toli.crew.model
 import android.content.Context
 import dev.toli.core.model.DownloadEvent
 import dev.toli.core.model.KEY_REFUSED
+import dev.toli.core.model.LocalModels
 import dev.toli.core.model.ModelClient
 import dev.toli.core.model.ModelDownload
 import dev.toli.core.model.ModelError
@@ -36,7 +37,8 @@ class Brains(
 ) {
     private val store = BrainStore(context)
     private val dir = LocalModel.modelDir(context)
-    private val pick = pickLocalModel(parseMeminfo(File("/proc/meminfo").readText()))
+    private val mem = parseMeminfo(File("/proc/meminfo").readText())
+    @Volatile private var pick = pickLocalModel(mem, LocalModel.storedTps(context, LocalModels.E4B))
     private val ui = MutableStateFlow<BrainUi>(BrainUi.None)
     val state: StateFlow<BrainUi> = ui
     val localMb: Int? = pick.spec?.let { (it.bytes / 1_000_000).toInt() }
@@ -98,7 +100,7 @@ class Brains(
         store.brain = Brain.LOCAL
         val model = old?.takeIf { it.spec == spec } ?: LocalModel(context, spec).also { client = it }
         ui.value = BrainUi.Ready(spec.id, local = true)
-        if (model.gpuVerdict == null) testSpeed(model)
+        if (model.gpuVerdict == null || (pick.trialE4b && LocalModel.storedTps(context, LocalModels.E4B) == null)) testSpeed(model)
     }
 
     /** Once per model and app version, in the background: finds out whether the GPU gives the same text and is faster. Shows nothing. */
@@ -107,7 +109,14 @@ class Brains(
         speedTest = scope.launch(Dispatchers.Default) {
             delay(30_000) // let the app settle first
             while (busy() || client !== model) delay(15_000) // a job may be running; try again later
-            SpeedTestRunner(context).run(model) // in a process of its own: a native crash there must not close the app
+            val runner = SpeedTestRunner(context) // its own process: a native crash there must not close the app
+            // A phone that could take the larger model, and has its file already, finds out how fast it is. Nothing is downloaded for this.
+            if (pick.trialE4b && ModelDownload.verified(LocalModels.E4B, dir) && LocalModel.storedTps(context, LocalModels.E4B) == null) {
+                runner.run(model, measureSpeedOf = LocalModels.E4B)
+                pick = pickLocalModel(mem, LocalModel.storedTps(context, LocalModels.E4B))
+                if (pick.spec == LocalModels.E4B) { useLocal(); return@launch } // the new model runs its own speed test
+            }
+            if (model.gpuVerdict == null) runner.run(model)
         }
     }
 

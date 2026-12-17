@@ -113,4 +113,38 @@ class LocalModelTest {
         Log.i("TOLI_MODEL", "speed-test process died on purpose; app answered on ${m.stats.value.backend}")
         m.unload()
     }
+
+    /** Speculative decoding and the kept prefix must not change the text (greedy). Needs the real E2B. */
+    @Test fun speculativeDecodingAndWarmPrefixKeepTheText() {
+        val real = LocalModels.E2B
+        val f = File(LocalModel.modelDir(ctx), real.fileName)
+        assumeTrue("no model file on this phone", f.exists() && f.length() == real.bytes)
+        runBlocking { ModelDownload(real, f.parentFile!!).run().toList() }
+        fun ask(m: LocalModel, q: String) = runBlocking { m.stream(ModelRequest("Answer with code only.", listOf(ModelMessage("user", q)), temperature = 0.0, maxTokens = 80)).toList() }
+            .filterIsInstance<dev.toli.core.model.ModelDelta.Text>().joinToString("") { it.text }
+        val qs = listOf("Write a JavaScript function that sums an array.", "Write a JavaScript function that reverses a string.")
+        val plain = LocalModel(ctx, real).apply { forceGpu = false; specMode = null; warm = false }
+        val base = qs.map { ask(plain, it) }; plain.unload(); Thread.sleep(800)
+        val fast = LocalModel(ctx, real).apply { forceGpu = false }   // defaults: speculative decoding on, warm prefix on
+        val twice = qs.map { ask(fast, it) } + ask(fast, qs[0])        // the third call reuses the kept conversation of the first
+        fast.unload()
+        assertEquals(base, twice.take(2)); assertEquals(base[0], twice[2])
+        assertTrue(base.all { it.isNotBlank() })
+    }
+
+    /** The speed test process measures E4B; the stored speed then decides the model on this phone. Needs both real files. */
+    @Test fun e4bSpeedIsMeasuredInTheSpeedTestProcessAndDecidesTheModel() {
+        val dir = LocalModel.modelDir(ctx)
+        assumeTrue("no E2B and E4B on this phone", listOf(LocalModels.E2B, LocalModels.E4B).all { File(dir, it.fileName).let { f -> f.exists() && f.length() == it.bytes } })
+        for (sp in listOf(LocalModels.E2B, LocalModels.E4B)) runBlocking { ModelDownload(sp, dir).run().toList() }
+        File(ctx.filesDir, "speed").deleteRecursively()
+        assertEquals(null, LocalModel.storedTps(ctx, LocalModels.E4B))
+        assertTrue(runBlocking { SpeedTestRunner(ctx).run(LocalModel(ctx, LocalModels.E2B), measureSpeedOf = LocalModels.E4B) })
+        val tps = LocalModel.storedTps(ctx, LocalModels.E4B)
+        Log.i("TOLI_MODEL", "E4B measured $tps tokens/s in the speed-test process")
+        assertTrue("no speed stored", tps != null && tps > 0)
+        val mem = dev.toli.core.model.parseMeminfo(File("/proc/meminfo").readText())
+        Log.i("TOLI_MODEL", "pick with that speed: ${dev.toli.core.model.pickLocalModel(mem, tps).spec?.id}")
+        assertEquals(dev.toli.core.model.pickLocalModel(mem, tps).spec == LocalModels.E4B, tps!! >= dev.toli.core.model.MIN_E4B_DECODE_TPS)
+    }
 }
