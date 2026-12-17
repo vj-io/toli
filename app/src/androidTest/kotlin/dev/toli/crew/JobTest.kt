@@ -1,6 +1,8 @@
 package dev.toli.crew
 
 import android.graphics.Bitmap
+import android.net.TrafficStats
+import android.os.Process
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
@@ -26,6 +28,7 @@ import java.io.File
  * Screenshots of every phase land in files/shots.
  *
  * With two phones, run it on both: `-e toliCrew host` pairs first and then asks, `-e toliCrew join -e toliInvite <text>` joins and helps.
+ * `-e toliCrew alone` leaves the crew first.
  * The host prints its invitation as "invite <text>". Both phones must end with the same finished job.
  */
 @RunWith(AndroidJUnit4::class)
@@ -49,11 +52,14 @@ class JobTest {
             }
             ins.runOnMainSync { toli.closeJob() }
             shot("home")
+            // A crew uses its best model, whoever has it. Alone, the model of this phone has to do all the work.
+            if (crew == "alone") { ins.runOnMainSync { toli.leaveCrew() }; waitFor(10_000) { toli.state.value.phones.size <= 1 } }
             if (crew == "join") return@use help(toli)
             if (crew == "host") host(toli)
             ins.runOnMainSync { toli.ask(request) }
             waitFor(5_000) { toli.state.value.job != null }
             Log.i("ToliTest", "job ${toli.state.value.job!!.id}")
+            val sent = TrafficStats.getUidTxBytes(Process.myUid()); val received = TrafficStats.getUidRxBytes(Process.myUid())
             val start = SystemClock.elapsedRealtime()
             var last = ""
             waitFor(args.getString("toliMinutes")?.toLong()?.times(60_000) ?: 900_000) {
@@ -75,8 +81,10 @@ class JobTest {
                 })
             }
             shot("end")
+            Log.i("ToliTest", "network during the job: ${TrafficStats.getUidTxBytes(Process.myUid()) - sent} bytes sent, ${TrafficStats.getUidRxBytes(Process.myUid()) - received} received")
             assertEquals(job.why, Phase.DONE, job.phase)
             assertTrue(job.proofs.any { it.version == job.version && it.pass })
+            if (url == "local") job.log.map { it.event }.filterIsInstance<JobEvent.Built>().forEach { assertTrue("written by ${it.model}", "on this phone" in it.model) }
 
             ins.runOnMainSync { toli.replay(1) } // back to the moment after the request was pinned
             waitFor(5_000) { toli.state.value.job?.replay == 1 }

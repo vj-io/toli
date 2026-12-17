@@ -9,7 +9,7 @@ for id in "$@"; do
   [ -s "$out/$id.jsonl" ] && { echo "$id: already there"; continue; }
   ask=$(field request "$id" | base64 | tr -d '\n')
   $adb logcat -c
-  $adb shell am instrument -w -e class dev.toli.crew.JobTest -e toliUrl "$url" -e toliModel "$model" -e toliAsk "$ask" \
+  $adb shell am instrument -w -e class dev.toli.crew.JobTest -e toliUrl "$url" -e toliModel "$model" -e toliCrew alone -e toliAsk "$ask" \
     dev.toli.crew.test/androidx.test.runner.AndroidJUnitRunner > "$out/$id.txt" 2>&1 < /dev/null
   $adb logcat -d -v time -s ToliTest:V AndroidRuntime:E >> "$out/$id.txt"
   job=$(sed -n 's/.*ToliTest.*: job \([0-9a-f-]*\).*/\1/p' "$out/$id.txt" | tail -1)

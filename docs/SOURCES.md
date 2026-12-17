@@ -8,7 +8,7 @@ Check every link and figure before using it in a pitch. Items marked "not re-che
 
 ## The problem
 
-- Phone and computer ownership in Indian households: 97% a mobile phone of any kind, 7% a laptop or PC. Household Consumption Expenditure Survey 2023-24, as reported by Data for India (read on 18 December 2026): https://www.dataforindia.com/the-big-shift/computer-room/ . An older government survey counts more computers: 9.9% of homes in 2022-23 (NSO, Comprehensive Annual Modular Survey, Report 590): https://mospi.gov.in/sites/default/files/publication_reports/CAMS%20Report_October_N.pdf
+- Phone and computer ownership in Indian households: 95.1% have a telephone or mobile phone, 9.9% a desktop or laptop computer (July 2022 to June 2023, Comprehensive Annual Modular Survey, NSS Report 590, Ministry of Statistics): https://www.pib.gov.in/PressReleasePage.aspx?PRID=2063571 . A later survey, as reported by Data for India, has 97% and 7%: https://www.dataforindia.com/the-big-shift/computer-room/
 - Homes with at least one smartphone: 85.5%, rural 82.1% (MoSPI, Telecom survey, January to March 2025): https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/may/doc2025529560001.pdf
 - Students in higher education: 4.50 crore in 2023-24, 1.02 crore of them in science, technology, engineering or mathematics (Ministry of Education): https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/aug/doc_9738_20260830_10073001.pdf
 - Small unincorporated businesses: 7.92 crore in 2025, 39% use the internet for their work (NSO, ASUSE 2025 press note, 6 May 2026), on https://www.mospi.gov.in/

@@ -6,7 +6,7 @@ Toli (टोली, Hindi for "crew") builds small apps on phones, with no compu
 
 ## Why
 
-Most Indian homes own a mobile phone and no computer (97% against 7%, Household Consumption Expenditure Survey 2023-24, as reported by Data for India; see [docs/SOURCES.md](docs/SOURCES.md)). AI tools that write software expect a laptop. They also stop when the model says "done", and nobody checks the result on a real device.
+Most Indian homes have a phone and no computer (95.1% against 9.9% in 2022-23, government survey CAMS; see [docs/SOURCES.md](docs/SOURCES.md)). AI tools that write software expect a laptop. They also stop when the model says "done", and nobody checks the result on a real device.
 
 ## How a job runs
 
@@ -35,6 +35,8 @@ The phones talk to each other directly over Wi-Fi Direct and the local network, 
 
 - **Any OpenAI-compatible service.** Enter its address, a model name and a key. The key is stored encrypted on the phone. A spending limit stops calls when it is reached.
 - **On the phone.** Gemma 4 E2B or E4B through LiteRT-LM, chosen by the phone's memory. It works without internet after one download.
+
+A crew uses its strongest model. A request from a phone with its own on-phone model can therefore go to the cloud model of another phone in the crew. To keep everything on the phones, choose the on-phone model on every phone.
 
 Requests can be typed or spoken, in English or Hindi.
 
