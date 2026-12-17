@@ -10,7 +10,7 @@ const val MAX_REQUEST = 4_000
 const val MAX_BUNDLE_BYTES = 200_000
 private const val MAX_FILES = 20
 private const val MAX_EVENT_CHARS = 128_000
-private val jobId = Regex("[a-z0-9-]{1,40}")
+private val jobId = Regex("[A-Za-z0-9_-]{1,64}")
 private val fileName = Regex("[a-z0-9._-]+")
 
 /** What the first entry of a log points back to. Binds the chain to its job. */
@@ -45,7 +45,13 @@ fun JobView.refuses(e: LogEntry): String? {
 private fun JobView.refuses(ev: JobEvent, author: String): String? {
     fun unless(ok: Boolean, why: String) = if (ok) null else why
     if (ev !is JobEvent.Built && ToliJson.encodeToString(JobEvent.serializer(), ev).length > MAX_EVENT_CHARS) return "the entry is too large"
-    if (over && ev !is JobEvent.Pinned && !(ev is JobEvent.Disputed && done == null)) return "the job has ended"
+    val afterTheEnd = when (ev) {
+        is JobEvent.Pinned -> true
+        is JobEvent.Disputed, is JobEvent.Done -> done == null
+        is JobEvent.Proved -> ev.proof.version == current && ev.proof.results.map { it.checkId }.toSet() == live.map { it.id }.toSet() // tested again
+        else -> false
+    }
+    if (over && !afterTheEnd) return "the job has ended"
     return when (ev) {
         is JobEvent.Pinned -> unless(
             ev.request.isNotBlank() && ev.request.length <= MAX_REQUEST && ev.lang.length <= 35 && ev.hash == sha256(ev.request),

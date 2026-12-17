@@ -75,11 +75,11 @@ data class JobView(
         return proofs.drop(freshFrom).lastOrNull { p -> p.version == version && p.results.mapTo(HashSet()) { it.checkId } == ids }
     }
 
-    /** True when the log proves [version]: a passing proof of that exact version that covers every live check. */
+    /** True when the log proves [version]: the newest proof of that exact version that covers every live check has passed. */
     fun isProven(version: Hash): Boolean {
         val ids = live.map { it.id }
         return checksReady && built && version == current && ids.isNotEmpty() &&
-            proofs.drop(freshFrom).any { p -> p.version == version && p.pass && p.results.mapTo(HashSet()) { it.checkId }.containsAll(ids) }
+            proofs.drop(freshFrom).lastOrNull { p -> p.version == version && p.results.mapTo(HashSet()) { it.checkId }.containsAll(ids) }?.pass == true
     }
 
     operator fun plus(e: LogEntry): JobView {
@@ -105,13 +105,17 @@ data class JobView(
                 v.copy(
                     proofs = proofs + ev.proof,
                     checks = checks.map { if (it.id in caught) it.copy(source = "regression") else it },
+                    // A finished app that fails a later test run is no longer proven. Nothing is fixed until the user asks.
+                    done = done.takeIf { ev.proof.pass },
+                    stopped = if (done != null && !ev.proof.pass) "It passed before, but the newest test run did not." else stopped,
                 ).withRace { r -> r.copy(proofs = r.proofs + r.built.filterValues { it.version == ev.proof.version }.mapValues { ev.proof }) }
             }
             is JobEvent.RaceStarted -> v.copy(races = races + Race(ev.round, ev.from, ev.lanes))
             is JobEvent.FixKept -> v.withRace { it.copy(kept = ev) }.copy(current = ev.version)
-            is JobEvent.Disputed -> v.copy(disputed = disputed + ev.checkId, stopped = null)
+            // An open race loses its reason: what is left of the checks may pass as it is.
+            is JobEvent.Disputed -> v.copy(disputed = disputed + ev.checkId, stopped = null, races = races.filter { it.kept != null })
             is JobEvent.LeadChanged -> v
-            is JobEvent.Done -> v.copy(done = ev.version)
+            is JobEvent.Done -> v.copy(done = ev.version, stopped = null)
             is JobEvent.Stopped -> v.copy(stopped = ev.why)
         }
     }

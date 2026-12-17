@@ -1,0 +1,341 @@
+package dev.toli.core.crew
+
+import dev.toli.core.job.JobEvent
+import dev.toli.core.job.JobPhase
+import dev.toli.core.job.Limits
+import dev.toli.core.job.LogEntry
+import dev.toli.core.job.NO_MODEL
+import dev.toli.core.job.OUT_OF_BUDGET
+import dev.toli.core.model.ModelClient
+import dev.toli.core.model.ModelDelta
+import dev.toli.core.model.ModelError
+import dev.toli.core.model.ModelRequest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class OnePhoneTest {
+    private suspend fun Rig.ended(p: Rig.Phone, job: String) = until("job ends") { p.view(job).over }
+    private val ModelRequest.all get() = system + messages.joinToString("\n") { it.text }
+    private val writesCode = setOf(Ask.BUILD, Ask.CHANGE, Ask.FIX)
+
+    @Test fun `passes the first time`() = runTest {
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script()))
+        val job = a.engine.ask(REQUEST, "en-IN")
+        rig.ended(a, job)
+        assertEquals(listOf("Pinned", "ChecksReady", "Planned", "Built", "Proved", "Done"), a.events(job).names())
+        val view = a.view(job)
+        assertEquals(JobPhase.DONE, view.phase)
+        assertEquals("Hostel split", view.title)
+        assertEquals(listOf("Add expenses", "Split them"), view.plan)
+        assertEquals(listOf(true, true, true, true), a.state.checks(job).map { it.result?.pass })
+        assertEquals("Phone a (X1)", view.proofs.single().device)
+        assertEquals(view.bundle, a.driver.loaded.last(), "the finished app is on the screen")
+        assertNotNull(a.engine.blob(view.proofs.single().results[0].shot!!))
+        rig.checkLogs("a")
+    }
+
+    @Test fun `code and half the app are visible while it is written`() = runTest {
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script("good()\n" + "line()\n".repeat(60))))
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("code shows") { a.state.code?.file == "app.js" && "line()" in a.state.code!!.tail }
+        assertEquals(Doing.CODE, a.state.phones.single().doing)
+        rig.until("half an app shows") { a.state.showing?.partial == true }
+        rig.until("checks run") { a.state.checks(job).let { l -> l.count { it.result != null } == 2 && l[2].running } }
+        assertEquals(Doing.TEST, a.state.phones.single().doing)
+        rig.ended(a, job)
+        assertNull(a.state.code)
+        assertFalse(a.state.checks(job).any { it.running })
+    }
+
+    @Test fun `fails, is fixed, and the check that caught it stays as a regression check`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total"))
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals(listOf("Pinned", "ChecksReady", "Planned", "Built", "Proved", "RaceStarted", "Built", "Proved", "FixKept", "Done"), a.events(job).names())
+        assertEquals(listOf("request", "regression", "request", "request"), a.view(job).checks.map { it.source })
+        val fix = model.asked.single { it.kind == Ask.FIX }.all
+        assertTrue("900.0" in fix && "700" in fix, "the fix sees what was expected and measured")
+    }
+
+    @Test fun `no model that writes code ever sees a check that did not fail`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total"))
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        a.engine.change(job, "Make it blue")
+        rig.until("changed") { a.view(job).requests.size == 2 && a.view(job).over }
+        val (code, other) = model.asked.partition { it.kind in writesCode }
+        assertEquals(setOf(Ask.BUILD, Ask.FIX, Ask.CHANGE), code.map { it.kind }.toSet())
+        assertTrue(a.view(job).checks.any { c -> SECRET in c.toString() }, "the secret is in a check")
+        code.forEach { req -> assertFalse(SECRET in req.all || "Splits it" in req.all || "8643" in req.all, "${req.kind} saw a hidden check") }
+        assertFalse("900.0" in code.first { it.kind == Ask.BUILD }.all)
+        assertTrue(other.isNotEmpty())
+    }
+
+    @Test fun `never passes, three rounds, then it says so`() = runTest {
+        var n = 0
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script("broken:total") { "=== app.js\nbroken:total ${n++}\n=== END" }))
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        val events = a.events(job)
+        assertEquals(listOf(1, 2, 3), events.all<JobEvent.RaceStarted>().map { it.round })
+        assertEquals(6, n, "two lanes in each round")
+        assertEquals(6, events.all<JobEvent.Built>().filter { it.round > 0 }.size)
+        assertTrue(events.last() is JobEvent.Stopped && events.none { it is JobEvent.Done })
+        assertTrue("3 rounds" in a.view(job).stopped!!)
+    }
+
+    @Test fun `an error at the start is repaired once before any check runs`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("crash") { req -> if (req.strategy == -1) patch("crash", "good()") else "" })
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals(listOf("Pinned", "ChecksReady", "Planned", "Built", "Built", "Proved", "Done"), a.events(job).names())
+        assertTrue("TypeError: x is undefined" in model.asked.single { it.kind == Ask.FIX }.all)
+        assertEquals(4, a.driver.ran)
+    }
+
+    @Test fun `a repair that does not help is not tried twice`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("crash") { req -> if (req.strategy == -1) patch("crash", "crash again") else "=== app.js\ngood()\n=== END" })
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals(1, model.asked.count { it.kind == Ask.FIX && it.strategy == -1 })
+        assertEquals(JobPhase.DONE, a.view(job).phase)
+        assertEquals(1, a.events(job).all<JobEvent.RaceStarted>().size)
+    }
+
+    @Test fun `a fix whose block does not match is asked for as a whole file`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total") { req -> if (req.messages.size == 1) patch("not there", "x") else "=== app.js\ngood()\n=== END" })
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals("good()\n", a.view(job).bundle!!.files["app.js"])
+        assertEquals(listOf(1, 3), model.asked.filter { it.kind == Ask.FIX }.map { it.messages.size })
+    }
+
+    @Test fun `unusable checks get one repair round, an output that was cut off is continued`() = runTest {
+        val rig = Rig(this)
+        val half = app("good()").length / 2
+        val model = object : ModelClient {
+            override val name = "m"; override val local = true
+            val asked = ArrayList<ModelRequest>()
+            override fun stream(req: ModelRequest) = kotlinx.coroutines.flow.flow {
+                asked += req
+                val first = req.messages.size == 1
+                val text = when (req.kind) {
+                    Ask.CHECKS -> if (first) "I think these are good checks: {\"checks\": oops" else CHECKS
+                    Ask.BUILD -> if (first) app("good()").take(half) else app("good()").drop(half)
+                    else -> script()(req)
+                }
+                emit(ModelDelta.Text(text)); emit(ModelDelta.End(cutOff = req.kind == Ask.BUILD && first))
+            }
+        }
+        val a = rig.phone("a", ScriptModel("unused") { "" })
+        val store = MemoryStore()
+        val engine = CrewEngine("z", FakeLink(rig.net, "z"), store, FakeDriver(), { model }, { NodeStatus("z", "Z", "X", 1, 1, 80, false, 0) }, { rig.now }, backgroundScope, io = kotlin.coroutines.EmptyCoroutineContext)
+        engine.start()
+        val job = engine.ask(REQUEST, "en")
+        rig.until("done") { engine.state.value.jobs[job]?.over == true }
+        assertEquals(JobPhase.DONE, engine.state.value.jobs[job]!!.phase)
+        assertEquals("good()\n", engine.state.value.jobs[job]!!.bundle!!.files["app.js"])
+        assertEquals(2, model.asked.count { it.kind == Ask.CHECKS })
+        assertTrue(a.state.jobs.isEmpty())
+    }
+
+    @Test fun `a change keeps old checks, drops contradicted ones and patches the app`() = runTest {
+        val rig = Rig(this); val base = script("broken:total")
+        val model = ScriptModel("m", answer = { req ->
+            if (req.kind == Ask.CHECKS && "Make it blue" in req.all) """{"ui":[{"id":"theme","kind":"button","purpose":"blue"}],"drop":["c1"],"checks":[{"title":"Is blue","why":"blue","steps":[{"t":"tap","target":"theme"},{"t":"expectVisible","target":"theme"}]}]}"""
+            else base(req)
+        })
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        a.engine.change(job, "Make it blue")
+        rig.until("changed") { a.view(job).requests.size == 2 && a.view(job).over }
+        val v = a.view(job)
+        assertEquals(JobPhase.DONE, v.phase)
+        assertEquals(listOf("c2" to "regression", "c3" to "request", "c4" to "request", "c5" to "request"), v.live.map { it.id to it.source })
+        assertEquals(setOf("c1"), v.disputed)
+        assertTrue(v.ui.map { it.id }.containsAll(listOf("total", "theme")))
+        assertEquals("good()\nblue()\n", v.bundle!!.files["app.js"], "patched, not written again")
+        assertEquals(1, model.asked.count { it.kind == Ask.BUILD })
+        assertEquals(setOf("c2", "c3", "c4", "c5"), v.proofs.last().results.map { it.checkId }.toSet())
+        assertEquals("Hostel split", v.title)
+    }
+
+    @Test fun `stop ends it at once and retry goes on from there`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", msPerPiece = 500, answer = script())
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("building") { a.state.code != null }
+        a.engine.stop(job)
+        rig.until("stopped", 1_000) { a.view(job).phase == JobPhase.STOPPED }
+        val calls = model.asked.size
+        delay(60_000)
+        assertEquals(calls, model.asked.size)
+        a.engine.retry(job)
+        rig.until("done") { a.view(job).phase == JobPhase.DONE }
+        assertEquals(1, a.events(job).all<JobEvent.ChecksReady>().size, "the checks were kept")
+    }
+
+    @Test fun `the budget ends a job`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total") { "nothing useful" })
+        val a = rig.phone("a", model, limits = Limits(calls = 5))
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals(OUT_OF_BUDGET, a.view(job).stopped)
+        assertTrue(model.asked.size in 5..6, "${model.asked.size} calls")
+        val b = rig.phone("b", ScriptModel("m", answer = script()), limits = Limits(outputTokens = 100))
+        val other = b.engine.ask(REQUEST, "en")
+        rig.ended(b, other)
+        assertEquals(OUT_OF_BUDGET, b.view(other).stopped)
+    }
+
+    @Test fun `without a model it waits and says why, then goes on`() = runTest {
+        val rig = Rig(this); val a = rig.phone("a")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("waits") { a.state.waiting[job] == NO_MODEL }
+        delay(60_000)
+        assertEquals(listOf("Pinned"), a.events(job).names())
+        a.model = ScriptModel("m", answer = script())
+        rig.ended(a, job)
+        assertEquals(JobPhase.DONE, a.view(job).phase)
+        assertTrue(a.state.waiting.isEmpty())
+    }
+
+    @Test fun `a refused key stops the job with the model's words, trouble on the way is tried again`() = runTest {
+        val rig = Rig(this); var n = 0
+        val a = rig.phone("a", ScriptModel("m") { throw ModelError("The key was not accepted.", retryable = false) })
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals("The key was not accepted.", a.view(job).stopped)
+        assertEquals(1, a.model!!.asked.size)
+        val ok = script()
+        val b = rig.phone("b", ScriptModel("m") { if (n++ < 2) throw ModelError("No network.", retryable = true) else ok(it) })
+        val other = b.engine.ask(REQUEST, "en")
+        rig.ended(b, other)
+        assertEquals(JobPhase.DONE, b.view(other).phase)
+    }
+
+    @Test fun `a disputed check no longer decides`() = runTest {
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script("broken:total") { "=== app.js\nbroken:total too\n=== END" }))
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        a.engine.dispute(job, "c2", "The total is right")
+        rig.until("done") { a.view(job).phase == JobPhase.DONE }
+        assertEquals(setOf("c1", "c3", "c4"), a.view(job).proofs.last().results.map { it.checkId }.toSet())
+        assertEquals("The total is right", a.events(job).all<JobEvent.Disputed>().single().reason)
+    }
+
+    /** The whole path with a failed proof and a fix, and after how many entries the phone restarts. */
+    private suspend fun TestScope.crashAfter(entries: Int): Rig.Phone {
+        val rig = Rig(this); val store = MemoryStore()
+        val first = rig.phone("a", ScriptModel("m", answer = script("broken:total")), store = store)
+        var crash = false
+        store.onAppend = { _, e -> if (e.seq == entries - 1) crash = true }
+        val job = first.engine.ask(REQUEST, "en")
+        rig.until("crash") { crash || first.view(job).over }
+        first.kill(true)
+        store.onAppend = { _, _ -> }
+        val second = rig.phone("a", ScriptModel("m", answer = script("broken:total")), store = store)
+        rig.until("finished after a restart at $entries") { second.state.jobs[job]?.over == true }
+        rig.checkLogs("a")
+        return second
+    }
+
+    @Test fun `a crash after any step loses nothing`() = runTest {
+        val whole = crashAfter(1_000).let { it.events(it.store.jobs().single()) }
+        assertEquals(10, whole.size)
+        for (n in 1..whole.size) {
+            val a = crashAfter(n)
+            val events = a.events(a.store.jobs().single())
+            assertEquals(1, events.count { it is JobEvent.Done }, "crash after $n")
+            assertEquals(whole.names(), events.names(), "crash after $n")
+            if (n < whole.size) assertTrue(a.model!!.asked.isNotEmpty() || n > 6, "crash after $n: the second run did the rest")
+        }
+    }
+
+    // ---- Finished jobs that came with the app ----
+
+    private suspend fun TestScope.foreignJob(js: String): Pair<String, List<LogEntry>> {
+        val rig = Rig(this)
+        val x = rig.phone("x9", ScriptModel("cloud", answer = script("broken:total") { patch("broken:total", js) }), 12_000); rig.phone("y9")
+        rig.connectAll(); rig.settled("x9", "y9")
+        val job = x.engine.ask(REQUEST, "en")
+        rig.until("done") { x.view(job).over }
+        assertEquals(JobPhase.DONE, x.view(job).phase)
+        rig.phones.values.toList().forEach { it.kill(true) }
+        return job to x.log(job)
+    }
+
+    @Test fun `a finished job from unknown phones loads, shows and proves again without a model`() = runTest {
+        val (job, log) = foreignJob("good()")
+        assertTrue(log.map { it.node }.toSet() == setOf("x9") && log.any { (it.event as? JobEvent.Proved)?.proof?.by == "y9" })
+        val store = MemoryStore().apply { append(job, log) }
+        val rig = Rig(this); val a = rig.phone("a", store = store)
+        rig.until("loads") { a.view(job).phase == JobPhase.DONE }
+        delay(30_000)
+        assertEquals(log, a.log(job), "nothing happens by itself")
+        assertEquals("a", a.state.lead)
+        assertEquals(0, a.driver.ran)
+
+        a.engine.proveAgain(job)
+        rig.until("live results show") { a.state.checks(job).let { l -> l[0].result != null && l[0].by == "a" && l[1].running } }
+        assertEquals(Doing.TEST, a.state.phones.single().doing)
+        rig.until("new proof") { a.log(job).size > log.size }
+        delay(30_000)
+        assertEquals(listOf("Proved"), a.events(job).drop(log.size).names())
+        val v = a.view(job)
+        assertEquals("a" to true, v.proofs.last().let { it.by to it.pass })
+        assertEquals(JobPhase.DONE, v.phase)
+        assertEquals(4, a.driver.ran)
+        assertEquals(listOf("a", "a", "a", "a"), a.state.checks(job).map { it.by })
+        rig.checkLogs("a")
+    }
+
+    @Test fun `a new test run that fails is shown and starts no fixes`() = runTest {
+        val (job, log) = foreignJob("good()")
+        val store = MemoryStore().apply { append(job, log) }
+        val model = ScriptModel("m", answer = script())
+        val rig = Rig(this); val a = rig.phone("a", model, store = store)
+        rig.until("loads") { a.view(job).over }
+        val honest = a.driver
+        honest.lie = "each"
+        a.engine.proveAgain(job)
+        rig.until("fails") { a.view(job).phase == JobPhase.STOPPED }
+        delay(60_000)
+        assertEquals(listOf("Proved"), a.events(job).drop(log.size).names())
+        assertEquals(0, model.asked.size)
+        assertEquals(1, a.state.checks(job).count { it.result?.pass == false })
+        assertNotNull(a.view(job).stopped)
+
+        honest.lie = null
+        a.engine.proveAgain(job)
+        rig.until("passes again") { a.view(job).phase == JobPhase.DONE }
+        assertEquals(listOf("Proved", "Proved", "Done"), a.events(job).drop(log.size).names())
+        assertEquals(0, model.asked.size)
+        rig.checkLogs("a")
+    }
+
+    @Test fun `a job can be seen as it was after any step`() = runTest {
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script("broken:total")))
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals(
+            listOf(JobPhase.CHECKS, JobPhase.CHECKS, JobPhase.PLAN, JobPhase.BUILD, JobPhase.PROVE, JobPhase.FIX, JobPhase.FIX, JobPhase.FIX, JobPhase.FIX, JobPhase.FIX, JobPhase.DONE),
+            (0..10).map { a.engine.viewAt(job, it)!!.phase },
+        )
+        assertEquals(a.view(job), a.engine.viewAt(job, 99))
+        assertNull(a.engine.viewAt("nothing", 1))
+    }
+}

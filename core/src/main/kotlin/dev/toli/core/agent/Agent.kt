@@ -96,17 +96,21 @@ class Agent(private val model: ModelClient, private val io: CoroutineContext, pr
         return AppDraft(reader.title, reader.plan.toList(), reader.note, patched.bundle)
     }
 
-    private class Answer(val text: String, val cutOff: Boolean)
+    class Answer(val text: String, val cutOff: Boolean)
 
-    private suspend fun ask(system: String, messages: List<ModelMessage>, temperature: Double = 0.1, json: Boolean = false, onText: (String) -> Unit = {}): Answer {
+    private suspend fun ask(system: String, messages: List<ModelMessage>, temperature: Double = 0.1, json: Boolean = false, onText: (String) -> Unit = {}) =
+        ask(ModelRequest(system, messages, temperature, if (json) 6_000 else 16_000, json), onText)
+
+    /** One question. A plain-text answer that was cut off is continued, at most [MAX_CONTINUED] times. */
+    suspend fun ask(request: ModelRequest, onText: (String) -> Unit = {}): Answer {
         val text = StringBuilder()
-        var turn = messages
+        var turn = request
         var cutOff = false
-        for (attempt in 0..if (json) 0 else MAX_CONTINUED) {
+        for (attempt in 0..if (request.json) 0 else MAX_CONTINUED) {
             val part = StringBuilder()
             var end: ModelDelta.End? = null
             try {
-                model.stream(ModelRequest(system, turn, temperature, if (json) 6_000 else 16_000, json)).flowOn(io).collect {
+                model.stream(turn).flowOn(io).collect {
                     when (it) {
                         is ModelDelta.Text -> { part.append(it.text); onText(it.text) }
                         is ModelDelta.End -> end = it
@@ -118,7 +122,7 @@ class Agent(private val model: ModelClient, private val io: CoroutineContext, pr
             text.append(part)
             cutOff = end?.cutOff == true
             if (!cutOff || part.isEmpty()) break
-            turn = messages + ModelMessage("assistant", text.toString()) + ModelMessage("user", Prompts.CONTINUE)
+            turn = request.copy(messages = request.messages + ModelMessage("assistant", text.toString()) + ModelMessage("user", Prompts.CONTINUE))
         }
         return Answer(text.toString(), cutOff)
     }
