@@ -24,7 +24,7 @@ def read(path):
     return row | {
         "checks": len(checks[-1]["checks"]), "first": bool(first and passed(first)), "failed": sum(not r["pass"] for r in first["results"]) if first else None,
         "rounds": len(of("race")), "done": done, "seconds": round((events[-1][0] - events[0][0]) / 1000),
-        "model_s": round(sum(e["ms"] for k in ("checks", "planned", "built") for e in of(k)) / 1000), "why": next((e["why"] for e in of("stopped")), ""),
+        "model_s": round(sum(e["ms"] for k in ("checks", "planned", "built") for e in of(k)) / 1000), "why": next((e["why"] for e in of("stopped")), "the test run ended before the job did"),
     }
 
 
