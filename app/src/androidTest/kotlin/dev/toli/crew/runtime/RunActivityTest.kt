@@ -56,14 +56,14 @@ class RunActivityTest {
         launchRun("$id-other", "Counter", counter).use { s -> until("another app starts empty") { s.ask(text) == "1" } }
     }
 
-    @Test fun backReturns() = launchRun("back", "Back", counter).use { s ->
+    @Test fun backReturns(): Unit = launchRun("back", "Back", counter).use { s ->
         until("open") { s.ask(text) != "null" }
         until("focus") { device.rootInActiveWindow?.packageName == context.packageName }
         device.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         until("closed") { s.state == Lifecycle.State.DESTROYED }
     }
 
-    @Test fun staysClearOfTheSystemBars() = launchRun("bars", "Bars", page("<style>body{background:#c81e1e}</style>")).use { s ->
+    @Test fun staysClearOfTheSystemBars(): Unit = launchRun("bars", "Bars", page("<style>body{background:#c81e1e}</style>")).use { s ->
         until("open") { s.ask("document.readyState") == "complete" }
         s.onActivity { a ->
             val w = find(a.findViewById(android.R.id.content))!!
@@ -115,7 +115,7 @@ class RunActivityTest {
         }
     }
 
-    @Test fun aStuckTestDoesNotHurtTheRunningApp() = launchRun("side", "Side", counter).use { s ->
+    @Test fun aStuckTestDoesNotHurtTheRunningApp(): Unit = launchRun("side", "Side", counter).use { s ->
         until("open") { s.ask(text) != "null" }
         lateinit var d: WebAppDriver
         s.onActivity { d = WebAppDriver(it) }
@@ -129,7 +129,7 @@ class RunActivityTest {
         assertTrue(s.ask(text).toInt() > 0)
     }
 
-    @Test fun aCrashClosesTheApp() = launchRun("crash", "Crash", counter).use { s ->
+    @Test fun aCrashClosesTheApp(): Unit = launchRun("crash", "Crash", counter).use { s ->
         until("open") { s.ask(text) != "null" }
         s.onActivity { find(it.findViewById(android.R.id.content))!!.loadUrl("chrome://crash") }
         until("closed") { s.state == Lifecycle.State.DESTROYED }
@@ -150,7 +150,7 @@ class RunActivityTest {
             s.onActivity { a ->
                 a.setContentView(WebView(a).apply { settings.javaScriptEnabled = true; settings.allowFileAccess = true; loadUrl("file://$f") })
             }
-            val all = "[window.late,window.main,document.images[0]?.naturalWidth,getComputedStyle(document.querySelector('p')||document.body).color,getComputedStyle(document.querySelector('p')||document.body).backgroundImage.slice(0,23)].join(' ')"
+            val all = "[window.late,window.main,document.images[0]?.naturalWidth,getComputedStyle(document.querySelector('p')||document.body).color,getComputedStyle(document.querySelector('p')||document.body).backgroundImage.slice(0,24)].join(' ')"
             var last = ""
             runCatching { until("export") { last = s.ask(all); last.startsWith("₹") && "42" in last } }
             assertEquals("₹\\u003C/script> 42 7 rgb(1, 2, 3) url(\\\"data:image/svg+xml;", last)

@@ -45,7 +45,7 @@ class RunActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private lateinit var web: WebView
     private lateinit var site: Site
-    private var sensors = false
+    @Volatile private var sensors = false // read on the browser's own thread
     private var asking = false
     private var answered: ((Boolean) -> Unit)? = null
     private val phonePermission = registerForActivityResult(RequestMultiplePermissions()) { r -> answered?.invoke(r.isNotEmpty() && r.values.all { it }); answered = null }
@@ -63,7 +63,7 @@ class RunActivity : ComponentActivity() {
         web = Sandbox.close(WebView(this), PROFILE)
         WebViewCompat.addWebMessageListener(web, "toliAsk", ORIGINS) { _, _, _, _, reply ->
             ask("the motion sensors", " It starts again with the sensors on.") { yes ->
-                if (yes) { sensors = true; web.reload() } else reply.postMessage("denied")
+                if (yes) { sensors = true; WebViewCompat.removeWebMessageListener(web, "toliAsk"); web.reload() } else reply.postMessage("denied")
             }
         }
         WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(this, "sandbox.js"), ORIGINS)

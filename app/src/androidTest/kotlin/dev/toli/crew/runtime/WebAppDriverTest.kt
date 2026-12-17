@@ -5,6 +5,11 @@ import android.util.Log
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.get
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -38,16 +43,17 @@ import kotlin.coroutines.resume
 class WebAppDriverTest {
     private lateinit var screen: ActivityScenario<RunActivity>
     private lateinit var driver: WebAppDriver
+    private lateinit var stage: ViewGroup // kept, because asking the driver for its view takes it out of its place behind the screen
 
     @Before fun open() {
         screen = launchRun("test-host", "Host", page(""))
-        screen.onActivity { driver = WebAppDriver(it); it.setContentView(driver.view) }
+        screen.onActivity { driver = WebAppDriver(it); stage = driver.view as ViewGroup; it.setContentView(stage) }
     }
 
     @After fun shut() { runBlocking { driver.close() }; screen.close() }
 
     private fun run(app: AppBundle, vararg steps: Step): Outcome = runBlocking { driver.load(app); driver.run(Check("c", "check", steps = steps.toList())) }
-    private fun web() = (driver.view as ViewGroup).getChildAt(0) as WebView
+    private fun web() = stage.getChildAt(0) as WebView
     private suspend fun ask(code: String): String = withContext(Dispatchers.Main) { suspendCancellableCoroutine { c -> web().evaluateJavascript(code) { c.resume(it) } } }
 
     private fun Outcome.passes(errors: List<String> = emptyList()) {
@@ -66,17 +72,17 @@ class WebAppDriverTest {
 
     // ---- apps that work or do not ----
 
-    @Test fun aRightSplitterPasses() = run(
+    @Test fun aRightSplitterPasses(): Unit = run(
         fixture("splitter"),
         ExpectVisible("empty"), Type("what", "Dinner"), Type("amount", "1250.75"), Select("payer", "Bilal"), Select("shared", "false"), Tap("add"),
         ExpectNumber("total", 1250.75), ExpectNumber("share", 416.92), ExpectCount("item", 1), ExpectText("item#0", "Dinner: ₹ 1,250.75, paid by bilal, not shared"),
         ExpectHidden("details"), Tap("details-toggle"), ExpectVisible("details"), Reload, ExpectCount("item", 1), ExpectHidden("empty"),
     ).passes()
 
-    @Test fun wrongArithmeticFailsWithBothNumbers() =
+    @Test fun wrongArithmeticFailsWithBothNumbers(): Unit =
         run(fixture("wrong.html"), Type("amount", "1200"), Tap("add"), ExpectNumber("share", 400.0)).fails(2, "“share” shows 400", "It shows 600 (“₹600.00”)")
 
-    @Test fun aCoveredButtonFails() = run(fixture("covered.html"), Tap("save")).fails(0, "“save” can be tapped", "It is covered by “cookie-note”")
+    @Test fun aCoveredButtonFails(): Unit = run(fixture("covered.html"), Tap("save")).fails(0, "“save” can be tapped", "It is covered by “cookie-note”")
 
     @Test fun switchedOffSmallHiddenAndMissingThingsFail() {
         val app = fixture("disabled.html")
@@ -88,10 +94,10 @@ class WebAppDriverTest {
         run(app, ExpectHidden("state")).fails(0, "“state” is hidden", "It is still visible")
         run(app, ExpectCount("state", 2)).fails(0, "“state” appears 2 times", "It shows 1")
         run(app, ExpectText("state", "Ready")).fails(0, "“state” shows “Ready”", "It shows “Waiting”")
-        run(app, Tap("later"), ExpectText("state", "done")).passes() // becomes ready after 0.7 s
+        run(app, ExpectCount("ghost", 0), ExpectHidden("ghost"), ExpectHidden("nothing"), Tap("later"), ExpectText("state", "done")).passes() // "later" becomes ready after 0.7 s
     }
 
-    @Test fun dataLostOnReloadFails() = run(fixture("forgets.html"), Type("note", "Milk"), Tap("add"), ExpectCount("item", 1), Reload, ExpectCount("item", 1))
+    @Test fun dataLostOnReloadFails(): Unit = run(fixture("forgets.html"), Type("note", "Milk"), Tap("add"), ExpectCount("item", 1), Reload, ExpectCount("item", 1))
         .fails(4, "“item” appears 1 times", "It shows 0")
 
     @Test fun numbersOfEveryFormat() {
@@ -147,7 +153,7 @@ class WebAppDriverTest {
         stillWorks()
     }
 
-    @Test fun aCrashFailsAndTheNextAppRuns() = runBlocking {
+    @Test fun aCrashFailsAndTheNextAppRuns(): Unit = runBlocking {
         driver.load(fixture("wrong.html"))
         val o = async { driver.run(Check("c", "check", steps = listOf(Wait(3000), ExpectVisible("add")))) }
         delay(1000)
@@ -198,12 +204,12 @@ class WebAppDriverTest {
                     }
                     loadUrl(site.url)
                 }
-                (driver.view as FrameLayout).addView(plain)
+                stage.addView(plain)
             }
             runBlocking { delay(1500); withContext(Dispatchers.Main) { plain.evaluateJavascript("document.querySelector('[data-testid=go]').click()", null) }; delay(4000) }
             Log.i("TOLIX", "control heard ${ears.heard}")
             assertTrue("${ears.heard}", ears.heard.containsAll(listOf("fetch", "xhr", "beacon", "socket", "image", "script", "style", "frame", "form", "ping", "preconnect", "prefetch", "worker", "workersocket", "framefetch", "udp")))
-            screen.onActivity { (driver.view as FrameLayout).removeView(plain); plain.destroy() }
+            screen.onActivity { stage.removeView(plain); plain.destroy() }
         }
         Ears().use { ears ->
             val o = run(ears.fill(fixture("network")), Tap("go"), Wait(4000), ExpectText("state", "tried 27"))
@@ -224,8 +230,7 @@ class WebAppDriverTest {
     }
 
     @Test fun motionSensorsAreOff() {
-        val o = run(page("<p data-testid=n>0</p><script>let n=0;addEventListener('devicemotion',()=>{n++;document.querySelector('p').textContent=n})</script>"), Wait(1500), ExpectText("n", "0"))
-        Log.i("TOLIX", "sensors ${o.consoleErrors}")
+        val o = run(page("<p data-testid=n>0</p><script>let n=0;addEventListener('devicemotion',()=>{n++;document.querySelector('p').textContent=n})</script>"), Wait(1500), ExpectNumber("n", 0.0))
         o.passes()
     }
 
@@ -250,7 +255,7 @@ class WebAppDriverTest {
 
     // ---- evidence ----
 
-    @Test fun screenshotShowsTheRealPixels() = runBlocking {
+    @Test fun screenshotShowsTheRealPixels(): Unit = runBlocking {
         driver.load(page("<style>body{margin:0;background:#c81e1e}</style>"))
         fun middle(b: ByteArray) = BitmapFactory.decodeByteArray(b, 0, b.size).let { assertTrue(it.width in 1..720); it[it.width / 2, it.height / 2] }
         fun near(c: Int) = assertArrayEquals(listOf(0xc8, 0x1e, 0x1e).map { it / 8 }.toIntArray(), listOf(c shr 16 and 255, c shr 8 and 255, c and 255).map { it / 8 }.toIntArray())
@@ -263,7 +268,22 @@ class WebAppDriverTest {
         stillWorks()
     }
 
-    @Test fun measures() = runBlocking {
+    @Test fun aComposeScreenCanShowHideAndShowIt(): Unit = runBlocking {
+        val shown = mutableStateOf(true)
+        screen.onActivity { it.setContent { if (shown.value) AndroidView({ driver.view }, Modifier.fillMaxSize()) } }
+        fun hosted(): Boolean { var h = false; screen.onActivity { h = web().isShown && stage.parent !== it.findViewById<ViewGroup>(android.R.id.content) }; return h }
+        stillWorks()
+        assertTrue(hosted())
+        screen.onActivity { shown.value = false }
+        delay(300)
+        run(fixture("wrong.html"), Type("amount", "10"), Tap("add"), ExpectNumber("share", 5.0)).passes() // behind the screen
+        screen.onActivity { shown.value = true }
+        delay(300)
+        assertTrue(hosted())
+        stillWorks()
+    }
+
+    @Test fun measures(): Unit = runBlocking {
         run(fixture("splitter"), Type("what", "Tea"), Type("amount", "30"), Tap("add"), ExpectNumber("share", 10.0)).passes()
         val m = driver.metrics()
         Log.i("TOLIX", "$m")
@@ -271,15 +291,8 @@ class WebAppDriverTest {
         assertNull(m.jsHeapKb)
     }
 
-    @Test fun scratchProfile() = runBlocking {
-        driver.load(fixture("splitter"))
-        suspend fun t(n: String, vararg s: Step) { repeat(3) { driver.run(Check("c", "c", steps = s.toList())).passes() }; val a = List(5) { driver.run(Check("c", "c", steps = s.toList())).result.ms }.sorted(); Log.i("TOLIX", "profile $n ${a[2]} ms") }
-        t("nothing"); t("expect", ExpectText("empty", "No")); t("tap", Tap("menu")); t("type", Type("what", "Tea")); t("select", Select("payer", "b")); t("reload", Reload)
-        val s = List(8) { val x = System.nanoTime(); driver.screenshot(); (System.nanoTime() - x) / 1_000_000 }; Log.i("TOLIX", "profile shot $s")
-    }
-
     /** Not a limit, a record: the numbers go to the log with the phone's name. */
-    @Test fun speed() = runBlocking {
+    @Test fun speed(): Unit = runBlocking {
         val app = fixture("splitter").let { AppBundle(it.files + ("app.js" to it.files.getValue("app.js") + "\n" + "// filler to the size of a real app\n".repeat(1400))) }
         Log.i("TOLIX", "app is ${app.files.values.sumOf { it.length }} characters")
         val steps = listOf(Type("what", "Tea"), Type("amount", "30"), Tap("add"), ExpectNumber("total", 30.0), ExpectNumber("share", 10.0), ExpectCount("item", 1))

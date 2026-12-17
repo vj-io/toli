@@ -113,7 +113,7 @@ class WebAppDriver(context: Context) : AppDriver {
     init { (app as Application).registerActivityLifecycleCallbacks(lifecycle) }
 
     /** The app on screen. A host adds this view to its layout; it stays the same for the life of the driver. */
-    val view: View get() { if (parked) unpark(); return box }
+    val view: View get() { if (parked || !box.isAttachedToWindow) unpark(); return box }
 
     /** Optional. Starts the browser early, so that the first [load] is as fast as the next ones. */
     suspend fun warm() { onMain { page() } }
@@ -360,7 +360,8 @@ class WebAppDriver(context: Context) : AppDriver {
 
     /** Makes sure the app is on a lit screen. Without one, nothing is drawn and no measurement would be true. */
     private suspend fun shown() {
-        if (box.parent == null) {
+        if (!box.isAttachedToWindow) {
+            unpark() // a screen that has closed may still hold the view
             val root = checkNotNull(activity) { "Toli is not open on this phone, so it cannot test the app." }.findViewById<ViewGroup>(android.R.id.content)
             box.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             root.addView(box, 0, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
