@@ -56,6 +56,7 @@ private const val MAX_STRANGERS = 16
  * - **send** may wait while the queue is full. The blob must not change afterwards.
  * - **Path kind.** The dialler knows which network it used, so its kind counts on both sides.
  * - [PeerLink.lastHeardAt] is wall-clock time in milliseconds.
+ * - **Leave.** A peer that sends [CrewMsg.Leave] is no longer a friend. Its session stays until one side closes it.
  */
 class LinkEngine(
     override val identity: Identity,
@@ -130,6 +131,7 @@ class LinkEngine(
     internal fun session(node: NodeId): Session = sessions[node]?.takeIf { it.known } ?: throw PeerGone(node)
 
     internal suspend fun post(m: Inbound) {
+        if (m.msg is CrewMsg.Leave) friends.remove(m.from) // A phone that said goodbye needs a new code to come back.
         _inbox.subscriptionCount.first { it > 0 }
         _inbox.emit(m)
     }

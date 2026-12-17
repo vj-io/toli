@@ -446,6 +446,7 @@ class CrewEngine(
             is CrewMsg.Roster -> receiveRoster(m.from, msg)
             is CrewMsg.Leave -> {
                 left += m.from
+                members = members.filterNot { it.node == m.from } // A roster that still named it would make every phone trust it again.
                 running.values.filter { it.first == m.from }.forEach { it.second.cancel() }
                 if (lead == m.from) elect("${nameOf(m.from)} left")
                 wake.trySend(Unit)

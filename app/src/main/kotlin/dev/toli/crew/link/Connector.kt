@@ -200,9 +200,10 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
         true
     }
 
-    /** Leaves the crew. Paired phones stay known. */
+    /** Leaves the crew and forgets every paired phone, also those only the roster named. Coming back takes a new code. */
     suspend fun leave() = turn.withLock {
         goodbye()
+        store.all().forEach { store.remove(it.node) }
         store.crew = null
         shut()
         say("Not in a crew")

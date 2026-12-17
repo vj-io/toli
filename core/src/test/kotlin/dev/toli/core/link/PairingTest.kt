@@ -104,7 +104,33 @@ class PairingTest {
         assertEquals(1, asked.size)
     }
 
-    @Test fun `no ticket on offer means no pairing`() = strangers(say = true) { host, joiner, asked ->
+    @Test fun `a phone that says goodbye is forgotten, a phone that stays comes back without a code`() {
+        Phone("Host").use { host -> Phone("Stays").use { stays -> Phone("Leaves").use { leaves ->
+            befriend(host, stays); befriend(host, leaves)
+            runBlocking { withTimeout(60_000) {
+                stays.dial(host); leaves.dial(host)
+                leaves.engine.send(host.node, CrewMsg.Leave("left"))
+                assertTrue(host.got.receive().msg is CrewMsg.Leave)
+                assertEquals(listOf(stays.node), host.friends.all().map { it.node })
+                leaves.engine.close(host.node, "left")
+                host.until(leaves) { it == null }
+                assertFailsWith<IOException> { leaves.dial(host) }
+                // Another network: the session ends and a new path comes up.
+                stays.engine.close(host.node, "new Wi-Fi")
+                host.until(stays) { it == null }
+                assertEquals(host.node, stays.dial(host))
+                // The app restarts: a new engine with the same key and the same stored friends.
+                stays.close()
+                Phone("Stays", id = stays.id, friends = stays.friends).use { again ->
+                    assertEquals(host.node, again.dial(host))
+                    again.engine.send(host.node, note(7))
+                    assertEquals(7, host.got.receive().number)
+                }
+            } }
+        } } }
+    }
+
+    @Test fun `no ticket on offer means no pairing`()= strangers(say = true) { host, joiner, asked ->
         assertFailsWith<IOException> { joiner.dial(host, ticket = host.ticket()) }
         val ticket = host.ticket()
         host.engine.offer(ticket)

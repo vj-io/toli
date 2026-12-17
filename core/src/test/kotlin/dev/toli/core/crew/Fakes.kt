@@ -17,6 +17,7 @@ import dev.toli.core.job.refuses
 import dev.toli.core.link.CrewLink
 import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.Inbound
+import dev.toli.core.link.Member
 import dev.toli.core.link.PathKind
 import dev.toli.core.link.PeerGone
 import dev.toli.core.link.PeerLink
@@ -207,14 +208,14 @@ class Rig(private val test: TestScope) {
     val phones = LinkedHashMap<NodeId, Phone>()
     val now: Long get() = test.currentTime
 
-    inner class Phone(val id: NodeId, val store: MemoryStore, var model: ScriptModel?, var ram: Int, private val limits: Limits) {
+    inner class Phone(val id: NodeId, val store: MemoryStore, var model: ScriptModel?, var ram: Int, private val limits: Limits, reach: (NodeId) -> Member? = { null }) {
         val driver = FakeDriver()
         var thermal = 0
         val link = FakeLink(net, id)
         private val job = Job(test.backgroundScope.coroutineContext[Job])
         val engine = CrewEngine(
             id, link, store, driver, { model }, { NodeStatus(id, "Phone $id", "X1", ram, ram / 2, 80, false, thermal) },
-            { test.currentTime }, CoroutineScope(test.backgroundScope.coroutineContext + job), limits, io = EmptyCoroutineContext,
+            { test.currentTime }, CoroutineScope(test.backgroundScope.coroutineContext + job), limits, io = EmptyCoroutineContext, reach = reach,
         )
         val state get() = engine.state.value
         fun view(job: String): JobView = state.jobs[job] ?: JobView(job)
@@ -230,8 +231,8 @@ class Rig(private val test: TestScope) {
         }
     }
 
-    fun phone(id: NodeId, model: ScriptModel? = null, ram: Int = 8_000, store: MemoryStore = MemoryStore(), limits: Limits = Limits()) =
-        Phone(id, store, model, ram, limits).also { phones[id] = it; it.engine.start() }
+    fun phone(id: NodeId, model: ScriptModel? = null, ram: Int = 8_000, store: MemoryStore = MemoryStore(), limits: Limits = Limits(), reach: (NodeId) -> Member? = { null }) =
+        Phone(id, store, model, ram, limits, reach).also { phones[id] = it; it.engine.start() }
 
     fun connectAll() { val ids = phones.keys.toList(); for (i in ids.indices) for (j in i + 1..ids.lastIndex) net.connect(ids[i], ids[j]) }
 

@@ -14,6 +14,7 @@ import dev.toli.core.job.Proof
 import dev.toli.core.job.CheckResult
 import dev.toli.core.job.genesis
 import dev.toli.core.link.CrewMsg
+import dev.toli.core.link.Member
 import dev.toli.core.model.ModelMessage
 import dev.toli.core.sha256
 import kotlinx.coroutines.delay
@@ -322,6 +323,21 @@ class CrewTest {
         assertNotNull(a.state.waiting[job])
         a.engine.retry(job)
         rig.done(job, "a")
+    }
+
+    @Test fun `a phone that says goodbye leaves the roster at once, even while the Lead is busy`() = runTest {
+        val rig = Rig(this)
+        val reach = { node: String -> Member(node, "Phone $node", sha256(node)) }
+        val model = ScriptModel("ma", msPerPiece = 1_000, answer = script())
+        rig.phone("a", model, 12_000, reach = reach); rig.phone("b", ram = 8_000, reach = reach); rig.phone("c", ram = 6_000, reach = reach)
+        rig.connectAll(); rig.settled("a", "b", "c")
+        val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        rig.until("c is in the roster") { b.state.members.any { it.node == "c" } }
+        a.engine.ask(REQUEST, "en")
+        rig.until("b writes the checks with a's model") { model.asked.size == 1 }
+        rig.phones.getValue("c").engine.leave()
+        delay(3_000)
+        for (p in listOf(a, b)) assertTrue(p.state.members.none { it.node == "c" }, "${p.id}: ${p.state.members.map { it.node }}")
     }
 
     // ---- Two phones that meet ----
