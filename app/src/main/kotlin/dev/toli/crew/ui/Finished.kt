@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,10 +16,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,8 +53,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -67,24 +69,41 @@ import kotlin.math.roundToInt
 
 /**
  * The end of a job: the evidence card, and below it a slider that runs back through the log. While it is dragged the board
- * shows the job as it was at that step. [celebrate] is true when the proof just came in.
+ * shows the job as it was at that step. While the app is tested again, the live app takes the place of the card.
+ * [celebrate] is true when the proof just came in.
  */
 @Composable
 fun FinishedScreen(
-    job: JobUi, crew: Crew, name: (NodeId) -> String, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions,
+    job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, name: (NodeId) -> String, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions,
     onChange: () -> Unit, onPhone: (NodeId) -> Unit, onModel: () -> Unit, onLog: () -> Unit,
 ) = Box {
-    WithDetail(job, null, shot, actions) { open, bounds ->
+    WithDetail(job, crew.step, shot, actions) { open, bounds ->
         Column(Modifier.fillMaxSize()) {
             TopRow(actions::closeJob, label = stringResource(R.string.back)) { Overflow(onLog) }
             Box(Modifier.weight(1f)) {
-                if (job.replay == null) EvidenceCard(job, celebrate, shot, actions, open, bounds, onChange)
-                else Board(job, { "" }, crew, open, bounds, onPhone, onModel)
+                when {
+                    job.replay != null -> Board(job, { "" }, crew, open, bounds, onPhone, onModel)
+                    job.testingAgain -> TestingAgain(job, crew, stage, open, bounds)
+                    else -> EvidenceCard(job, celebrate, shot, actions, open, bounds, onChange)
+                }
             }
-            Scrubber(job, name, actions)
+            if (!job.testingAgain) Scrubber(job, name, actions)
         }
     }
     if (celebrate) Confetti()
+}
+
+/** The checks of a finished app run once more: the app itself where it is being tested, and its tiles as they turn over. */
+@Composable
+private fun TestingAgain(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, open: (String) -> Unit, bounds: @Composable (String) -> Modifier) {
+    val by = job.checks.firstNotNullOfOrNull { it.by }
+    val here = by == null || by == crew.phones.firstOrNull { it.isSelf }?.name
+    val side = Modifier.padding(horizontal = Space.l)
+    TwoPane(last = true, start = {
+        HeaderTile(job, side, Phase.PROVE)
+        if (here) Box(side.fillMaxWidth().height(380.dp).border(Edge.line, Ink.ink, Shapes.tile).padding(Edge.line).clip(Shapes.tile)) { stage(Modifier.fillMaxSize()) }
+        else Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.who_does, by, stringResource(R.string.doing_prove)), Type.strong) }
+    }, end = { CheckTiles(job, job.checks, crew.step, false, open, bounds, side) })
 }
 
 @Composable
@@ -122,7 +141,7 @@ private fun EvidenceCard(
 @Composable
 private fun CardFace(job: JobUi, good: Boolean, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?) {
     Head(job.title.ifEmpty { stringResource(R.string.untitled) }, style = Type.hero)
-    if (job.request != job.title) Request(job.request, lines = 2)
+    if (job.request != job.title) Request(job.request)
     FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.l), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
         Stamp(stringResource(if (good) R.string.proved else R.string.not_proved), if (good) Face.FIXED else Face.PROBLEM, land = celebrate)
         if (job.checks.any { it.result != null }) Say(provedWords(proved(job.checks), job.checks.size), Type.strong) else Say(stringResource(R.string.no_check_ran), Type.strong)
@@ -143,12 +162,15 @@ private fun CardFace(job: JobUi, good: Boolean, celebrate: Boolean, shot: suspen
 private fun Witnesses(proofs: List<Proof>, shot: suspend (Hash) -> ImageBitmap?) = BoxWithConstraints(Modifier.fillMaxWidth().padding(top = Space.s)) {
     val one = proofs.size == 1
     val cell = if (one) maxWidth else maxOf((maxWidth - Space.l * (proofs.size - 1)) / proofs.size, 132.dp)
-    val frame = Modifier.height(if (one) 210.dp else 190.dp)
-    Row(Modifier.horizontalScroll(rememberScrollState()).drawBehind { if (!one) drawLine(Ink.ink, Offset(0f, 95.dp.toPx()), Offset(size.width, 95.dp.toPx()), Edge.line.toPx()) }, Arrangement.spacedBy(Space.l)) {
+    val frame = if (one) Modifier.width(132.dp).heightIn(140.dp, 230.dp) else Modifier.fillMaxWidth().height(190.dp)
+    Row(Modifier.horizontalScroll(rememberScrollState()).drawBehind { if (!one) drawLine(Ink.ink, Offset(0f, 95.dp.toPx()), Offset(size.width - cell.toPx(), 95.dp.toPx()), Edge.line.toPx()) }, Arrangement.spacedBy(Space.l)) {
         proofs.forEach { p ->
-            val size = p.metrics.let { if (it.widthPx > 0 && it.heightPx > 0) it.widthPx.toFloat() / it.heightPx else 0.46f }.coerceIn(0.4f, 0.75f)
-            @Composable fun picture() = Shot(p.shot ?: p.results.lastOrNull { it.shot != null }?.shot, stringResource(R.string.screenshot_of, p.device), shot, frame.aspectRatio(size, true))
-            @Composable fun facts() = Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) { Say(p.device, Type.strong); measured(p.metrics).forEach { Say(it, Type.small) } }
+            val name = phoneName(p.device)
+            @Composable fun picture() = Shot(p.shot ?: p.results.lastOrNull { it.shot != null }?.shot, stringResource(R.string.screenshot_of, name), shot, frame)
+            @Composable fun facts() = Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                Say(name, if (one) Type.title else Type.strong)
+                measured(p.metrics).forEach { (what, value) -> Column(Modifier.semantics(mergeDescendants = true) {}) { Say(what, Type.label); Say(value, Type.strong) } }
+            }
             if (one) Row(Modifier.width(cell), Arrangement.spacedBy(Space.l)) { picture(); facts() }
             else Column(Modifier.width(cell), Arrangement.spacedBy(Space.s)) { picture(); facts() }
         }
@@ -158,13 +180,19 @@ private fun Witnesses(proofs: List<Proof>, shot: suspend (Hash) -> ImageBitmap?)
 @Composable
 private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChange: () -> Unit, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(Space.s)) {
     val wide = Modifier.fillMaxWidth()
+    @Composable fun Open(m: Modifier) = DeskButton(stringResource(R.string.open_app), { actions.runApp(job.id) }, m, Look.MAIN, R.drawable.ic_play)
+    @Composable fun TestAgain(m: Modifier) = DeskButton(stringResource(R.string.test_again), actions::proveAgain, m, icon = R.drawable.ic_check)
     if (good) {
-        DeskButton(stringResource(R.string.open_app), { actions.runApp(job.id) }, wide, Look.MAIN, R.drawable.ic_play)
+        if (LocalDensity.current.fontScale > 1.15f) { Open(wide); TestAgain(wide) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) { Open(Modifier.weight(1f)); TestAgain(Modifier.weight(1f)) }
         DeskButton(stringResource(R.string.add_to_home), { actions.pinApp(job.id) }, wide, icon = R.drawable.ic_pin)
         DeskButton(stringResource(R.string.share), { actions.shareApp(job.id) }, wide, icon = R.drawable.ic_share)
     } else {
         DeskButton(stringResource(R.string.try_again), actions::retryJob, wide, Look.MAIN, R.drawable.ic_again)
-        if (job.version != null) DeskButton(stringResource(R.string.open_unproved), { actions.runApp(job.id) }, wide, icon = R.drawable.ic_play)
+        if (job.version != null) {
+            DeskButton(stringResource(R.string.open_unproved), { actions.runApp(job.id) }, wide, icon = R.drawable.ic_play)
+            if (job.checks.isNotEmpty()) TestAgain(wide)
+        }
     }
     DeskButton(stringResource(R.string.change_app), onChange, wide, icon = R.drawable.ic_edit)
 }
@@ -186,8 +214,8 @@ private fun BugTile(bug: Bug, shot: suspend (Hash) -> ImageBitmap?, modifier: Mo
     Box(Modifier.fillMaxWidth().height(360.dp).clip(Shapes.button).background(Ink.paper).border(Edge.line, Ink.ink, Shapes.button)) {
         val picture = Modifier.fillMaxSize().padding(Edge.line).clip(Shapes.card)
         fun edge(width: Float, knob: Float) = knob / 2 + part * (width - knob)
-        Image(new, null, picture, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-        Image(old, null, picture.drawWithContent { val x = edge(size.width, Space.touch.toPx()); clipRect(right = x) { this@drawWithContent.drawContent() } }, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        Image(new, null, picture, contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+        Image(old, null, picture.drawWithContent { val x = edge(size.width, Space.touch.toPx()); clipRect(right = x) { this@drawWithContent.drawContent() } }, contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
         Badge(stringResource(R.string.before), Face.PROBLEM, Modifier.align(Alignment.TopStart).padding(Space.m))
         Badge(stringResource(R.string.after), Face.FIXED, Modifier.align(Alignment.TopEnd).padding(Space.m))
         Slider(
@@ -221,7 +249,7 @@ private fun Scrubber(job: JobUi, name: (NodeId) -> String, actions: CrewActions)
     BackHandler(job.replay != null) { actions.replay(null) }
     val words = full.getOrNull(step - 1)?.let { logWords(it, name) }.orEmpty()
     val label = stringResource(R.string.replay)
-    Column(Modifier.fillMaxWidth().background(Ink.tile).drawBehind { drawLine(Ink.ink, Offset.Zero, Offset(size.width, 0f), Edge.line.toPx()) }.padding(horizontal = Space.l, vertical = Space.s)) {
+    Column(Modifier.fillMaxWidth().panel(left = true).clearOfBar().padding(horizontal = Space.l, vertical = Space.s)) {
         if (step < total || finger != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Say(stringResource(R.string.replay_step, step, total), Type.label)
@@ -234,7 +262,7 @@ private fun Scrubber(job: JobUi, name: (NodeId) -> String, actions: CrewActions)
                 val to = v.roundToInt()
                 if (to != step) { finger = to; haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); actions.replay(to) }
             },
-            Modifier.fillMaxWidth().height(Space.touch).semantics { contentDescription = label; stateDescription = words }, onValueChangeFinished = { finger?.let { actions.replay(replayStep(it, total)) }; finger = null },
+            Modifier.fillMaxWidth().height(Space.touch).semantics { contentDescription = label; stateDescription = words }, onValueChangeFinished = { finger?.let { if (replayStep(it, total) == null) actions.replay(null) }; finger = null },
             valueRange = 1f..total.toFloat(), steps = (total - 2).coerceAtLeast(0),
             thumb = { Box(Modifier.size(30.dp).background(Ink.tile, Shapes.pill).border(Edge.heavy, Ink.ink, Shapes.pill)) },
             track = {
@@ -246,18 +274,19 @@ private fun Scrubber(job: JobUi, name: (NodeId) -> String, actions: CrewActions)
     }
 }
 
-/** Squares like the pips, thrown once. Nothing is drawn and nothing waits when animations are off. */
+/** Squares like the pips. They drop in from above the card, fall past it once and are gone in two beats. Nothing is drawn when animations are off. */
 @Composable
 private fun Confetti() {
     if (still()) return
     val t = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { t.animateTo(1f, tween(Motion.ring * 3, easing = LinearEasing)) }
+    LaunchedEffect(Unit) { t.animateTo(1f, tween(Motion.ring * 2, easing = LinearEasing)) }
     val bits = remember { List(44) { i -> val r = kotlin.random.Random(i); floatArrayOf(r.nextFloat() * 2 - 1, r.nextFloat(), r.nextFloat() * 360, 6 + r.nextFloat() * 8) } }
-    if (t.value < 1f) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-        val s = t.value * 1.5f
+    if (t.value < 1f) Canvas(Modifier.fillMaxSize().testTag("confetti")) {
+        val s = t.value
+        val left = ((1 - s) / 0.3f).coerceAtMost(1f) // they shrink away at the end instead of lying over the words
         bits.forEachIndexed { i, (side, up, turn, big) ->
-            val c = Offset(size.width * (0.5f + side * 0.6f * s), size.height * (0.35f - (0.5f + up * 0.6f) * s + 0.75f * s * s))
-            val w = big.dp.toPx()
+            val c = Offset(size.width * (0.5f + side * (0.5f + 0.1f * s)), size.height * (-0.04f - up * 0.3f + s * (0.5f + 0.7f * s)))
+            val w = big.dp.toPx() * left
             rotate(turn + s * 240, c) {
                 drawRect(when (i % 3) { 0 -> Ink.fixed; 1 -> Ink.tile; else -> Ink.ink }, c - Offset(w / 2, w / 2), Size(w, w))
                 drawRect(Ink.ink, c - Offset(w / 2, w / 2), Size(w, w), style = Stroke(Edge.line.toPx()))

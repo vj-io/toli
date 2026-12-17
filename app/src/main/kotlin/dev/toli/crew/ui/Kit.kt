@@ -20,17 +20,21 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.text.BasicTextField
@@ -221,6 +225,18 @@ fun Bar(part: Float, label: String, modifier: Modifier = Modifier, paused: Boole
 
 // ---- Surfaces ----
 
+/** Keeps what it is put on above the navigation bar. The last thing on every screen has it; backgrounds go before it. */
+@Composable
+fun Modifier.clearOfBar() = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+
+/** White that runs on under the camera hole and the buttons beside a phone that lies down. With [left], on both sides and with a line on top. */
+fun Modifier.panel(left: Boolean) = drawBehind {
+    val on = 160.dp.toPx()
+    val from = if (left) -on else 0f
+    drawRect(Ink.tile, Offset(from, 0f), Size(size.width + on - from, size.height))
+    if (left) drawLine(Ink.ink, Offset(from, 0f), Offset(size.width + on, 0f), Edge.line.toPx())
+}
+
 /** Paper with a faint grid. Lies under every screen. */
 fun Modifier.desk() = background(Ink.paper).drawWithCache {
     val step = Edge.grid.toPx()
@@ -320,11 +336,11 @@ fun DeskButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     var finger by remember { mutableStateOf(Offset.Zero) }
     var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
     LaunchedEffect(touch) { touch.interactions.collect { if (it is PressInteraction.Press) { finger = it.pressPosition; haptic.performHapticFeedback(HapticFeedbackType.VirtualKey) } } }
-    val drop by animateFloatAsState(if (down || !enabled) 1f else 0f, timed(Motion.press), label = "press")
+    val drop by animateFloatAsState(if (down) 1f else 0f, timed(Motion.press), label = "press")
     val send = once { if (ring != null) ring.at = place?.takeIf { it.isAttached }?.localToRoot(finger); onClick() }
     CompositionLocalProvider(LocalGround provides if (enabled) look.face.ground else Ground.LIGHT) {
         Box(
-            modifier.onShadow { drop }.then(if (ring != null) Modifier.onGloballyPositioned { place = it } else Modifier)
+            modifier.onShadow(enabled) { drop }.then(if (ring != null) Modifier.onGloballyPositioned { place = it } else Modifier)
                 .background(if (enabled) look.face.fill else Ink.paper, Shapes.button).border(Edge.line, if (enabled) Ink.ink else Ink.muted, Shapes.button)
                 .clickable(touch, null, enabled, role = Role.Button, onClick = send).padding(horizontal = Space.l, vertical = Space.m),
             Alignment.Center,
@@ -338,8 +354,8 @@ private fun ButtonWords(text: String, @DrawableRes icon: Int?, style: TextStyle)
     Say(text, style, Modifier.weight(1f, fill = false), align = TextAlign.Center)
 }
 
-private fun Modifier.onShadow(drop: () -> Float) = padding(end = Edge.hard, bottom = Edge.hard).defaultMinSize(Space.touch, Space.touch)
-    .drawBehind { val h = Edge.hard.toPx(); if (drop() < 1f) drawRoundRect(Ink.ink, Offset(h, h), size, CornerRadius(12.dp.toPx())) }
+private fun Modifier.onShadow(on: Boolean = true, drop: () -> Float) = padding(end = Edge.hard, bottom = Edge.hard).defaultMinSize(Space.touch, Space.touch)
+    .drawBehind { val h = Edge.hard.toPx(); if (on && drop() < 1f) drawRoundRect(Ink.ink, Offset(h, h), size, CornerRadius(12.dp.toPx())) }
     .graphicsLayer { val h = Edge.hard.toPx() * drop(); translationX = h; translationY = h }
 
 const val HOLD_MS = 600L

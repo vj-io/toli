@@ -7,11 +7,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -65,9 +70,11 @@ fun ToliApp(
     val stageNow = rememberUpdatedState(stage)
     val oneStage = remember { movableContentOf<Modifier> { stageNow.value(it) } } // the live page survives a change of screen
     val ring = remember { Ring() }
-    Box(Modifier.fillMaxSize().desk().drawWithContent { drawContent(); drawRing(ring) }.windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Box(Modifier.fillMaxSize().desk().drawWithContent { drawContent(); drawRing(ring) }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
         Screens(s, writing, actions, ring, oneStage, scanner, shot, localModelMb, runningStep)
-        s.notice?.let { Notice(it, actions::dismissNotice, Modifier.align(Alignment.BottomCenter)) }
+        s.notice?.let { Notice(it, actions::dismissNotice, Modifier.align(Alignment.BottomCenter).clearOfBar()) }
+        // Three navigation buttons stand on plain paper. The gesture line has no such inset, so there the screen runs to the edge.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.tappableElement).background(Ink.paper))
     }
     s.permissionAsk?.let { ask ->
         Question(stringResource(R.string.permission_title, ask.appTitle, capability(ask.what)), stringResource(R.string.permission_about), stringResource(R.string.allow_once), stringResource(R.string.dont_allow), false,
@@ -115,10 +122,11 @@ private fun Screens(
         wasPairing = pairingNow
     }
     val addPhone = { over = Over.PAIR; actions.hostCrew() }
-    val closePair = { if (s.pairing is PairingUi.Confirm) actions.confirmPair(false); close() }
+    val closePair = { actions.cancelPairing(); close() }
 
-    val working = remember(s.phones, s.lead, job) { workers(s) }
-    val crew = Crew(s.phones, s.lead, s.leads, s.brain, working, runningStep, sent)
+    val working = remember(s.phones, s.lead, s.brain, job) { workers(s) }
+    // Dragged back to an earlier step, the phones show what they did then, not what they do now.
+    val crew = Crew(if (job?.replay == null) s.phones else s.phones.map { it.copy(doing = "") }, s.lead, s.leads, s.brain, s.stuck, working, runningStep, sent)
     val unknown = stringResource(R.string.a_phone)
     val names = remember(s.phones, job?.log) { names(s) }
     val name = { node: NodeId -> names[node] ?: "$unknown ${node.take(4)}" }
@@ -136,7 +144,7 @@ private fun Screens(
         else -> when (screenFor(s)) {
             Screen.STAGE -> StageScreen(job, crew, stage, leave)
             Screen.PROVER -> ProverScreen(job, crew, stage, actions, openLog, leave, stop)
-            Screen.FINISHED -> FinishedScreen(job, crew, name, celebrate, shot, actions, { change = ""; over = Over.CHANGE }, openPhone, openModel, openLog)
+            Screen.FINISHED -> FinishedScreen(job, crew, stage, name, celebrate, shot, actions, { change = ""; over = Over.CHANGE }, openPhone, openModel, openLog)
             Screen.HOME, Screen.BOARD -> BoardScreen(job, writing, crew, shot, actions, openPhone, openModel, openLog, leave, stop)
         }
     }
@@ -158,7 +166,7 @@ private fun Screens(
 
 /** Names for the phones in a log, including those that have left: a proof carries the name of its phone. */
 private fun names(s: CrewUiState): Map<NodeId, String> =
-    s.job?.log.orEmpty().mapNotNull { (it.event as? JobEvent.Proved)?.proof }.associate { it.by to it.device } + s.phones.associate { it.node to it.name }
+    s.job?.log.orEmpty().mapNotNull { (it.event as? JobEvent.Proved)?.proof }.associate { it.by to phoneName(it.device) } + s.phones.associate { it.node to it.name }
 
 @Composable
 private fun Notice(text: String, onClose: () -> Unit, modifier: Modifier) = CompositionLocalProvider(LocalGround provides Ground.INK) {

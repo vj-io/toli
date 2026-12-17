@@ -39,15 +39,16 @@ fun StageScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, o
     }
     val who = crew.phones.filter { it.node in crew.working }.let { w -> w.firstOrNull { !it.isSelf } ?: w.firstOrNull() }
     CompositionLocalProvider(LocalGround provides Ground.INK) {
-        Row(Modifier.fillMaxWidth().background(Ink.ink).heightIn(min = Space.touch).padding(start = Space.l), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Ink.ink).clearOfBar().heightIn(min = Space.touch).padding(start = Space.l), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             job.version?.let { Say(short(it), Type.label) }
             val words = when {
+                job.why != null && !job.phase.ended -> job.why
                 job.phase.ended -> stringResource(if (isProved(job)) R.string.proved else R.string.not_proved)
                 who != null -> stringResource(R.string.who_does, if (who.isSelf) stringResource(R.string.this_phone) else who.name, doing(who, job.phase, true, crew.phones.size))
                 else -> stringResource(phaseWord(job.phase))
             }
             Box(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
-                if (job.phase.ended) Badge(words, if (isProved(job)) Face.FIXED else Face.PROBLEM) else Say(words, Type.small.copy(color = Ink.ink), maxLines = 1)
+                if (job.phase.ended) Badge(words, if (isProved(job)) Face.FIXED else Face.PROBLEM) else Say(words, Type.small.copy(color = Ink.ink), maxLines = 2)
             }
             Box(Modifier.heightIn(min = Space.touch).tap(null, androidx.compose.ui.semantics.Role.Button, onClick = onLeave).padding(horizontal = Space.l), Alignment.Center) { Say(stringResource(R.string.leave), Type.button) }
         }
@@ -57,7 +58,7 @@ fun StageScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, o
 /** The app under test on top, the check in plain words below. */
 @Composable
 fun ProverScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, actions: CrewActions, onLog: () -> Unit, onLeave: () -> Unit, onStop: () -> Unit) = Column(Modifier.fillMaxSize()) {
-    TopRow(actions::closeJob, label = stringResource(R.string.back), title = job.title) { Overflow(onLog) }
+    TopRow(actions::closeJob, label = stringResource(R.string.back), title = job.title.ifEmpty { stringResource(R.string.untitled) }) { Overflow(onLog) }
     BoxWithConstraints(Modifier.weight(1f)) {
         if (maxWidth < 600.dp) Column {
             Box(Modifier.weight(0.62f).fillMaxWidth()) { stage(Modifier.fillMaxSize()) }
@@ -72,7 +73,7 @@ fun ProverScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, 
 }
 
 @Composable
-private fun UnderTest(job: JobUi, crew: Crew, actions: CrewActions, onLeave: () -> Unit, onStop: () -> Unit, modifier: Modifier) = Column(modifier) {
+private fun UnderTest(job: JobUi, crew: Crew, actions: CrewActions, onLeave: () -> Unit, onStop: () -> Unit, modifier: Modifier) = Column(modifier.panel(left = false)) {
     val at = job.checks.indexOfFirst { it.running }.takeIf { it >= 0 } ?: job.checks.indexOfLast { it.result != null }
     val row = job.checks.getOrNull(at)
     val scroll = rememberScrollState()
@@ -87,7 +88,7 @@ private fun UnderTest(job: JobUi, crew: Crew, actions: CrewActions, onLeave: () 
         if (faceOf(row) == Face.PROBLEM) ExpectedGot(row.result?.expected, row.result?.got)
         Steps(row, crew.step)
     }
-    Box(Modifier.padding(start = Space.l, end = Space.l - Edge.hard, bottom = Space.s)) {
+    Box(Modifier.clearOfBar().padding(start = Space.l, end = Space.l - Edge.hard, bottom = Space.s)) {
         if (crew.leads) HoldButton(stringResource(R.string.stop_hold), stringResource(R.string.stop_hint), actions::stopJob, onStop, Modifier.fillMaxWidth())
         else DeskButton(stringResource(R.string.leave_crew), onLeave, Modifier.fillMaxWidth())
     }

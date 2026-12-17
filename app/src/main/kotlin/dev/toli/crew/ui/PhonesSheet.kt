@@ -1,5 +1,6 @@
 package dev.toli.crew.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -8,7 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import dev.toli.core.NodeId
+import dev.toli.core.crew.Doing
 import dev.toli.crew.R
 
 /** Every phone of the crew in full, the one that was tapped first. */
@@ -17,12 +20,12 @@ fun PhonesSheet(phones: List<PhoneUi>, first: NodeId?, onAdd: () -> Unit, onLeav
     Head(stringResource(R.string.phones_title))
     phones.sortedBy { it.node != first }.forEach { p ->
         Rule()
-        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
             Say(if (p.isSelf) stringResource(R.string.name_this_phone, p.name) else p.name, Type.strong)
-            if (p.roles.isNotEmpty()) Say(p.roles.map { stringResource(roleWord(it)) }.joinToString())
-            if (p.doing.isNotEmpty()) Say(p.doing)
+            if (p.roles.isNotEmpty()) Say(p.roles.map { stringResource(roleWord(it)) }.joinToString(". "))
+            (told(p)?.takeIf { it != Doing.READY && it != Doing.AWAY }?.let { stringResource(toldWord(it)) } ?: p.doing.takeIf { told(p) == null && it.isNotEmpty() })?.let { Say(it) }
             if (!p.isSelf) Say(linkWords(p) + if (p.moves > 0) ". " + pluralStringResource(R.plurals.path_moves, p.moves, p.moves) else "", Type.small)
-            p.status?.let { Say(powerWords(it), Type.small) }
+            p.status?.let { Say(powerWords(it), Type.small); Say(it.model, Type.small) }
         }
     }
     DeskButton(stringResource(R.string.add_phone), onAdd, Modifier.fillMaxWidth().padding(top = Space.m), icon = R.drawable.ic_plus)

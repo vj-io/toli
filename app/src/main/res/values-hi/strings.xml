@@ -48,7 +48,7 @@
     <!-- Crew line -->
     <string name="add_phone">फ़ोन जोड़ें</string>
     <string name="see_phones">सारे फ़ोन देखें</string>
-    <string name="doing_all">लिखना, चलाना, जाँचना</string>
+    <string name="doing_all">सब काम करता है</string>
     <string name="doing_ready">तैयार</string>
     <string name="doing_wait">इंतज़ार में</string>
     <string name="doing_away">फिर से जुड़ रहा है</string>
@@ -57,6 +57,7 @@
     <string name="doing_code">कोड लिख रहा है</string>
     <string name="doing_prove">टेस्ट कर रहा है</string>
     <string name="doing_fix">सुधार रहा है</string>
+    <string name="doing_show">ऐप दिखा रहा है</string>
     <string name="role_lead">कोड लिखता है</string>
     <string name="role_stage">ऐप दिखाता है</string>
     <string name="role_prover">टेस्ट करता है</string>
@@ -145,7 +146,10 @@
     <string name="step_number">“%1$s” में %2$s होना चाहिए</string>
     <string name="step_visible">“%1$s” स्क्रीन पर दिखना चाहिए</string>
     <string name="step_hidden">“%1$s” स्क्रीन पर नहीं दिखना चाहिए</string>
-    <string name="step_count">“%1$s” %2$d बार दिखना चाहिए</string>
+    <plurals name="step_count">
+        <item quantity="one">“%1$s” एक बार दिखना चाहिए</item>
+        <item quantity="other">“%1$s” %2$d बार दिखना चाहिए</item>
+    </plurals>
 
     <!-- Stage -->
     <string name="stage_empty">आपका ऐप यहाँ खुलेगा</string>
@@ -158,10 +162,13 @@
     <string name="quoted">“%1$s”</string>
     <string name="no_check_ran">कोई भी जाँच चलने से पहले ही काम रुक गया।</string>
     <string name="screenshot_of">%1$s पर ऐप का स्क्रीनशॉट</string>
-    <string name="loaded_in">%1$d ms में खुला</string>
-    <string name="memory">%1$d MB मेमोरी ली</string>
-    <string name="memory_page">पेज ने %1$s MB मेमोरी ली</string>
-    <string name="heat_with_temp">%1$s, बैटरी %2$d °C पर</string>
+    <string name="loaded_in">खुलने में</string>
+    <string name="in_ms">%1$d ms</string>
+    <string name="memory">मेमोरी</string>
+    <string name="memory_page">पेज की मेमोरी</string>
+    <string name="in_mb">%1$s MB</string>
+    <string name="heat">गर्मी</string>
+    <string name="heat_with_temp">%1$s, बैटरी %2$d °C</string>
     <string name="took">%1$s लगे</string>
     <string name="seconds">%1$d सेकंड</string>
     <string name="minutes_seconds">%1$d मिनट %2$d सेकंड</string>
@@ -175,12 +182,13 @@
     <string name="replay_step">%2$d में से कदम %1$d</string>
     <string name="replay_now">अभी पर लौटें</string>
     <string name="open_app">ऐप खोलें</string>
+    <string name="test_again">फिर से जाँचें</string>
     <string name="open_unproved">फिर भी खोलें</string>
     <string name="add_to_home">होम स्क्रीन पर जोड़ें</string>
     <string name="share">शेयर करें</string>
     <string name="try_again">फिर कोशिश करें</string>
     <string name="change_app">कुछ बदलें</string>
-    <string name="change_about">पास हुई जाँचें बनी रहेंगी और नए वर्शन पर फिर चलेंगी।</string>
+    <string name="change_about">साबित हुई जाँचें बनी रहेंगी और नए वर्शन पर फिर चलेंगी।</string>
     <string name="change_label">क्या अलग होना चाहिए?</string>
     <string name="change_send">बदलाव बनाओ</string>
 
@@ -259,9 +267,9 @@
     </plurals>
     <string name="log_built">%1$s ने वर्शन %2$s लिखा।</string>
     <string name="log_fix_built">राउंड %2$d में %1$s ने सुधार लिखा: वर्शन %3$s।</string>
-    <string name="log_proved">%1$s ने वर्शन %2$s टेस्ट किया। सभी %3$d जाँचें पास।</string>
-    <string name="log_proved_error">%1$s ने वर्शन %2$s टेस्ट किया। जाँचें पास हुईं, पर ऐप में गड़बड़ी आई।</string>
-    <string name="log_failed">%1$s ने वर्शन %2$s टेस्ट किया। %4$d में से %3$d जाँचें पास।</string>
+    <string name="log_proved">%1$s ने वर्शन %2$s टेस्ट किया। सभी %3$d जाँचें साबित।</string>
+    <string name="log_proved_error">%1$s ने वर्शन %2$s टेस्ट किया। जाँचें सही निकलीं, पर ऐप में गड़बड़ी आई।</string>
+    <string name="log_failed">%1$s ने वर्शन %2$s टेस्ट किया। %4$d में से %3$d जाँचें साबित।</string>
     <plurals name="log_race">
         <item quantity="one">राउंड %1$d: %2$d सुधार आज़माना है।</item>
         <item quantity="other">राउंड %1$d: %2$d अलग-अलग सुधार आज़माने हैं।</item>

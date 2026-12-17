@@ -2,6 +2,7 @@ package dev.toli.crew.ui
 
 import dev.toli.core.Hash
 import dev.toli.core.NodeId
+import dev.toli.core.crew.Doing
 import dev.toli.core.crew.Role
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.Proof
@@ -57,19 +58,30 @@ fun pack(wide: List<Boolean>): List<List<Int>> {
     return rows
 }
 
-/** The phones that are working right now, as far as the job's phase tells. */
+/** What the engine says this phone is doing. It arrives as the engine's own English words. */
+fun told(p: PhoneUi): Doing? = Doing.entries.firstOrNull { it.text == p.doing }
+
+/** The phones that are working right now: as the engine tells it, or, for an earlier step of a job, as its phase lets us know. */
 fun workers(s: CrewUiState): List<NodeId> {
     val job = s.job ?: return emptyList()
+    if (job.replay == null && s.phones.any { told(it) != null }) return s.phones.filter { told(it) in setOf(Doing.CHECKS, Doing.CODE, Doing.TEST, Doing.FIX) && !it.away }.map { it.node }
+    if (s.stuck && job.phase != Phase.PROVE) return emptyList()
     fun having(role: Role) = s.phones.filter { role in it.roles }.map { it.node }
     val now = when (job.phase) {
         Phase.CHECKS -> having(Role.PROVER)
         Phase.PLAN, Phase.BUILD -> listOfNotNull(s.lead)
         Phase.PROVE -> having(Role.PROVER)
-        Phase.FIX -> job.lanes.filter { it.passed == null && !it.kept }.map { it.lane.node }.distinct().ifEmpty { listOfNotNull(s.lead) }
+        Phase.FIX -> job.lanes.filter { l -> l.passed == null && job.lanes.none { it.kept } }.map { it.lane.node }.distinct().ifEmpty { listOfNotNull(s.lead) }
         Phase.DONE, Phase.STOPPED -> return emptyList()
     }
-    return now.ifEmpty { listOf(s.self) }
+    return now.ifEmpty { listOf(s.self) }.filter { n -> s.phones.none { it.node == n && it.away } }
 }
+
+/** The phone that has to write has nothing to write with. Testing goes on without a model. */
+val CrewUiState.stuck: Boolean get() = leads && (brain is BrainUi.Failed || brain == BrainUi.None)
+
+/** A phone of the crew that cannot be reached at the moment. */
+val PhoneUi.away get() = !isSelf && path == null
 
 /** The role a phone is acting in during [phase]; its first role when the phase needs none of its roles. */
 fun roleNow(roles: List<Role>, phase: Phase?): Role? = when (phase) {
@@ -101,12 +113,18 @@ fun bugsFixed(job: JobUi): List<Bug> {
 fun finalProofs(job: JobUi): List<Proof> =
     job.proofs.filter { it.version == job.version }.associateBy { it.by }.values.toList()
 
-/** "Proved" is shown only when this exact version has a proof that passed. */
-fun isProved(job: JobUi): Boolean = job.phase == Phase.DONE && job.proofs.any { it.version == job.version && it.pass }
+/** "Proved" is shown only when this exact version was tested and the newest proof of every phone that tested it passed. */
+fun isProved(job: JobUi): Boolean = job.phase == Phase.DONE && finalProofs(job).let { p -> p.isNotEmpty() && p.all { it.pass } }
+
+/** A finished app whose checks are running once more. */
+val JobUi.testingAgain get() = phase.ended && replay == null && checks.any { it.running }
 
 /** Index of the first line that does not follow from the line before it, or null when the chain is whole. */
 fun brokenAt(log: List<LogEntry>): Int? =
     (1 until log.size).firstOrNull { log[it].prev != log[it - 1].hash || log[it].seq != log[it - 1].seq + 1 }
+
+/** A proof names its phone as "Name (maker and model)". People know the name. */
+fun phoneName(device: String) = device.replace(Regex(" \\([^()]*\\)$"), "").ifBlank { device }
 
 fun short(hash: Hash) = hash.take(7)
 

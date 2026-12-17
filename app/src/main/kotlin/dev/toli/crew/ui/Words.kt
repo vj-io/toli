@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.toli.core.NodeId
+import dev.toli.core.crew.Doing
 import dev.toli.core.crew.NodeStatus
 import dev.toli.core.crew.Role
 import dev.toli.core.job.JobEvent
@@ -22,18 +23,31 @@ import dev.toli.crew.R
 fun doing(phone: PhoneUi, phase: Phase?, working: Boolean, crew: Int): String = stringResource(
     when {
         phone.away -> R.string.doing_away
-        working -> when (phase) {
+        working -> told(phone)?.let(::toldWord) ?: when (phase) {
             Phase.CHECKS -> R.string.doing_checks
             Phase.PLAN -> R.string.doing_plan
             Phase.PROVE -> R.string.doing_prove
             Phase.FIX -> R.string.doing_fix
             else -> R.string.doing_code
         }
+        told(phone) == Doing.SHOW -> R.string.doing_show
         phase != null && !phase.ended -> R.string.doing_wait
         crew == 1 -> R.string.doing_all
         else -> phone.roles.firstOrNull()?.let(::roleWord) ?: R.string.doing_ready
     }
 )
+
+@StringRes
+fun toldWord(d: Doing) = when (d) {
+    Doing.READY -> R.string.doing_ready
+    Doing.CHECKS -> R.string.doing_checks
+    Doing.CODE -> R.string.doing_code
+    Doing.SHOW -> R.string.doing_show
+    Doing.TEST -> R.string.doing_prove
+    Doing.FIX -> R.string.doing_fix
+    Doing.WAIT -> R.string.doing_wait
+    Doing.AWAY -> R.string.doing_away
+}
 
 @StringRes
 fun roleWord(role: Role) = when (role) {
@@ -73,15 +87,15 @@ fun linkWords(p: PhoneUi): String = when {
 fun powerWords(s: NodeStatus): String =
     stringResource(if (s.charging) R.string.battery_charging else R.string.battery, s.batteryPct) + ". " + stringResource(heatWord(s.thermal))
 
-/** What one phone measured while it ran the final version. Only values the phone reported. */
+/** What one phone measured while it ran the final version, as name and value. Only values the phone reported. */
 @Composable
-fun measured(m: Metrics): List<String> = buildList {
-    add(stringResource(R.string.loaded_in, m.loadMs.toInt()))
-    m.appPssKb?.let { add(stringResource(R.string.memory, (it / 1024).toInt())) }
-        ?: m.jsHeapKb?.let { add(stringResource(R.string.memory_page, number(it * 10 / 1024 / 10.0))) }
+fun measured(m: Metrics): List<Pair<String, String>> = buildList {
+    add(stringResource(R.string.loaded_in) to stringResource(R.string.in_ms, m.loadMs.toInt()))
+    m.appPssKb?.let { add(stringResource(R.string.memory) to stringResource(R.string.in_mb, number((it / 1024).toDouble()))) }
+        ?: m.jsHeapKb?.let { add(stringResource(R.string.memory_page) to stringResource(R.string.in_mb, number(it * 10 / 1024 / 10.0))) }
     m.thermalStatus?.let { t ->
         val heat = stringResource(heatWord(t))
-        add(m.batteryTempC?.let { stringResource(R.string.heat_with_temp, heat, it.toInt()) } ?: heat)
+        add(stringResource(R.string.heat) to (m.batteryTempC?.let { stringResource(R.string.heat_with_temp, heat, it.toInt()) } ?: heat))
     }
 }
 
@@ -96,7 +110,7 @@ fun stepWords(s: Step): String = when (s) {
     is Step.ExpectNumber -> stringResource(R.string.step_number, plainId(s.target), number(s.value))
     is Step.ExpectVisible -> stringResource(R.string.step_visible, plainId(s.target))
     is Step.ExpectHidden -> stringResource(R.string.step_hidden, plainId(s.target))
-    is Step.ExpectCount -> stringResource(R.string.step_count, plainId(s.target), s.count)
+    is Step.ExpectCount -> if (s.count == 0) stringResource(R.string.step_hidden, plainId(s.target)) else pluralStringResource(R.plurals.step_count, s.count, plainId(s.target), s.count)
 }
 
 @StringRes
