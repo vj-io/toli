@@ -1,6 +1,8 @@
 package dev.toli.crew.runtime
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
@@ -18,8 +20,8 @@ import dev.toli.core.job.Check
 import dev.toli.core.job.Step
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -97,6 +99,19 @@ class RunActivityTest {
             assertEquals("", s.ask(text))
             press("Don't allow")
             until("refusal") { s.ask(text) == "NotAllowedError" }
+        }
+    }
+
+    /** Runs only where the owner has already given Toli the camera or the microphone. The stream is stopped at once and nothing is kept. */
+    @Test fun anAllowedDeviceOpens() {
+        val given = listOf("{video:true}" to Manifest.permission.CAMERA, "{audio:true}" to Manifest.permission.RECORD_AUDIO)
+            .filter { context.checkSelfPermission(it.second) == PackageManager.PERMISSION_GRANTED }
+        Log.i("TOLIX", "owner has granted ${given.map { it.second }}")
+        assumeTrue("Toli has neither permission on this phone", given.isNotEmpty())
+        for ((what, _) in given) launchRun("cam", "Mirror", page("<p></p><script>navigator.mediaDevices.getUserMedia($what).then((s)=>{s.getTracks().forEach((t)=>t.stop());document.querySelector('p').textContent='on'},e=>{document.querySelector('p').textContent=e.name})</script>")).use { s ->
+            press("Allow this time")
+            until("$what answered") { s.ask(text).isNotEmpty() }
+            assertEquals("on", s.ask(text))
         }
     }
 

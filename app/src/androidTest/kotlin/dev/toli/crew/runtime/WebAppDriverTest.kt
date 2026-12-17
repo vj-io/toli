@@ -177,7 +177,7 @@ class WebAppDriverTest {
         val o = run(fixture("broken.html"), ExpectVisible("hello"))
         assertTrue(o.result.pass)
         assertEquals(2, o.consoleErrors.size)
-        assertEquals(listOf("Failed to load resource: the server responded with a status of 404 (Not in this app) (gone.js)"), run(page("<p data-testid=x>x</p><script src=gone.js></script>"), ExpectVisible("x")).consoleErrors)
+        assertEquals(listOf("The app asks for “gone.js”, a file it does not have."), run(page("<p data-testid=x>x</p><script src=gone.js></script>"), ExpectVisible("x")).consoleErrors)
         run(page("<p data-testid=x>x</p>"), ExpectVisible("x")).passes()
     }
 
@@ -269,6 +269,13 @@ class WebAppDriverTest {
         Log.i("TOLIX", "$m")
         assertTrue("$m", m.loadMs in 1..8000 && m.frames!! > 0 && m.slowFrames!! in 0..m.frames!! && m.appPssKb!! > 10_000 && m.batteryTempC!! in 5f..60f && m.widthPx == web().width && m.heightPx == web().height)
         assertNull(m.jsHeapKb)
+    }
+
+    @Test fun scratchProfile() = runBlocking {
+        driver.load(fixture("splitter"))
+        suspend fun t(n: String, vararg s: Step) { repeat(3) { driver.run(Check("c", "c", steps = s.toList())).passes() }; val a = List(5) { driver.run(Check("c", "c", steps = s.toList())).result.ms }.sorted(); Log.i("TOLIX", "profile $n ${a[2]} ms") }
+        t("nothing"); t("expect", ExpectText("empty", "No")); t("tap", Tap("menu")); t("type", Type("what", "Tea")); t("select", Select("payer", "b")); t("reload", Reload)
+        val s = List(8) { val x = System.nanoTime(); driver.screenshot(); (System.nanoTime() - x) / 1_000_000 }; Log.i("TOLIX", "profile shot $s")
     }
 
     /** Not a limit, a record: the numbers go to the log with the phone's name. */

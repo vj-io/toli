@@ -1,6 +1,7 @@
 package dev.toli.crew.runtime
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
@@ -36,6 +37,7 @@ import java.io.File
  * Runs a finished app for its user, full screen. What the app saves stays on the phone for its next start.
  * Start it with [intent]. The same intent works for a home-screen shortcut.
  */
+@SuppressLint("InvalidFragmentVersionForActivityResult") // no fragments here; without this the release build stops
 class RunActivity : ComponentActivity() {
     @Serializable
     private class Saved(val title: String, val bundle: AppBundle)

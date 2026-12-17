@@ -38,6 +38,7 @@ internal object Sandbox {
     private val NEEDED = listOf(
         WebViewFeature.MULTI_PROFILE, WebViewFeature.DOCUMENT_START_SCRIPT, WebViewFeature.WEB_MESSAGE_LISTENER,
         WebViewFeature.WEB_VIEW_RENDERER_TERMINATE, WebViewFeature.WEB_VIEW_RENDERER_CLIENT_BASIC_USAGE, WebViewFeature.PROXY_OVERRIDE, WebViewFeature.DELETE_BROWSING_DATA,
+        WebViewFeature.GET_WEB_VIEW_RENDERER, WebViewFeature.VISUAL_STATE_CALLBACK,
     )
 
     /** A WebView with every door closed. [profile] keeps its storage, and its render process, apart from other profiles. */

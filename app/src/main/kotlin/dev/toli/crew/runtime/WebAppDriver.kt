@@ -30,6 +30,8 @@ import android.view.Window
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.core.graphics.createBitmap
@@ -117,7 +119,7 @@ class WebAppDriver(context: Context) : AppDriver {
     suspend fun warm() { onMain { page() } }
 
     /** Removes the app and everything it stored. The driver can be used again afterwards. */
-    suspend fun close() = onMain { page?.let(::discard); if (parked) unpark(); bundle = null; forget() }
+    suspend fun close() = onMain { page?.let(::discard); if (parked) unpark(); if (bundle != null) forget(); bundle = null }
 
     override suspend fun load(bundle: AppBundle): LoadReport = onMain {
         this.bundle = bundle
@@ -186,6 +188,7 @@ class WebAppDriver(context: Context) : AppDriver {
     private suspend fun open(bundle: AppBundle): Long {
         shown()
         val page = page()
+        while (page.web.width == 0) delay(FRAME) // a new web view: the app must not measure a screen of size zero
         forget()
         val site = Site(UUID.randomUUID().toString().replace("-", "") + ".toli.invalid", bundle)
         page.clear()
@@ -459,6 +462,10 @@ class WebAppDriver(context: Context) : AppDriver {
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js"), ORIGINS)
             web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
                 override fun onPageFinished(view: WebView, url: String) { if (url.startsWith(site?.url ?: return)) finished?.complete(Unit) }
+                // The browser's own message about a missing file does not reach the console of a web view.
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (site?.owns(request.url) == true) error("The app asks for ${request.url.path?.trimStart('/').orEmpty().quoted()}, a file it does not have.", null, 0)
+                }
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     dead.complete(if (detail.didCrash()) "The app crashed" else "The app used too much memory and was stopped")
                     if (!turn.isLocked) main.post { if (page === this@Page) discard(this@Page) } // nobody is testing, so nobody else will clean up
@@ -606,7 +613,7 @@ private class Box(context: Context) : FrameLayout(context) {
 }
 
 private class Ring(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFC857.toInt() } // Ink.work
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFC857.toInt() } // soft amber: used for nothing else on a screen
     private val dp = resources.displayMetrics.density
     private var x0 = 0f
     private var y0 = 0f
