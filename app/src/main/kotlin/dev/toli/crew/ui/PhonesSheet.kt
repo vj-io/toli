@@ -25,7 +25,7 @@ fun PhonesSheet(phones: List<PhoneUi>, first: NodeId?, onAdd: () -> Unit, onLeav
             if (p.roles.isNotEmpty()) Say(p.roles.map { stringResource(roleWord(it)) }.joinToString(". "))
             (told(p)?.takeIf { it != Doing.READY && it != Doing.AWAY }?.let { stringResource(toldWord(it)) } ?: p.doing.takeIf { told(p) == null && it.isNotEmpty() })?.let { Say(it) }
             if (!p.isSelf) Say(linkWords(p) + if (p.moves > 0) ". " + pluralStringResource(R.plurals.path_moves, p.moves, p.moves) else "", Type.small)
-            p.status?.let { Say(powerWords(it), Type.small) }
+            p.status?.let { Say(powerWords(it), Type.small); Say(it.model, Type.small) }
         }
     }
     DeskButton(stringResource(R.string.add_phone), onAdd, Modifier.fillMaxWidth().padding(top = Space.m), icon = R.drawable.ic_plus)

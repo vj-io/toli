@@ -218,12 +218,13 @@ private fun FakeApp(modifier: Modifier) = Column(modifier.background(Color(0xFFE
 @Composable
 private fun FakeCamera(modifier: Modifier) = Column(modifier.background(Color(0xFF444444)), Arrangement.Center) { Text("camera preview", Modifier.padding(24.dp), color = Color.White) }
 
-private fun picture(share: String) = Bitmap.createBitmap(540, 1170, Bitmap.Config.ARGB_8888).apply {
+private fun picture(share: String) = Bitmap.createBitmap(540, 760, Bitmap.Config.ARGB_8888).apply {
     val c = Canvas(this); c.drawColor(0xFFE9F1FF.toInt())
     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 52f; isFakeBoldText = true }
     c.drawText("Hostel splitter", 40f, 120f, p)
     p.textSize = 36f; p.isFakeBoldText = false
     listOf("Riya paid ₹3,000", "Aman owes $share", "Dev owes $share", "Sana owes $share").forEachIndexed { i, s -> c.drawText(s, 40f, 230f + i * 80, p) }
+    p.textAlign = Paint.Align.RIGHT; c.drawText("room 12", 520f, 120f, p)
 }.asImageBitmap()
 
 private val pictures by lazy { mapOf(shotHash to picture("₹750"), brokenShot to picture("₹700")) }

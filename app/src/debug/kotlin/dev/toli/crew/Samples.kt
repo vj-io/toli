@@ -26,6 +26,7 @@ import dev.toli.crew.ui.PermissionAsk
 import dev.toli.crew.ui.Phase
 import dev.toli.crew.ui.PhoneUi
 import dev.toli.crew.ui.VoiceUi
+import dev.toli.crew.ui.phoneName
 
 /** One gallery entry. All names, numbers and texts here are made up to fill the screens. */
 class Sample(val state: CrewUiState, val opening: Opening = Opening(), val step: Int? = null)
@@ -39,7 +40,7 @@ private val now = System.currentTimeMillis()
 private fun ago(minutes: Int) = now - minutes * 60_000L
 
 private fun status(node: String, name: String, battery: Int, thermal: Int, charging: Boolean = false, brain: String? = null) =
-    NodeStatus(node, name, name, 6000, 2100, battery, charging, thermal, brain = brain)
+    NodeStatus(node, name, if (node == O) "OnePlus CPH2413" else "samsung SM-A176B", 6000, 2100, battery, charging, thermal, brain = brain)
 
 private fun phone(node: String, name: String, self: Boolean, vararg roles: Role, path: PathKind? = if (self) null else PathKind.LAN, rtt: Int? = if (self) null else 9, moves: Int = 0, doing: String = "", battery: Int = 64, thermal: Int = 0, charging: Boolean = false, brain: String? = null) =
     PhoneUi(node, name, self, roles.toList(), status(node, name, battery, thermal, charging, brain), path, rtt, moves, doing)
@@ -72,7 +73,7 @@ private fun rows(done: Int, running: Int? = null, fail: String? = null, by: Stri
 
 private val metrics = Metrics(loadMs = 312, appPssKb = 148_000, slowFrames = 2, frames = 840, thermalStatus = 0, batteryTempC = 33.4f, widthPx = 1080, heightPx = 2340)
 private fun proof(v: String, by: String, device: String, fail: Boolean = false) =
-    Proof(v, by, device, checks.map { if (fail && it.id == "c3") wrongShare else ok(it.id) }, metrics.copy(loadMs = if (by == O) 188 else 312, thermalStatus = if (by == O) 1 else 0), shot = shotHash)
+    Proof(v, by, "$device (${if (by == O) "OnePlus CPH2413" else "samsung SM-A176B"})", checks.map { if (fail && it.id == "c3") wrongShare else ok(it.id) }, metrics.copy(loadMs = if (by == O) 188 else 312, thermalStatus = if (by == O) 1 else 0), shot = shotHash)
 
 private val lane1 = Lane(0, A, "Divide by the number of people ticked, not by everyone")
 private val lane2 = Lane(1, O, "Work out shares in paise and give the remainder to the payer")
@@ -132,7 +133,7 @@ fun asOf(job: JobUi, step: Int?): JobUi {
     val race = seen.filterIsInstance<JobEvent.RaceStarted>().lastOrNull()
     return job.copy(
         replay = step, plan = if (seen.any { it is JobEvent.Planned }) plan else emptyList(), version = seen.filterIsInstance<JobEvent.Built>().lastOrNull()?.version, proofs = proofs, round = race?.round ?: 0,
-        checks = if (step < 2) emptyList() else checks.map { c -> CheckRow(c, result = proofs.lastOrNull()?.results?.firstOrNull { it.checkId == c.id }, by = proofs.lastOrNull()?.device) },
+        checks = if (step < 2) emptyList() else checks.map { c -> CheckRow(c, result = proofs.lastOrNull()?.results?.firstOrNull { it.checkId == c.id }, by = proofs.lastOrNull()?.device?.let(::phoneName)) },
         lanes = race?.lanes.orEmpty().map { l -> LaneUi(l, if (l.node == A) "Galaxy A17" else "OnePlus 10T", "") },
         phase = when (seen.last()) { is JobEvent.Pinned -> Phase.CHECKS; is JobEvent.ChecksReady -> Phase.PLAN; is JobEvent.Planned -> Phase.BUILD; is JobEvent.Done -> Phase.DONE; is JobEvent.Built -> if (race == null) Phase.PROVE else Phase.FIX; else -> Phase.FIX },
     )

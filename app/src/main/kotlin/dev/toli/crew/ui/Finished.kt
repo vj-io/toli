@@ -16,10 +16,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -162,13 +162,13 @@ private fun CardFace(job: JobUi, good: Boolean, celebrate: Boolean, shot: suspen
 private fun Witnesses(proofs: List<Proof>, shot: suspend (Hash) -> ImageBitmap?) = BoxWithConstraints(Modifier.fillMaxWidth().padding(top = Space.s)) {
     val one = proofs.size == 1
     val cell = if (one) maxWidth else maxOf((maxWidth - Space.l * (proofs.size - 1)) / proofs.size, 132.dp)
-    val frame = Modifier.height(if (one) 210.dp else 190.dp)
+    val frame = if (one) Modifier.width(132.dp).heightIn(140.dp, 230.dp) else Modifier.fillMaxWidth().height(190.dp)
     Row(Modifier.horizontalScroll(rememberScrollState()).drawBehind { if (!one) drawLine(Ink.ink, Offset(0f, 95.dp.toPx()), Offset(size.width - cell.toPx(), 95.dp.toPx()), Edge.line.toPx()) }, Arrangement.spacedBy(Space.l)) {
         proofs.forEach { p ->
-            val size = p.metrics.let { if (it.widthPx > 0 && it.heightPx > 0) it.widthPx.toFloat() / it.heightPx else 0.46f }.coerceIn(0.4f, 0.75f)
-            @Composable fun picture() = Shot(p.shot ?: p.results.lastOrNull { it.shot != null }?.shot, stringResource(R.string.screenshot_of, p.device), shot, frame.aspectRatio(size, true))
+            val name = phoneName(p.device)
+            @Composable fun picture() = Shot(p.shot ?: p.results.lastOrNull { it.shot != null }?.shot, stringResource(R.string.screenshot_of, name), shot, frame)
             @Composable fun facts() = Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                Say(p.device, if (one) Type.title else Type.strong)
+                Say(name, if (one) Type.title else Type.strong)
                 measured(p.metrics).forEach { (what, value) -> Column(Modifier.semantics(mergeDescendants = true) {}) { Say(what, Type.label); Say(value, Type.strong) } }
             }
             if (one) Row(Modifier.width(cell), Arrangement.spacedBy(Space.l)) { picture(); facts() }
@@ -214,8 +214,8 @@ private fun BugTile(bug: Bug, shot: suspend (Hash) -> ImageBitmap?, modifier: Mo
     Box(Modifier.fillMaxWidth().height(360.dp).clip(Shapes.button).background(Ink.paper).border(Edge.line, Ink.ink, Shapes.button)) {
         val picture = Modifier.fillMaxSize().padding(Edge.line).clip(Shapes.card)
         fun edge(width: Float, knob: Float) = knob / 2 + part * (width - knob)
-        Image(new, null, picture, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-        Image(old, null, picture.drawWithContent { val x = edge(size.width, Space.touch.toPx()); clipRect(right = x) { this@drawWithContent.drawContent() } }, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        Image(new, null, picture, contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+        Image(old, null, picture.drawWithContent { val x = edge(size.width, Space.touch.toPx()); clipRect(right = x) { this@drawWithContent.drawContent() } }, contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
         Badge(stringResource(R.string.before), Face.PROBLEM, Modifier.align(Alignment.TopStart).padding(Space.m))
         Badge(stringResource(R.string.after), Face.FIXED, Modifier.align(Alignment.TopEnd).padding(Space.m))
         Slider(
@@ -274,18 +274,19 @@ private fun Scrubber(job: JobUi, name: (NodeId) -> String, actions: CrewActions)
     }
 }
 
-/** Squares like the pips, thrown once. Nothing is drawn and nothing waits when animations are off. */
+/** Squares like the pips. They drop in from above the card, fall past it once and are gone in two beats. Nothing is drawn when animations are off. */
 @Composable
 private fun Confetti() {
     if (still()) return
     val t = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { t.animateTo(1f, tween(Motion.ring * 3, easing = LinearEasing)) }
+    LaunchedEffect(Unit) { t.animateTo(1f, tween(Motion.ring * 2, easing = LinearEasing)) }
     val bits = remember { List(44) { i -> val r = kotlin.random.Random(i); floatArrayOf(r.nextFloat() * 2 - 1, r.nextFloat(), r.nextFloat() * 360, 6 + r.nextFloat() * 8) } }
     if (t.value < 1f) Canvas(Modifier.fillMaxSize().testTag("confetti")) {
-        val s = t.value * 1.5f
+        val s = t.value
+        val left = ((1 - s) / 0.3f).coerceAtMost(1f) // they shrink away at the end instead of lying over the words
         bits.forEachIndexed { i, (side, up, turn, big) ->
-            val c = Offset(size.width * (0.5f + side * 0.6f * s), size.height * (0.35f - (0.5f + up * 0.6f) * s + 0.75f * s * s))
-            val w = big.dp.toPx()
+            val c = Offset(size.width * (0.5f + side * (0.5f + 0.1f * s)), size.height * (-0.04f - up * 0.3f + s * (0.5f + 0.7f * s)))
+            val w = big.dp.toPx() * left
             rotate(turn + s * 240, c) {
                 drawRect(when (i % 3) { 0 -> Ink.fixed; 1 -> Ink.tile; else -> Ink.ink }, c - Offset(w / 2, w / 2), Size(w, w))
                 drawRect(Ink.ink, c - Offset(w / 2, w / 2), Size(w, w), style = Stroke(Edge.line.toPx()))

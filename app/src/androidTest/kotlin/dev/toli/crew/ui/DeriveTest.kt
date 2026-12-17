@@ -16,6 +16,13 @@ class DeriveTest {
     private fun state(name: String) = Samples.all.getValue(name).state
     private fun job(name: String) = state(name).job!!
 
+    @Test fun aPhoneIsCalledByItsName() {
+        assertEquals("OnePlus 10T 5G", phoneName("OnePlus 10T 5G (OnePlus CPH2413)"))
+        assertEquals("only the last part is the model", "Redmi (work)", phoneName("Redmi (work) (Xiaomi 23124)"))
+        assertEquals("Galaxy A17", phoneName("Galaxy A17"))
+        assertEquals("nothing but a model is better than nothing", " (Xiaomi)", phoneName(" (Xiaomi)"))
+    }
+
     @Test fun eachPhoneShowsWhatItsRoleNeeds() {
         mapOf(
             "home" to Screen.HOME, "job_checks" to Screen.BOARD, "job_solo" to Screen.BOARD, "job_proving" to Screen.BOARD, "job_fixing" to Screen.BOARD, "job_follow" to Screen.BOARD,

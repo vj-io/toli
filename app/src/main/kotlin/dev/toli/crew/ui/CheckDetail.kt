@@ -15,11 +15,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -83,7 +82,7 @@ private fun CheckDetail(row: CheckRow, index: Int, of: Int, step: Int?, shot: su
                 Steps(row, step)
                 if (face == Face.PROBLEM) ExpectedGot(row.result?.expected, row.result?.got)
                 row.by?.takeIf { row.result != null }?.let { Say(stringResource(R.string.tested_on, it), Type.small) }
-                row.result?.shot?.let { Shot(it, stringResource(R.string.screenshot_then), shot, Modifier.height(320.dp).aspectRatio(0.46f)) }
+                row.result?.shot?.let { Shot(it, stringResource(R.string.screenshot_then), shot, Modifier.width(220.dp).heightIn(160.dp, 420.dp)) }
                 Dispute { actions.dropCheck(row.check.id, it); onClose() }
             }
         }
@@ -123,11 +122,11 @@ private fun Dispute(onDrop: (String) -> Unit) {
     DeskButton(stringResource(R.string.dispute_send), { onDrop(why.trim()) }, look = Look.DANGER, enabled = why.isNotBlank())
 }
 
-/** A screenshot in a phone's outline. Stays an empty outline when the picture is missing. */
+/** A screenshot in a phone's outline, in its full width. What is too long is cut at the end. Stays an empty outline when the picture is missing. */
 @Composable
 fun Shot(hash: Hash?, label: String, shot: suspend (Hash) -> ImageBitmap?, modifier: Modifier = Modifier) {
     val image by produceState<ImageBitmap?>(null, hash) { value = hash?.let { shot(it) } }
-    Box(modifier.clip(Shapes.button).background(Ink.paper).border(Edge.line, Ink.ink, Shapes.button), Alignment.Center) {
-        image?.let { Image(it, label, Modifier.fillMaxSize().padding(Edge.line).clip(Shapes.card), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter) }
+    Box(modifier.clip(Shapes.button).background(Ink.paper).border(Edge.line, Ink.ink, Shapes.button), Alignment.TopCenter) {
+        image?.let { Image(it, label, Modifier.fillMaxWidth().padding(Edge.line).clip(Shapes.card), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter) }
     }
 }

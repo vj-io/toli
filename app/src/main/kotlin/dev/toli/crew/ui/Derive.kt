@@ -123,6 +123,9 @@ val JobUi.testingAgain get() = phase.ended && replay == null && checks.any { it.
 fun brokenAt(log: List<LogEntry>): Int? =
     (1 until log.size).firstOrNull { log[it].prev != log[it - 1].hash || log[it].seq != log[it - 1].seq + 1 }
 
+/** A proof names its phone as "Name (maker and model)". People know the name. */
+fun phoneName(device: String) = device.replace(Regex(" \\([^()]*\\)$"), "").ifBlank { device }
+
 fun short(hash: Hash) = hash.take(7)
 
 fun number(v: Double): String = v.toBigDecimal().stripTrailingZeros().toPlainString()

@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -167,10 +168,10 @@ class TouchTest : OnScreen() {
         }
         press(far)
         val names = rule.onAllNodes(SemanticsMatcher("names a phone") { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == far || it.text == "OnePlus 10T" } }).fetchSemanticsNodes()
-            .filter { it.root?.semanticsOwner?.rootSemanticsNode == shownSheetRoot() }.sortedBy { it.positionInRoot.y }.map { n -> n.config[SemanticsProperties.Text].first().text }
+            .filter { it.root?.semanticsOwner?.rootSemanticsNode?.id == shownSheetRoot() }.sortedBy { it.positionInRoot.y }.map { n -> n.config[SemanticsProperties.Text].first().text }
         assertEquals(listOf(far, "OnePlus 10T"), names)
     }
-    private fun shownSheetRoot() = find(named(s(R.string.phones_title))).fetchSemanticsNode().root?.semanticsOwner?.rootSemanticsNode
+    private fun shownSheetRoot() = find(named(s(R.string.phones_title))).fetchSemanticsNode().root?.semanticsOwner?.rootSemanticsNode?.id
 
     // ---- State that changes while it is watched ----
 
@@ -233,8 +234,8 @@ class TouchTest : OnScreen() {
         state = done
         rule.mainClock.advanceTimeBy(200)
         assertEquals("when proved", 1, burst())
-        rule.mainClock.advanceTimeBy(5_000)
-        assertEquals("over", 0, burst())
+        rule.mainClock.advanceTimeBy(950)
+        assertEquals("over before 1.2 seconds have passed", 0, burst())
         state = done.job { copy(replay = 3) }; rule.mainClock.advanceTimeBy(300)
         state = done; rule.mainClock.advanceTimeBy(200)
         assertEquals("not again after a replay", 0, burst())
@@ -252,10 +253,11 @@ class TouchTest : OnScreen() {
 
     private fun changes(still: Boolean): List<Long> {
         watch(done.job { copy(phase = Phase.PROVE, checks = checks.map { it.copy(result = null) }) }.copy(phones = proving.phones), still)
+        fun tile() = find(named("The total is right") and hasClickAction())
         return listOf(
             moving { state = state.job { copy(checks = done.job!!.checks) } },
             moving { state = done }.also { assertEquals("card", 1, shown(s(R.string.open_app))) },
-            moving { press("The total is right") }.also { assertEquals("detail", 1, shown(s(R.string.check_wrong))) },
+            tile().let { moving { it.performTouchInput { click() } } } // found first, because scrolling to it takes time too.also { assertEquals("detail", 1, shown(s(R.string.check_wrong))) },
             moving { back() }.also { assertEquals("card again", 1, shown(s(R.string.open_app))) },
         )
     }

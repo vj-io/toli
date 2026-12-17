@@ -166,7 +166,7 @@ private fun Screens(
 
 /** Names for the phones in a log, including those that have left: a proof carries the name of its phone. */
 private fun names(s: CrewUiState): Map<NodeId, String> =
-    s.job?.log.orEmpty().mapNotNull { (it.event as? JobEvent.Proved)?.proof }.associate { it.by to it.device } + s.phones.associate { it.node to it.name }
+    s.job?.log.orEmpty().mapNotNull { (it.event as? JobEvent.Proved)?.proof }.associate { it.by to phoneName(it.device) } + s.phones.associate { it.node to it.name }
 
 @Composable
 private fun Notice(text: String, onClose: () -> Unit, modifier: Modifier) = CompositionLocalProvider(LocalGround provides Ground.INK) {

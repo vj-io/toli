@@ -58,7 +58,7 @@ fun StageScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, o
 /** The app under test on top, the check in plain words below. */
 @Composable
 fun ProverScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, actions: CrewActions, onLog: () -> Unit, onLeave: () -> Unit, onStop: () -> Unit) = Column(Modifier.fillMaxSize()) {
-    TopRow(actions::closeJob, label = stringResource(R.string.back), title = job.title) { Overflow(onLog) }
+    TopRow(actions::closeJob, label = stringResource(R.string.back), title = job.title.ifEmpty { stringResource(R.string.untitled) }) { Overflow(onLog) }
     BoxWithConstraints(Modifier.weight(1f)) {
         if (maxWidth < 600.dp) Column {
             Box(Modifier.weight(0.62f).fillMaxWidth()) { stage(Modifier.fillMaxSize()) }
