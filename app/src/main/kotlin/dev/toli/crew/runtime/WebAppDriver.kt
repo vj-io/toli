@@ -132,7 +132,7 @@ class WebAppDriver(context: Context) : AppDriver {
         val stopWatching = watchMemory()
         try {
             var n = 1
-            while (true) try { loadMs = open(bundle); break } catch (e: Broken) { if (!e.bySystem || n++ == TRIES) throw e; again(e) }
+            while (true) try { loadMs = open(bundle); break } catch (e: Broken) { if (!e.bySystem || n++ >= tries()) throw e; again(e) }
             LoadReport(loadMs, page().errors())
         } catch (e: Broken) {
             val said = said(e)
@@ -151,12 +151,18 @@ class WebAppDriver(context: Context) : AppDriver {
 
     /** Toli may not read the memory of the app's own process. How far the phone's free memory falls while the app runs is what it can measure. */
     private fun watchMemory(): () -> Unit {
-        val first = memory().availMem
+        val first = freeMemory()
         free = first to first
-        val look = object : Runnable { override fun run() { free = first to minOf(free.second, memory().availMem); main.postDelayed(this, WATCH) } }
+        val look = object : Runnable { override fun run() { free = first to minOf(free.second, freeMemory()); main.postDelayed(this, WATCH) } }
         main.postDelayed(look, WATCH)
         return { main.removeCallbacks(look) }
     }
+
+    /** An app that uses up the memory itself gets one try less, because every try makes Android close more of the owner's other apps. */
+    private fun tries() = if (free.second < free.first / 2) TRIES - 1 else TRIES
+
+    /** In bytes. A test replaces it, because really using up the memory would close the owner's apps. */
+    internal var freeMemory: () -> Long = { memory().availMem }
 
     private fun memory() = ActivityManager.MemoryInfo().also(app.getSystemService(ActivityManager::class.java)::getMemoryInfo)
 
@@ -214,8 +220,8 @@ class WebAppDriver(context: Context) : AppDriver {
         } catch (e: Failed) {
             failure = Failure(e.expected, e.got)
         } catch (e: Broken) {
-            if (e.bySystem && n < TRIES) { again(e); return null }
-            failure = Failure(if (step < 0) OPENS else check.steps[step].goal(), said(e) + if (e.bySystem) ". This happened $TRIES times in a row" else "")
+            if (e.bySystem && n < tries()) { again(e); return null }
+            failure = Failure(if (step < 0) OPENS else check.steps[step].goal(), said(e) + if (e.bySystem) ". This happened $n times in a row" else "")
             errors = page?.errors().orEmpty()
             recover(e)
         } finally {

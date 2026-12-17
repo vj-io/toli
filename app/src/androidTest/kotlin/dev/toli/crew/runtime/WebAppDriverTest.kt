@@ -27,6 +27,7 @@ import dev.toli.core.model.ModelRequest
 import dev.toli.core.prove.Outcome
 import dev.toli.crew.model.LocalModel
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -193,18 +194,34 @@ class WebAppDriverTest {
         stillWorks()
     }
 
-    /** Android stops pages when the phone is short of memory. terminate() ends the page in the same way, seen from the driver. */
-    @Test fun aPageStoppedByAndroidIsTriedAgain(): Unit = runBlocking {
-        var last: WebView? = null
-        suspend fun stopNext() {
-            while (true) {
-                delay(20)
-                val w = withContext(Dispatchers.Main) { (stage.getChildAt(0) as? WebView)?.takeIf { it !== last && it.progress == 100 && "toli.invalid" in it.url.orEmpty() } }
-                if (w != null) { last = w; break }
-            }
-            delay(300)
-            withContext(Dispatchers.Main) { WebViewCompat.getWebViewRenderProcess(last!!)!!.terminate() }
+    private var last: WebView? = null
+
+    /** Waits for a page that has not been stopped yet, lets it run for a moment and ends it. The driver sees the same as when Android does it. */
+    private suspend fun stopNext(running: suspend () -> Unit = {}) {
+        while (true) {
+            delay(20)
+            val w = withContext(Dispatchers.Main) { (stage.getChildAt(0) as? WebView)?.takeIf { it !== last && it.progress == 100 && "toli.invalid" in it.url.orEmpty() } }
+            if (w != null) { last = w; break }
         }
+        running()
+        delay(300)
+        withContext(Dispatchers.Main) { WebViewCompat.getWebViewRenderProcess(last!!)!!.terminate() }
+    }
+
+    /** The figures are from a real low-memory kill of greedy.html on the Samsung. */
+    @Test fun anAppThatUsedUpTheMemoryIsTriedOnlyTwice(): Unit = runBlocking {
+        driver.load(fixture("wrong.html"))
+        val used = AtomicBoolean(); val asked = AtomicBoolean()
+        driver.freeMemory = { asked.set(true); (if (used.get()) 343L else 1585L) shl 20 }
+        val o = async(Dispatchers.Default) { driver.run(Check("c", "check", steps = listOf(Wait(1500), ExpectVisible("add")))) }
+        repeat(2) { stopNext { while (!asked.get()) delay(5); used.set(true) }; used.set(false) }
+        val r = o.await().result
+        assertFalse("It was tried again and passed", r.pass)
+        assertTrue(r.got, "went from 1585 MB to 343 MB at the lowest" in r.got!! && r.got!!.endsWith("This happened 2 times in a row"))
+        stillWorks()
+    }
+
+    @Test fun aPageStoppedByAndroidIsTriedAgain(): Unit = runBlocking {
         val check = Check("c", "check", steps = listOf(Wait(1500), ExpectVisible("add")))
         driver.load(fixture("wrong.html"))
         last = null
