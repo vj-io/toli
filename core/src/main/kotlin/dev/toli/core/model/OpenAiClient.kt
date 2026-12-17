@@ -1,7 +1,9 @@
 package dev.toli.core.model
 
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -209,7 +211,7 @@ class OpenAiClient(
                 }
                 val code = conn.responseCode
                 if (code in 200..299) return conn
-                val err = runCatching { conn.errorStream?.use { it.readNBytes(8192).toString(Charsets.UTF_8) } }.getOrNull().orEmpty()
+                val err = runCatching { conn.errorStream?.use { it.readUpTo(8192) } }.getOrNull().orEmpty()
                 val retryAfter = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
                 conn.disconnect()
                 when (code) {
@@ -237,5 +239,17 @@ class OpenAiClient(
         }
     }
 
-    private fun HttpURLConnection.readText(): String = inputStream.readNBytes(4_000_000).toString(Charsets.UTF_8)
+    private fun HttpURLConnection.readText(): String = inputStream.readUpTo(4_000_000)
+
+    /** InputStream.readNBytes exists only from Android 13 on. */
+    private fun InputStream.readUpTo(limit: Int): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (out.size() < limit) {
+            val n = read(buf, 0, minOf(buf.size, limit - out.size()))
+            if (n < 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray().toString(Charsets.UTF_8)
+    }
 }

@@ -49,12 +49,19 @@ class SpendGuardTest {
         assertEquals(0.01 + 2.0 + 1.0, SpendGuard(Scripted(script = emptyList()), 50.0, f).status().usd, 1e-9)
     }
 
-    @Test fun `no cost and no price counts tokens and says cost is unknown`() {
+    @Test fun `the cap still stops calls when neither cost nor price is known`() {
+        val f = file()
+        run(SpendGuard(Scripted(script = listOf(end(100_000, 20_000))), 1.0, f)) // 0.5 + 0.5 dollars at the assumed price
+        assertEquals(1.0, SpendGuard(Scripted(script = emptyList()), 1.0, f).status().usd, 1e-9)
+        assertFailsWith<ModelError> { run(SpendGuard(Scripted(script = listOf(end(1, 1))), 1.0, f)) }
+    }
+
+    @Test fun `no cost and no price is charged at the assumed price and marked as a guess`() {
         val f = file()
         val g = SpendGuard(Scripted(script = listOf(end(100, 50))), 50.0, f)
         run(g)
         val s = g.status()
-        assertEquals(0.0, s.usd); assertEquals(150L, s.unknownTokens); assertFalse(s.costKnown)
+        assertEquals(100 * 5e-6 + 50 * 25e-6, s.usd, 1e-12); assertEquals(150L, s.unknownTokens); assertFalse(s.costKnown)
     }
 
     @Test fun `negative or non-finite cost is ignored`() {
