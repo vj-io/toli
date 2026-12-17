@@ -1,6 +1,10 @@
 package dev.toli.core.link
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.net.Socket
@@ -117,17 +121,21 @@ class HostileTest {
     }
 
     @Test fun `a flood of strangers does not use up threads or lock friends out`() = pair { a, b ->
-        val before = Thread.activeCount()
+        var most = 0
+        val watch = launch(Dispatchers.Default) { while (isActive) { most = maxOf(most, handshakeThreads()); delay(1) } }
         val silent = List(300) { Socket(LOCAL, b.server.localPort).also { if (it.localPort % 20 == 0) delay(5) } }
+        waitUntil { most >= 10 } // the strangers are really inside
         val stranger = Tls(newIdentity("stranger"))
         repeat(60) { runCatching { stranger.open(Socket(LOCAL, b.server.localPort), b.id.certHash) } }
-        delay(200)
-        val more = Thread.activeCount() - before
-        println("flood: $more more threads")
-        assertTrue(more < 64, "$more more threads")
+        watch.cancelAndJoin()
+        println("flood: at most $most threads")
+        assertTrue(most <= 17, "$most threads in handshakes") // 16, and the test's own
         withTimeout(3_000) { a.dial(b) }
         a.engine.send(b.node, note(1))
         assertEquals(1, b.got.receive().number)
         silent.forEach { it.close() }
     }
 }
+
+/** Threads that are inside a TLS handshake right now. */
+fun handshakeThreads() = Thread.getAllStackTraces().values.count { stack -> stack.any { it.className == Tls::class.java.name && it.methodName == "open" } }

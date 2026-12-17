@@ -4,6 +4,7 @@ import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.ToliJson
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -76,8 +77,10 @@ class LinkEngine(
 
     /** Blocking sockets take two threads per path and one per unfinished handshake. Heartbeats run here too, because other work in the app may fill Dispatchers.Default. */
     private val io = Dispatchers.IO.limitedParallelism(256)
+    /** Strangers never hold more threads than this, however fast they come. */
+    private val lobby = io.limitedParallelism(MAX_STRANGERS)
     internal val scope = CoroutineScope(SupervisorJob() + io)
-    private val doors = SupervisorJob(scope.coroutineContext[Job])
+    private val doors = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + io)
     private val tls = Tls(identity)
     private val sessions = ConcurrentHashMap<NodeId, Session>()
     private val strangers = ArrayDeque<Socket>()
@@ -137,7 +140,7 @@ class LinkEngine(
     // Paths
 
     /** Cancelling the returned job closes [server]. */
-    override fun accept(server: ServerSocket, kind: PathKind): Job = scope.launch(doors) {
+    override fun accept(server: ServerSocket, kind: PathKind): Job = doors.launch {
         val closer = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { server.close() } }
         while (isActive && !server.isClosed) {
             val raw = try { server.accept() } catch (_: IOException) { delay(50); continue } // closed, or out of file handles for now
@@ -155,7 +158,7 @@ class LinkEngine(
         var wire: Wire? = null
         try {
             var kind: Byte = 0
-            val w = limited(raw, HANDSHAKE_MS) { tls.open(raw, null).also { wire = it; kind = it.read(b) } }
+            val w = limited(raw, HANDSHAKE_MS, lobby) { tls.open(raw, null).also { wire = it; kind = it.read(b) } }
             if (kind == Frame.JOIN) {
                 synchronized(strangers) { strangers.remove(raw) } // it may have to wait for the owner, without a thread
                 val proof = ByteArray(32).also(b::get)
@@ -238,14 +241,14 @@ class LinkEngine(
     }
 
     private fun newSession(node: NodeId, name: String): Session {
-        if (!scope.isActive || doors.isCancelled) throw IOException("The link has stopped")
+        if (!doors.isActive) throw IOException("The link has stopped")
         return Session(node, name, this).also { sessions[node] = it }
     }
 
     /** Runs blocking socket work. Closes the socket when time is up or the caller is cancelled, which ends the work. */
-    private suspend fun <T> limited(raw: Socket, ms: Long, work: () -> T): T = withContext(io) {
+    private suspend fun <T> limited(raw: Socket, ms: Long, on: CoroutineDispatcher = io, work: () -> T): T = withContext(on) {
         var done = false
-        val guard = launch(start = CoroutineStart.UNDISPATCHED) { try { delay(ms) } finally { if (!done) raw.close() } }
+        val guard = launch(io, CoroutineStart.UNDISPATCHED) { try { delay(ms) } finally { if (!done) raw.close() } }
         try { work().also { done = true } } finally { guard.cancel() }
     }
 

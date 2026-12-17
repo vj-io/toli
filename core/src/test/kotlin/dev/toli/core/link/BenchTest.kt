@@ -27,7 +27,8 @@ class BenchTest {
             proxy.delayMs = 0
             proxy.bytesPerSecond = 10_000_000
             val mbps = LinkBench(a.engine).throughput(b.node, 10)
-            assertTrue(mbps in 60.0..81.0, "$mbps Mbit/s through an 80 Mbit/s path")
+            // A busy build machine makes it slower. Faster than the path would mean that the clock stops too early.
+            assertTrue(mbps in 30.0..81.0, "$mbps Mbit/s through an 80 Mbit/s path")
         }
     }
 }
