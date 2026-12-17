@@ -21,10 +21,13 @@ import dev.toli.core.link.DirectGroup
 import dev.toli.core.link.LinkBench
 import dev.toli.core.link.LinkEngine
 import dev.toli.core.link.PathKind
+import dev.toli.core.sha256
 import dev.toli.crew.Device
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -42,13 +45,14 @@ import java.net.Socket
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import kotlin.concurrent.thread
+import kotlin.random.Random
 import kotlin.coroutines.resume
 
 /**
  * Measurement commands for adb, debug build only. The DUMP permission keeps other apps out.
  *   adb shell am broadcast -n dev.toli.crew/.link.LinkDebugReceiver --es cmd host --es run r1
  *
- * With the engine: host, join (--es payload), send (--ei n, --ei gap), echo (--ei n), throughput (--ei mb), drop (--es path LAN),
+ * With the engine: host, join (--es payload), stream (--ei sec, --ei blobs, --es cut GROUP|WIFI_DIRECT|LAN|BOTH, --ei after ms), echo (--ei n), throughput (--ei mb), drop (--es path LAN),
  * status, resume, leave. The host answers yes to every pairing request, so use it only on your own phones.
  * Radio only, over plain sockets: radio-host, radio-join, radio-echo, radio-throughput, radio-load, radio-leave, radio-status, net, invite, discover.
  * Each command answers with one JSON line under the tag ToliLink. Every path change is logged as {"ev":"peer"}.
@@ -93,6 +97,8 @@ private object Probe {
             while (true) { val s = server.accept(); thread(isDaemon = true) { runCatching { s.use(::serve) } } }
         }
     }
+
+    suspend fun dropGroup() = direct.leave()
 
     private fun serve(s: Socket) {
         s.tcpNoDelay = true
@@ -239,7 +245,7 @@ private object Probe {
 /** The real engine and connector, with their own saved identity so that the app's pairings are not touched. */
 @SuppressLint("StaticFieldLeak") // application context only
 private object CrewProbe {
-    val commands = setOf("host", "join", "send", "echo", "throughput", "drop", "status", "resume", "leave")
+    val commands = setOf("host", "join", "stream", "echo", "throughput", "drop", "status", "resume", "leave")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var started: Graph? = null
 
@@ -264,17 +270,46 @@ private object CrewProbe {
         }
         scope.launch { g.connector.status.map { it.line }.distinctUntilChanged().collect { log { put("ev", "status"); put("line", it.replace(Regex("(for|Joining|join) .*"), "$1 ...")) } } }
         scope.launch {
-            // Counts the numbered messages of "send" and the longest silence between two of them.
-            var next = 0; var lastAt = 0L; var gap = 0L; var wrong = 0
+            // The receiving end of "stream": numbered small messages "i/of" (of is 0 until the last one) and 5 MB blobs.
+            var next = 0; var lastAt = 0L; var gap = 0L; var gapEnd = 0L; var wrong = 0; var blobs = 0; var badBlobs = 0
             g.engine.inbox.collect { m ->
-                val (n, of) = (m.msg as? CrewMsg.Cancel)?.re?.split('/')?.mapNotNull(String::toIntOrNull)?.takeIf { it.size == 2 } ?: return@collect
                 val now = SystemClock.elapsedRealtime()
-                if (n == 0) { next = 0; gap = 0; wrong = 0; lastAt = now }
-                if (n != next) wrong++
-                next = n + 1; gap = maxOf(gap, now - lastAt); lastAt = now
-                if (n == of - 1) log { put("ev", "received"); put("of", of); put("outOfOrder", wrong); put("longestGapMs", gap) }
+                when (val msg = m.msg) {
+                    is CrewMsg.BlobHere -> { if (msg.re == "$blobs" && m.blob?.let(::sha256) == msg.hash) blobs++ else badBlobs++ }
+                    is CrewMsg.Cancel -> {
+                        val (n, of) = msg.re.split('/').map(String::toInt)
+                        if (n == 0) { next = 0; gap = 0; wrong = 0; lastAt = now; blobs = 0; badBlobs = 0 }
+                        if (n != next) wrong++
+                        if (now - lastAt > gap) { gap = now - lastAt; gapEnd = now }
+                        next = n + 1; lastAt = now
+                        if (n == of - 1) log { put("ev", "received"); put("small", of); put("lostOrDoubled", wrong); put("blobs", blobs); put("badBlobs", badBlobs); put("longestGapMs", gap); put("gapEndedAt", gapEnd) }
+                    }
+                    else -> {}
+                }
             }
         }
+    }
+
+    /** Small messages every 20 ms for [sec] seconds and [blobs] blobs of 5 MB, with a path cut on this phone after [after] ms. */
+    private suspend fun stream(g: Graph, peer: String, sec: Int, blobs: Int, cut: String?, after: Long) = coroutineScope {
+        val small = async {
+            val end = SystemClock.elapsedRealtime() + sec * 1_000L; var i = 0
+            while (SystemClock.elapsedRealtime() < end) { g.engine.send(peer, CrewMsg.Cancel("${i++}/0")); delay(20) }
+            g.engine.send(peer, CrewMsg.Cancel("$i/${i + 1}"))
+            i + 1
+        }
+        delay(200)
+        launch { repeat(blobs) { val b = Random.nextBytes(5_000_000); g.engine.send(peer, CrewMsg.BlobHere("$it", sha256(b), true), b) } }
+        if (cut != null) {
+            delay(after)
+            log { put("ev", "cut"); put("what", cut); put("active", g.engine.peers.value[peer]?.path?.name) }
+            when (cut) {
+                "GROUP" -> Probe.dropGroup()
+                "BOTH" -> { g.engine.dropPath(peer, PathKind.WIFI_DIRECT); g.engine.dropPath(peer, PathKind.LAN) }
+                else -> g.engine.dropPath(peer, PathKind.valueOf(cut))
+            }
+        }
+        small.await()
     }
 
     fun run(c: Context, intent: Intent) {
@@ -292,11 +327,8 @@ private object CrewProbe {
                     "drop" -> g.engine.dropPath(peer!!, PathKind.valueOf(intent.getStringExtra("path")!!)).let { {} }
                     "echo" -> g.bench.echo(peer!!, intent.getIntExtra("n", 200)).let { { put("minUs", it.minUs); put("medianUs", it.medianUs); put("p95Us", it.p95Us); put("maxUs", it.maxUs) } }
                     "throughput" -> g.bench.throughput(peer!!, intent.getIntExtra("mb", 10)).let { { put("mbps", it) } }
-                    "send" -> {
-                        val n = intent.getIntExtra("n", 200); val gap = intent.getIntExtra("gap", 50)
-                        repeat(n) { g.engine.send(peer!!, CrewMsg.Cancel("$it/$n")); delay(gap.toLong()) }
-                        ({ put("sent", n) })
-                    }
+                    "stream" -> stream(g, peer!!, intent.getIntExtra("sec", 10), intent.getIntExtra("blobs", 1), intent.getStringExtra("cut"), intent.getIntExtra("after", 500).toLong())
+                        .let { { put("sent", it) } }
                     else -> ({
                         put("line", g.connector.status.value.line.replace(Regex("(for|Joining) .*"), "$1 ...")); put("group", g.connector.status.value.direct?.frequency); put("fiveBeside24", g.store.fiveBeside24)
                         put("peerAddrs", g.connector.members().filter { it.node != g.engine.self }.joinToString { it.addrs.toString() })

@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
@@ -131,7 +132,9 @@ fun oemHints(context: Context): List<Hint> {
         Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
     )
     val pages = AUTOSTART[Build.MANUFACTURER.lowercase()].orEmpty().map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
-    add("Let Toli start itself", "Then the crew link comes back after the phone has closed the app.", *pages.toTypedArray())
+    // OxygenOS keeps its own list for itself, so there the app's page is the way: Battery usage, then Allow auto launch.
+    val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+    if (pages.isNotEmpty()) add("Let Toli start itself", "Then the crew link comes back after the phone has closed the app. Look for auto launch or autostart.", *pages.toTypedArray(), page)
     val sleep = SLEEP[Build.MANUFACTURER.lowercase()].orEmpty().map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
     add("Keep Toli out of sleeping apps", "Sleeping apps lose the crew link.", *sleep.toTypedArray())
     return hints
