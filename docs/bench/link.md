@@ -1,7 +1,7 @@
 # Phone-to-phone link: measurements
 
-Phones: OnePlus 10T (Android 15) and Samsung Galaxy A17 5G (Android 16), on USB power, screen on at the start of each series, Toli's foreground service running in section 1.
-Both were on the same Wi-Fi, an iPhone hotspot on 2437 MHz (2.4 GHz) that at least one laptop used as well. Distance was not controlled; the signal to the hotspot was -43 to -51 dBm on the OnePlus and -52 to -71 dBm on the Samsung. Date: 17 December 2026.
+Phones: OnePlus 10T (Android 15) and Samsung Galaxy A17 5G (Android 16), on USB power, screen on at the start of each series, Toli's foreground service running in all sections.
+Both were on the same Wi-Fi, an iPhone hotspot on 2437 MHz (2.4 GHz) that at least one laptop used as well. Distance was not controlled; the signal to the hotspot was -43 to -51 dBm on the OnePlus and -52 to -71 dBm on the Samsung. Dates: 17 and 18 December 2026.
 Every value is the median of the runs, with the lowest and highest run in brackets. All times come from the phones' own clocks.
 
 ## 1. Radio only, plain TCP sockets
@@ -39,3 +39,66 @@ What this says:
 - Control: an ordinary Wi-Fi Direct invitation without credentials did raise the system's Wi-Fi dialog on each phone, and the same sampling saw it.
 - The link needs one answer from the user, Android's own permission for nearby devices.
 - Both phones kept their Wi-Fi address, and web requests through the normal Wi-Fi answered while the group was up.
+
+## 3. Pairing, end to end
+
+The real engine (commit c76ae10, debug build) and the real connector, started from the text of the QR code. The host answered yes by itself, so the time a person needs for comparing the four digits comes on top. Times run from the start of the join on the joining phone.
+
+| | OnePlus hosts, 5805 MHz, 3 runs | Samsung hosts, 2437 MHz, 2 runs |
+|---|---|---|
+| Until the first path carries data, ms | 602 (182 to 1165) | 228 and 588 |
+| Until Wi-Fi Direct carries data, ms | 3010 (2361 to 6421) | 1857 and 2025 |
+| Echo through the engine, 200 round trips: median, ms | 19.3 (18.3 to 21.6) | 102 and 103 |
+| Plain socket on the same path, 200 round trips: median, ms | 4.8 (3.4 to 5.6) | 102 and 102 |
+| Throughput through the engine, joiner to host, Mbps | 200 (199 to 214) | 4.0 and 4.7 |
+
+- The first path was the normal Wi-Fi in all 5 runs. Wi-Fi Direct then takes over without a break in the session.
+- Five earlier runs with the OnePlus as host (engine 23ce467): first path 1123 ms (406 to 1829), Wi-Fi Direct 1829 ms (957 to 5394). During these runs the window lists of both phones were sampled 1579 times and no new window appeared.
+- The normal Wi-Fi kept its address on both phones in every run, and a web request over it answered each time.
+- The Samsung as host was much slower here than in section 1 on the same channel, over a plain socket too. Let the OnePlus host when there is a choice.
+
+## 4. Losing a path
+
+The Samsung sends numbered small messages every 20 ms to the OnePlus, which hosts. A pause is the longest time without a small message at the receiver near the cut. In the first three rows a 5 MB blob starts 100 ms before the cut.
+
+| What ends | Runs | Longest pause, ms | Blob complete after the cut, ms |
+|---|---|---|---|
+| Nothing (comparison) | 6 | 118 (104 to 135) | 248 (134 to 304) |
+| The Wi-Fi Direct connection | 3 | 241 (0 to 704) | 445 (260 to 919) |
+| The Wi-Fi Direct group | 3 | 201 (198 to 333) | 47 (34 to 161) |
+| The normal Wi-Fi path, while Wi-Fi Direct is still away | 2 | 316 and 828 | 563 and 5583 |
+| Wi-Fi switched off for about 4.3 s on the joining phone, both paths gone | 2 | 6599 and 7480 | no blob |
+| Wi-Fi switched off for about 4.3 s on the hosting phone, both paths gone | 2 | 6383 and 6510 | no blob |
+
+- All 6299 numbered messages of these 10 streams arrived once and in order, and all 15 blobs arrived whole with the right hash.
+- "0" means no pause over 100 ms was seen.
+- Android needs a moment to remove a group. The blob was then probably complete before the group was really gone, so that row shows the change of path and not a resumed blob.
+- In a third run Wi-Fi Direct was back before the normal Wi-Fi path was cut. That cut changed nothing: the pause was 104 ms.
+- After Wi-Fi came back on the hosting phone, data went over the normal Wi-Fi first. Wi-Fi Direct followed 11 and 12 s later. On the joining phone Wi-Fi Direct was the first path to return.
+- Both phones rejoined their network after every switch.
+
+## 5. App killed and started again
+
+The app is stopped by force on one phone and started 2 s later; then it goes back to its crew without a new code. Three runs each, counted from the resume call.
+
+| | Samsung (joined) | OnePlus (hosts) |
+|---|---|---|
+| Until the first path carries data, ms | 438 (326 to 580) | 1350 (766 to 2152) |
+| Until Wi-Fi Direct carries data, ms | 504 (326 to 580) | 4464 (1758 to 6955) |
+
+The other phone sees the old session end and a new one begin. Messages that were waiting in the killed app are not part of this test; the crew's job log is what brings a job back.
+
+## 6. The channel trial
+
+On the first crew link next to a 2.4 GHz router, the hosting phone measures the router's channel, then tries 5 GHz once and keeps the better one. One trial per phone:
+
+| Host | Router's channel: echo, throughput | 5 GHz: echo, throughput | Kept |
+|---|---|---|---|
+| OnePlus | 36 ms, 20 Mbps | 30 ms, 64 Mbps | 5 GHz |
+| Samsung | 27 ms, 30 Mbps | 101 ms, 15 Mbps | router's channel |
+
+The normal Wi-Fi carried the session during both trials.
+
+## Not measured
+
+A router on 5 GHz, a crew of three phones, iQOO and vivo phones, a phone with a VPN, and the link with the screen off.
