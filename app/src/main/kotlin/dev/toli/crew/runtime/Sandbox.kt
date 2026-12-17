@@ -13,6 +13,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.VisibleForTesting
 import androidx.webkit.ProfileStore
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
@@ -41,10 +42,26 @@ internal object Sandbox {
         WebViewFeature.GET_WEB_VIEW_RENDERER, WebViewFeature.VISUAL_STATE_CALLBACK,
     )
 
+    /**
+     * The first WebView that keeps to the Connection-Allowlist header, by Chromium's plan (an origin trial ran from 148 to 151).
+     * That header is the only wall against a peer connection from a fresh frame, so an older WebView is refused. Tests may raise it.
+     */
+    @VisibleForTesting internal var minimum = 152
+
+    /** The major version in a WebView's version name such as "158.0.8127.92". Null when it does not start with one. */
+    internal fun major(versionName: String?) = versionName?.substringBefore('.')?.toIntOrNull()
+
+    /** Null when this phone's WebView has every wall, else what the person can do about it. */
+    fun problem(context: Context): String? {
+        val version = major(WebViewCompat.getCurrentWebViewPackage(context)?.versionName)
+        val fine = version != null && version >= minimum && NEEDED.all { WebViewFeature.isFeatureSupported(it) }
+        return if (fine) null else "Android System WebView on this phone is too old. Update it in the Play Store."
+    }
+
     /** A WebView with every door closed. [profile] keeps its storage, and its render process, apart from other profiles. */
     @SuppressLint("SetJavaScriptEnabled")
     fun <W : WebView> close(web: W, profile: String): W {
-        check(NEEDED.all { WebViewFeature.isFeatureSupported(it) }) { "Android System WebView on this phone is too old. Update it in the Play Store." }
+        problem(web.context)?.let { throw IllegalStateException(it) }
         WebViewCompat.setProfile(web, profile)
         // Catches what the page policy does not cover, such as early connections from a link tag: every host is sent to a closed port.
         ProxyController.getInstance().setProxyOverride(ProxyConfig.Builder().addProxyRule("127.0.0.1:9").removeImplicitRules().build(), Runnable::run) {}
@@ -80,6 +97,8 @@ internal object Sandbox {
 
     fun refusal() = WebResourceResponse("text/plain", "utf-8", 403, "Refused", emptyMap(), ByteArray(0).inputStream())
 
+    private val HINTS = Regex("""<link\b[^>]*\brel\s*=\s*["']?[^"'>]*\b(?:dns-prefetch|preconnect)\b[^>]*>""", RegexOption.IGNORE_CASE)
+
     private val types = mapOf(
         "html" to "text/html", "htm" to "text/html", "js" to "text/javascript", "mjs" to "text/javascript", "css" to "text/css",
         "json" to "application/json", "webmanifest" to "application/manifest+json", "svg" to "image/svg+xml", "csv" to "text/csv",
@@ -93,11 +112,12 @@ internal object Sandbox {
         if (u.scheme == "data" || u.scheme == "blob") return null
         if (site == null || !site.owns(u)) return refusal()
         val name = u.path.orEmpty().trimStart('/').ifEmpty { "index.html" }
-        val text = site.bundle.files[name] ?: if (name == "favicon.ico") "" else null
+        // Hints that make the browser look up or connect to a host before any request. They could carry data out in a host name.
+        val text = (site.bundle.files[name] ?: if (name == "favicon.ico") "" else null)?.let { if (type(name) == "text/html") it.replace(HINTS, "") else it }
         val motion = if (sensors) "(self)" else "()"
         val headers = mapOf(
             "Content-Security-Policy" to CSP,
-            "Connection-Allowlist" to "(response-origin)", // newer browsers: also stops early connections and peer connections
+            "Connection-Allowlist" to "(response-origin)", // also stops early connections and peer connections; see [minimum]
             "Permissions-Policy" to "accelerometer=$motion, gyroscope=$motion, magnetometer=$motion",
             "X-Content-Type-Options" to "nosniff", "X-DNS-Prefetch-Control" to "off",
             "Referrer-Policy" to "no-referrer", "Cache-Control" to "no-store",

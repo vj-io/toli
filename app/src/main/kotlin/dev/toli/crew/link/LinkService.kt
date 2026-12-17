@@ -58,6 +58,8 @@ class LinkService : Service() {
             return START_NOT_STICKY
         }
         hold(working)
+        // Without a crew and a job there is nothing to keep alive. It ends here, after startForeground: stopService before that crashes the app.
+        if (crew == "" && !working) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(startId); return START_NOT_STICKY }
         if (intent == null) onRestart()
         return START_STICKY
     }
@@ -71,12 +73,13 @@ class LinkService : Service() {
         val open = packageManager.getLaunchIntentForPackage(packageName)
             ?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
         val leave = PendingIntent.getService(this, 1, Intent(this, LinkService::class.java).setAction(LEAVE), PendingIntent.FLAG_IMMUTABLE)
+        // Without a crew the service only keeps a job of this phone alive, so there is nothing to leave.
+        val alone = crew == ""
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-            .setContentTitle(getString(R.string.link_crew, crew ?: getString(R.string.another_phone)))
-            .setContentText(getString(if (working) R.string.link_working else R.string.link_waiting))
+            .setContentTitle(if (alone) getString(R.string.link_working) else getString(R.string.link_crew, crew ?: getString(R.string.another_phone)))
+            .apply { if (!alone) setContentText(getString(if (working) R.string.link_working else R.string.link_waiting)).addAction(Notification.Action.Builder(null, getString(R.string.leave), leave).build()) }
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, getString(R.string.leave), leave).build())
             .setOngoing(true).setOnlyAlertOnce(true).build()
     }
 

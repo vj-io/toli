@@ -1,210 +1,317 @@
-// The Prover's eyes inside the page. Runs before any script of the app and is called from WebAppDriver only.
+// The Prover's eyes inside the page. Runs before any script of the app and is called from WebAppDriver only, under a name that is new for each of its web views.
 (() => {
   'use strict';
-  const log = window.toliLog;
-  delete window.toliLog;
-  const style = window.getComputedStyle.bind(window);
-  const squash = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const short = (s) => { s = squash(s); return s.length > 60 ? s.slice(0, 59) + '…' : s; };
+  // An app can put its own versions of the browser's functions in place, and so make a hidden "0" look like a visible "4321.5".
+  // So everything used below is taken here, before any code of the app runs. Later nothing is looked up on an object of the page:
+  // no methods or properties of elements, prototypes or arrays, and no for-of, spread or destructuring (they ask the array for its iterator).
+  const bound = Function.prototype.bind.bind(Function.prototype.call); // bound(f)(self, a, b) is f.call(self, a, b), without asking for "call" again
+  const describe = Object.getOwnPropertyDescriptor;
+  const take = (o, name) => { const d = describe(o, name); return bound(d.get || d.value); };
+  // [name] from the first of [types] that the element is one of. Undefined when it is none of them, as when a property is missing.
+  const of = (name, ...types) => {
+    const gets = types.map((t) => take(t.prototype, name));
+    return (el, a, b) => { for (let i = 0; i < gets.length; i++) { try { return gets[i](el, a, b); } catch (_) { /* another type */ } } };
+  };
+  const win = window, doc = document, loc = location, perf = performance, vv = take(win, 'visualViewport')(win);
+  const { Event, KeyboardEvent, InputEvent, Error, String: text, JSON: { stringify } } = win, bareList = Object.setPrototypeOf;
+  const { max, min, round, random } = Math;
+  const { slice, toLowerCase: lower, trim, charCodeAt } = String.prototype;
+  const cut = bound(slice), low = bound(lower), bare = bound(trim), code = bound(charCodeAt);
+  const exec = bound(RegExp.prototype.exec); // with a regular expression made here, exec asks the page for nothing
+  const N = Node.prototype, E = Element.prototype, D = Document.prototype, R = DOMRectReadOnly.prototype;
+  const parent = take(N, 'parentElement'), contains = take(N, 'contains');
+  const attr = take(E, 'getAttribute'), matches = take(E, 'matches'), closest = take(E, 'closest'), query = take(E, 'querySelector'), queryIn = take(E, 'querySelectorAll');
+  const visible = take(E, 'checkVisibility'), rect = take(E, 'getBoundingClientRect'), scrollTo = take(E, 'scrollIntoView'), kids = take(E, 'childElementCount');
+  const tag = take(E, 'localName'), idOf = take(E, 'id'), classes = take(E, 'classList'), wide = take(E, 'scrollWidth'), high = take(E, 'scrollHeight');
+  const inner = of('innerText', HTMLElement), editable = of('isContentEditable', HTMLElement);
+  const queryAll = take(D, 'querySelectorAll'), byId = take(D, 'getElementById'), at = take(D, 'elementFromPoint'), active = take(D, 'activeElement');
+  const body = take(D, 'body'), root = take(D, 'documentElement'), ready = take(D, 'readyState'), command = take(D, 'execCommand');
+  const left = take(R, 'left'), right = take(R, 'right'), top = take(R, 'top'), bottom = take(R, 'bottom'), width = take(R, 'width'), height = take(R, 'height');
+  const computed = take(win, 'getComputedStyle'), style = (el) => computed(win, el), css = take(CSSStyleDeclaration.prototype, 'getPropertyValue');
+  const scrollX = take(win, 'scrollX'), scrollY = take(win, 'scrollY'), innerW = take(win, 'innerWidth'), innerH = take(win, 'innerHeight');
+  const vvLeft = take(VisualViewport.prototype, 'offsetLeft'), vvTop = take(VisualViewport.prototype, 'offsetTop');
+  const vvWidth = take(VisualViewport.prototype, 'width'), vvHeight = take(VisualViewport.prototype, 'height');
+  const selection = take(win, 'getSelection'), selectAll = take(Selection.prototype, 'selectAllChildren');
+  const entries = take(Performance.prototype, 'getEntriesByType'), loaded = take(PerformanceNavigationTiming.prototype, 'loadEventEnd');
+  const fire = take(EventTarget.prototype, 'dispatchEvent'), listen = take(EventTarget.prototype, 'addEventListener');
+  const target = take(Event.prototype, 'target');
+  const size = of('length', NodeList, HTMLCollection), control = of('control', HTMLLabelElement), label = of('label', HTMLOptionElement);
+  const value = of('value', HTMLInputElement, HTMLTextAreaElement, HTMLProgressElement, HTMLMeterElement), chosen = of('selectedOptions', HTMLSelectElement);
+  const options = of('options', HTMLSelectElement), optionValue = of('value', HTMLOptionElement), optionOff = of('disabled', HTMLOptionElement);
+  const boxValue = of('value', HTMLInputElement, HTMLButtonElement), labels = of('labels', HTMLInputElement, HTMLButtonElement);
+  const checked = of('checked', HTMLInputElement), kind = of('type', HTMLInputElement), readOnly = of('readOnly', HTMLInputElement, HTMLTextAreaElement);
+  const pickText = of('select', HTMLInputElement, HTMLTextAreaElement), focus = of('focus', HTMLElement, SVGElement), blur = of('blur', HTMLElement, SVGElement);
+  const setInput = bound(describe(HTMLInputElement.prototype, 'value').set), setList = bound(describe(HTMLSelectElement.prototype, 'value').set);
+  const fieldName = of('name', HTMLInputElement, HTMLSelectElement, HTMLTextAreaElement, HTMLButtonElement);
+  const fieldType = of('type', HTMLInputElement, HTMLSelectElement, HTMLTextAreaElement, HTMLButtonElement);
+  const warning = of('validationMessage', HTMLInputElement, HTMLSelectElement, HTMLTextAreaElement, HTMLButtonElement);
+  const errorText = of('message', ErrorEvent), errorFile = of('filename', ErrorEvent), errorLine = of('lineno', ErrorEvent), reason = of('reason', PromiseRejectionEvent);
+  const isTrusted = (e) => e.isTrusted; // an own property of each event that nothing can replace
 
+  // Lists without the methods of Array, which the page may have replaced.
+  const list = () => bareList([], null);
+  const filter = (from, keep) => {
+    const out = list();
+    if (!from) return out;
+    const n = size(from);
+    for (let i = 0, end = n === undefined ? from.length : n; i < end; i++) if (keep(from[i])) out[out.length] = from[i];
+    return out;
+  };
+  const every = () => true;
+  const map = (from, f) => { const all = filter(from, every), out = list(); for (let i = 0; i < all.length; i++) out[i] = f(all[i]); return out; };
+  const join = (from, between, limit) => { let s = ''; for (let i = 0; i < from.length && i < limit; i++) s += (i ? between : '') + from[i]; return s; };
+
+  // Spaces as \s counts them, without a regular expression: replace() would ask the page how to match.
+  const space = (c) => (c <= ' ' || c >= '\xa0') && bare(c) === '';
+  const squash = (s) => {
+    s = s || '';
+    let out = '';
+    for (let i = 0, from = 0; i <= s.length; i++) if (i === s.length || space(s[i])) { if (i > from) out += (out && ' ') + cut(s, from, i); from = i + 1; }
+    return out;
+  };
+  const short = (s) => { s = squash(s); return s.length > 60 ? cut(s, 0, 59) + '…' : s; };
+
+  const log = win.toliLog;
+  delete win.toliLog;
+  const post = log && log.postMessage;
   // An app may hide its own errors with window.onerror, so they are also reported from here.
-  const say = (message, file, line) => log && log.postMessage(JSON.stringify({ message: String(message), file: file || '', line: line || 0 }));
-  addEventListener('error', (e) => { if (e.message) say(e.message, e.filename, e.lineno); }, true);
-  addEventListener('unhandledrejection', (e) => {
-    const r = e.reason;
+  const say = (message, file, line) => post && bound(post)(log, stringify({ __proto__: null, message: text(message), file: file || '', line: line || 0 }));
+  listen(win, 'error', (e) => { const m = errorText(e); if (m) say(m, errorFile(e), errorLine(e)); }, true);
+  listen(win, 'unhandledrejection', (e) => {
+    const r = reason(e);
     say('Uncaught (in promise) ' + (r instanceof Error ? r.name + ': ' + r.message : typeof r === 'object' ? '#<' + (r && r.constructor && r.constructor.name || 'Object') + '>' : r));
   }, true);
 
   let touches = 0, clicks = 0;
-  addEventListener('pointerup', (e) => { if (e.isTrusted) touches++; }, true);
-  addEventListener('click', (e) => { if (e.isTrusted) clicks++; }, true);
+  listen(win, 'pointerup', (e) => { if (isTrusted(e)) touches++; }, true);
+  listen(win, 'click', (e) => { if (isTrusted(e)) clicks++; }, true);
 
   // The browser itself can refuse to submit a form. The person sees a small bubble; the check would only see that nothing happened.
   let refused = '';
-  addEventListener('invalid', (e) => { refused = 'The form refused “' + (e.target.getAttribute('data-testid') || e.target.name || e.target.type) + '”: ' + short(e.target.validationMessage); }, true);
-  addEventListener('submit', () => { refused = ''; }, true);
+  listen(win, 'invalid', (e) => { if (!isTrusted(e)) return; const t = target(e); refused = 'The form refused “' + (attr(t, 'data-testid') || fieldName(t) || fieldType(t)) + '”: ' + short(warning(t)); }, true);
+  listen(win, 'submit', () => { refused = ''; }, true);
 
-  const all = (id) => [...document.querySelectorAll('[data-testid]')].filter((e) => e.getAttribute('data-testid') === id);
+  const all = (id) => filter(queryAll(doc, '[data-testid]'), (e) => attr(e, 'data-testid') === id);
+  const ROW = /^(.*)#(\d+)$/;
+  // A test id names an element. Small models sometimes give it only an id, so a plain name may also be an id.
+  // "item#2" is the second element with the test id "item"; rows need test ids.
   const find = (target) => {
     const exact = all(target)[0];
-    const m = /^(.*)#(\d+)$/.exec(target);
-    return exact || (m ? all(m[1])[+m[2]] : undefined);
+    if (exact) return exact;
+    const m = exec(ROW, target);
+    return m ? all(m[1])[m[2] - 1] : byId(doc, target) || undefined;
   };
+  const group = (target) => { const g = all(target); if (g.length) return g; const one = list(), el = byId(doc, target); if (el) one[0] = el; return one; };
 
+  const box = (el) => { const r = rect(el); return { __proto__: null, left: left(r), right: right(r), top: top(r), bottom: bottom(r), width: width(r), height: height(r) }; };
+  const SEEN = Object.freeze({ __proto__: null, opacityProperty: true, visibilityProperty: true });
   // The part of [el] a person can see. With strict = false, parts that scrolling would bring into view count too.
   const seen = (el, strict) => {
-    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
-    const r = el.getBoundingClientRect();
+    if (!visible(el, SEEN)) return null;
+    const r = box(el);
     let x = [r.left, r.right], y = [r.top, r.bottom];
-    const cut = (a, lo, hi, scrolls) => {
-      const c = [Math.max(a[0], lo), Math.min(a[1], hi)];
+    const clip = (a, lo, hi, scrolls) => {
+      const c = [max(a[0], lo), min(a[1], hi)];
       return c[1] - c[0] >= 1 ? c : scrolls && hi - lo >= 1 ? [lo, hi] : null;
     };
     const scrolls = (o) => !strict && (o === 'auto' || o === 'scroll');
+    const page = root(doc), main = body(doc);
     let fixed = false, absolute = false;
-    for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
-      const own = style(n).position;
+    for (let n = el; n && n !== main && n !== page; n = parent(n)) {
+      const own = css(style(n), 'position');
       if (own === 'fixed') { fixed = true; break; }
       if (own === 'absolute') absolute = true;
-      const p = n.parentElement;
-      if (!p || p === document.body || p === document.documentElement) break;
+      const p = parent(n);
+      if (!p || p === main || p === page) break;
       const s = style(p);
-      if (absolute && s.position === 'static' && s.transform === 'none') continue; // not its containing block, so it does not clip
+      if (absolute && css(s, 'position') === 'static' && css(s, 'transform') === 'none') continue; // not its containing block, so it does not clip
       absolute = false;
-      const b = p.getBoundingClientRect();
-      if (s.overflowX !== 'visible' && !(x = cut(x, b.left, b.right, scrolls(s.overflowX)))) return null;
-      if (s.overflowY !== 'visible' && !(y = cut(y, b.top, b.bottom, scrolls(s.overflowY)))) return null;
+      const b = box(p), ox = css(s, 'overflow-x'), oy = css(s, 'overflow-y');
+      if (ox !== 'visible' && !(x = clip(x, b.left, b.right, scrolls(ox)))) return null;
+      if (oy !== 'visible' && !(y = clip(y, b.top, b.bottom, scrolls(oy)))) return null;
     }
-    const root = style(document.documentElement), page = root.overflowY === 'visible' && document.body ? style(document.body) : root;
+    const outer = style(page), whole = css(outer, 'overflow-y') === 'visible' && main ? style(main) : outer;
     const free = !strict && !fixed;
-    const e = document.documentElement;
-    const canX = free && page.overflowX !== 'hidden' && page.overflowX !== 'clip';
-    const canY = free && page.overflowY !== 'hidden' && page.overflowY !== 'clip';
-    x = canX ? cut(x, -scrollX, e.scrollWidth - scrollX) : cut(x, 0, innerWidth);
-    y = canY ? cut(y, -scrollY, e.scrollHeight - scrollY) : cut(y, 0, innerHeight);
-    return x && y ? { x, y } : null;
+    const canX = free && css(whole, 'overflow-x') !== 'hidden' && css(whole, 'overflow-x') !== 'clip';
+    const canY = free && css(whole, 'overflow-y') !== 'hidden' && css(whole, 'overflow-y') !== 'clip';
+    x = canX ? clip(x, -scrollX(win), wide(page) - scrollX(win)) : clip(x, 0, innerW(win));
+    y = canY ? clip(y, -scrollY(win), high(page) - scrollY(win)) : clip(y, 0, innerH(win));
+    return x && y ? { __proto__: null, x, y } : null;
   };
+  const shown = (e) => !!seen(e, false);
 
   // Says what lies over the element: the test id under the finger, or else the text of the whole layer.
   const name = (hit, layer) => {
-    const id = hit.closest('[data-testid]');
-    if (id && layer.contains(id)) return '“' + id.getAttribute('data-testid') + '”';
-    const text = short(layer.getAttribute('aria-label') || layer.innerText);
-    return text ? 'a layer that says “' + text + '”' : 'another element (' + layer.tagName.toLowerCase() + (layer.id ? '#' + layer.id : layer.classList[0] ? '.' + layer.classList[0] : '') + ')';
+    const id = closest(hit, '[data-testid]');
+    if (id && contains(layer, id)) return '“' + attr(id, 'data-testid') + '”';
+    const said = short(attr(layer, 'aria-label') || inner(layer));
+    const first = classes(layer)[0];
+    return said ? 'a layer that says “' + said + '”' : 'another element (' + tag(layer) + (idOf(layer) ? '#' + idOf(layer) : first ? '.' + first : '') + ')';
   };
 
   // What a finger would aim at: the element, or the label that stands in for a styled checkbox or radio button.
   const aim = (el) => {
-    if (!el.matches('input[type=checkbox], input[type=radio], input[type=file]')) return el;
-    const r = el.getBoundingClientRect();
-    return seen(el, false) && r.width >= 12 && r.height >= 12 ? el : [...el.labels].find((l) => seen(l, false)) || el;
+    if (!matches(el, 'input[type=checkbox], input[type=radio], input[type=file]')) return el;
+    const r = box(el);
+    return seen(el, false) && r.width >= 12 && r.height >= 12 ? el : filter(labels(el), shown)[0] || el;
   };
-  const off = (el) => el.matches(':disabled') || !!el.closest('[inert]') || !!el.closest('[aria-disabled="true"]');
+  const off = (el) => matches(el, ':disabled') || !!closest(el, '[inert]') || !!closest(el, '[aria-disabled="true"]');
 
+  const CENTER = Object.freeze({ __proto__: null, block: 'center', inline: 'center', behavior: 'instant' });
   const point = (el) => {
     if (off(el)) return { s: 'disabled' };
     const t = aim(el);
     if (!seen(t, false)) return { s: 'hidden' };
-    const r = t.getBoundingClientRect();
-    if (r.width < 12 || r.height < 12) return { s: 'small', w: Math.round(r.width), h: Math.round(r.height) };
+    const r = box(t);
+    if (r.width < 12 || r.height < 12) return { s: 'small', w: round(r.width), h: round(r.height) };
     const look = () => {
       const v = seen(t, true);
       if (!v) return { s: 'hidden' };
       const x = (v.x[0] + v.x[1]) / 2, y = (v.y[0] + v.y[1]) / 2;
-      const hit = document.elementFromPoint(x, y);
-      const label = hit && hit.closest('label');
-      const vv = window.visualViewport;
-      if (hit && (t.contains(hit) || (label && label.control === el))) {
-        return { s: 'ok', x: (x - vv.offsetLeft) / vv.width, y: (y - vv.offsetTop) / vv.height };
+      const hit = at(doc, x, y);
+      const lab = hit && closest(hit, 'label');
+      if (hit && (contains(t, hit) || (lab && control(lab) === el))) {
+        return { s: 'ok', x: (x - vvLeft(vv)) / vvWidth(vv), y: (y - vvTop(vv)) / vvHeight(vv) };
       }
-      if (!hit || hit.contains(t)) return { s: 'through' };
+      if (!hit || contains(hit, t)) return { s: 'through' };
       let layer = hit;
-      while (layer.parentElement && !layer.parentElement.contains(t)) layer = layer.parentElement;
+      while (parent(layer) && !contains(parent(layer), t)) layer = parent(layer);
       return { s: 'covered', by: name(hit, layer) };
     };
     const first = look();
     if (first.s === 'ok') return first;
-    t.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    scrollTo(t, CENTER);
     return look();
   };
 
-  const PICKERS = ['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range'];
+  const PICKERS = Object.freeze({ __proto__: null, date: 1, time: 1, 'datetime-local': 1, month: 1, week: 1, color: 1, range: 1 });
   const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]), textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
-  const field = (el) => el.matches(FIELD) ? el : el.querySelector(FIELD);
-  const valueOf = (el) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLProgressElement || el instanceof HTMLMeterElement ? String(el.value)
-    : el instanceof HTMLSelectElement ? (el.selectedOptions[0] ? el.selectedOptions[0].label : '') : el.innerText;
-  // The app may have replaced the value property, so the browser's own setter is used.
-  const put = (el, value) => {
-    const proto = el instanceof HTMLSelectElement ? HTMLSelectElement : el instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
-    Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(el, value);
-    el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+  const field = (el) => matches(el, FIELD) ? el : query(el, FIELD);
+  const valueOf = (el) => {
+    const v = value(el);
+    if (v !== undefined) return '' + v;
+    const picked = chosen(el);
+    if (picked !== undefined) return picked[0] ? label(picked[0]) : '';
+    return inner(el) || '';
   };
-  const key = (el, type) => el.dispatchEvent(new KeyboardEvent(type, { key: 'Unidentified', keyCode: 229, which: 229, bubbles: true, cancelable: true, composed: true }));
-  const same = (a, b) => squash(a).toLowerCase() === squash(b).toLowerCase();
+  // The app may have replaced the value property, so the browser's own setter is used.
+  const BUBBLES = Object.freeze({ __proto__: null, bubbles: true, composed: true }), CHANGE = Object.freeze({ __proto__: null, bubbles: true });
+  const put = (el, v) => {
+    (tag(el) === 'select' ? setList : setInput)(el, v);
+    fire(el, new Event('input', BUBBLES));
+    fire(el, new Event('change', CHANGE));
+  };
+  const KEY = Object.freeze({ __proto__: null, key: 'Unidentified', keyCode: 229, which: 229, bubbles: true, cancelable: true, composed: true });
+  const key = (el, type) => fire(el, new KeyboardEvent(type, KEY));
+  const same = (a, b) => low(squash(a)) === low(squash(b));
+  const SWITCH = Object.freeze({ __proto__: null, true: true, on: true, yes: true, checked: true, 1: true, false: false, off: false, no: false, unchecked: false, 0: false });
+  const BOX = 'input[type=checkbox], input[type=radio]';
   let typed = null;
 
   const api = {
-    boot: Math.random(),
+    boot: random(),
     state: () => ({ boot: api.boot, touches, clicks }),
     opened: () => {
-      const n = performance.getEntriesByType('navigation')[0];
-      return { host: location.host, ms: document.readyState === 'complete' && n ? n.loadEventEnd : 0 };
+      const n = entries(perf, 'navigation')[0];
+      return { host: loc.host, ms: ready(doc) === 'complete' && n ? loaded(n) : 0 };
     },
     point: (target) => { const el = find(target); return el ? point(el) : { s: 'missing' }; },
     read: (target) => {
       const el = find(target);
-      return !el ? { s: document.readyState === 'complete' ? 'missing' : 'loading' } : !seen(el, false) ? { s: el.checkVisibility() && !el.children.length && !squash(valueOf(el)) ? 'empty' : 'hidden' } // an empty line has no height
-        : { s: 'ok', text: squash(valueOf(el)).slice(0, 2000) };
+      if (!el) return { s: ready(doc) === 'complete' ? 'missing' : 'loading' };
+      const said = squash(valueOf(el));
+      if (seen(el, false)) return { s: 'ok', text: cut(said, 0, 2000) };
+      return { s: visible(el) && !kids(el) && !said ? 'empty' : 'hidden' }; // an empty line has no height
     },
     // What a page does not show can only be said when it is complete.
-    count: (target) => document.readyState === 'complete' ? all(target).filter((e) => seen(e, false)).length : null,
+    count: (target) => ready(doc) === 'complete' ? filter(group(target), shown).length : null,
     // Where to tap before typing. Fields that would open a picker of the phone are set directly and need no tap.
     field: (target) => {
       const el = find(target), f = el && field(el);
       if (!el) return { s: 'missing' };
       if (!f) return { s: 'nofield' };
-      if (f.readOnly) return { s: 'readonly' };
-      return { ...point(f), picker: PICKERS.includes(f.type), lines: f instanceof HTMLTextAreaElement || f.isContentEditable };
+      if (readOnly(f)) return { s: 'readonly' };
+      const o = point(f);
+      o.picker = PICKERS[kind(f)] === 1;
+      o.type = kind(f);
+      o.lines = tag(f) === 'textarea' || !!editable(f);
+      return o;
     },
-    pick: (target, text) => { const f = field(find(target)); put(f, text); return { value: f.value }; },
+    pick: (target, said) => { const f = field(find(target)); put(f, said); return { value: value(f) }; },
     // Replaces the text one character at a time, as a keyboard does. The result is read with typed().
-    type: (target, text) => {
+    type: (target, said) => {
       const f = field(find(target));
-      if (document.activeElement !== f) f.focus();
-      if (f.select) f.select(); else getSelection().selectAllChildren(f);
+      if (active(doc) !== f) focus(f);
+      if (value(f) !== undefined) pickText(f); else selectAll(selection(win), f);
       typed = null;
       (async () => {
-        if (valueOf(f) && !text) { key(f, 'keydown'); document.execCommand('delete'); key(f, 'keyup'); }
-        let n = 0;
-        for (const c of text) {
-          const at = document.activeElement; // the app may move on to the next box by itself
-          if (!at || !at.matches(FIELD)) break;
-          key(at, 'keydown');
+        if (valueOf(f) && !said) { key(f, 'keydown'); command(doc, 'delete'); key(f, 'keyup'); }
+        let done = '';
+        for (let i = 0; i < said.length;) {
+          const c = code(said, i), d = code(said, i + 1), n = c >= 0xD800 && c <= 0xDBFF && d >= 0xDC00 && d <= 0xDFFF ? 2 : 1, letter = cut(said, i, i + n);
+          const now = active(doc); // the app may move on to the next box by itself
+          if (!now || !matches(now, FIELD)) break;
+          key(now, 'keydown');
           // execCommand skips this event, and apps filter keys with it.
-          if (at.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: c, bubbles: true, cancelable: true, composed: true }))) document.execCommand('insertText', false, c);
-          key(at, 'keyup');
-          n++;
+          if (fire(now, new InputEvent('beforeinput', { __proto__: null, inputType: 'insertText', data: letter, bubbles: true, cancelable: true, composed: true }))) command(doc, 'insertText', false, letter);
+          key(now, 'keyup');
+          done += letter;
+          i += n;
           await null;
         }
-        typed = { done: [...text].slice(0, n).join(''), lost: n < [...text].length, value: squash(valueOf(f)) };
+        typed = { done, lost: done.length < said.length, value: squash(valueOf(f)), number: kind(active(doc)) === 'number' };
       })();
     },
     typed: () => typed,
     refused: () => refused,
     // The words on the page, for whoever repairs the app. When they are too many, messages come first.
     words: () => {
-      const all = squash(document.body && document.body.innerText);
-      const told = all.length <= 400 ? [] : [...document.querySelectorAll('[role=alert], [role=status], [role=dialog], [aria-live], dialog[open], output')].filter((e) => seen(e, false)).map((e) => squash(e.innerText)).filter(Boolean);
-      return [...new Set(told), all].join(' | ').slice(0, 400).replace(/[\uD800-\uDBFF]$/, '');
+      const whole = squash(inner(body(doc)));
+      let out = '';
+      if (whole.length > 400) {
+        const had = { __proto__: null };
+        const told = filter(queryAll(doc, '[role=alert], [role=status], [role=dialog], [aria-live], dialog[open], output'), shown);
+        for (let i = 0; i < told.length; i++) { const t = squash(inner(told[i])); if (t && !had[t]) { had[t] = 1; out += (out && ' | ') + t; } }
+      }
+      out = cut((out && whole ? out + ' | ' : out) + whole, 0, 400);
+      const last = code(out, out.length - 1);
+      return last >= 0xD800 && last <= 0xDBFF ? cut(out, 0, out.length - 1) : out;
     },
-    leave: () => { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); },
+    leave: () => { const a = active(doc); if (a && a !== body(doc)) blur(a); },
     // Sets a list directly, or says which checkbox, radio button or choice to tap.
-    choose: (target, value) => {
+    choose: (target, want) => {
       const el = find(target);
       if (!el) return { s: 'missing' };
-      const list = el.matches('select') ? el : el.querySelector('select');
-      if (list) {
-        if (off(list)) return { s: 'disabled' };
-        if (!seen(list, false)) return { s: 'hidden' };
-        const o = [...list.options].find((o) => o.value === value) || [...list.options].find((o) => same(o.label, value));
-        if (!o) return { s: 'nochoice', has: [...list.options].map((o) => short(o.label)).filter(Boolean).slice(0, 8).join(', ') };
-        if (o.disabled) return { s: 'disabled' };
-        list.focus();
-        put(list, o.value);
+      const shown8 = (from) => join(filter(from, (s) => s), ', ', 8);
+      const select = matches(el, 'select') ? el : query(el, 'select');
+      if (select) {
+        if (off(select)) return { s: 'disabled' };
+        if (!seen(select, false)) return { s: 'hidden' };
+        const has = options(select);
+        const o = filter(has, (o) => optionValue(o) === want)[0] || filter(has, (o) => same(label(o), want))[0];
+        if (!o) return { s: 'nochoice', has: shown8(map(has, (o) => short(label(o)))) };
+        if (optionOff(o)) return { s: 'disabled' };
+        focus(select);
+        put(select, optionValue(o));
         return { s: 'done' };
       }
-      const set = /^(true|on|yes|checked|1)$/i.test(value) ? true : /^(false|off|no|unchecked|0)$/i.test(value) ? false : null;
-      const named = (e) => e.value === value || (e.labels && [...e.labels].some((l) => same(l.innerText, value))) || same(e.getAttribute('aria-label') || e.innerText, value);
-      const id = /^(.*)#\d+$/.test(target) && !all(target).length ? null : target;
-      const BOX = 'input[type=checkbox], input[type=radio]';
-      const own = (id ? all(id) : [el]).flatMap((e) => e.matches(BOX) ? [e] : [...e.querySelectorAll(BOX + ', button, [role=option], [role=radio], [role=tab], [role=checkbox], [role=switch]')]);
-      if (!own.length && set === null) return { s: 'nochoice', has: '' };
-      const one = own.find(named) || (set !== null && (own.length ? own[0] : el));
-      if (!one) return { s: 'nochoice', has: own.map((e) => short((e.labels && e.labels[0] && e.labels[0].innerText) || e.innerText || e.value)).filter(Boolean).slice(0, 8).join(', ') };
-      const on = one.matches(BOX) ? one.checked : one.getAttribute('aria-checked') === 'true' || one.getAttribute('aria-selected') === 'true' || one.getAttribute('aria-pressed') === 'true';
-      return on === (set === null || named(one) ? true : set) ? { s: 'done' } : point(one);
+      const set = SWITCH[low(want)];
+      const named = (e) => boxValue(e) === want || filter(labels(e), (l) => same(inner(l), want)).length > 0 || same(attr(e, 'aria-label') || inner(e), want);
+      const mates = group(target), from = mates.length ? mates : [el];
+      const own = list();
+      for (let i = 0; i < from.length; i++) {
+        const e = from[i];
+        if (matches(e, BOX)) own[own.length] = e;
+        else { const inner = filter(queryIn(e, BOX + ', button, [role=option], [role=radio], [role=tab], [role=checkbox], [role=switch]'), every); for (let j = 0; j < inner.length; j++) own[own.length] = inner[j]; }
+      }
+      if (!own.length && set === undefined) return { s: 'nochoice', has: '' };
+      const one = filter(own, named)[0] || (set !== undefined && (own.length ? own[0] : el));
+      if (!one) {
+        return { s: 'nochoice', has: shown8(map(own, (e) => { const l = labels(e); return short((l && l[0] && inner(l[0])) || inner(e) || boxValue(e)); })) };
+      }
+      const on = matches(one, BOX) ? checked(one) : attr(one, 'aria-checked') === 'true' || attr(one, 'aria-selected') === 'true' || attr(one, 'aria-pressed') === 'true';
+      return on === (set === undefined || named(one) ? true : set) ? { s: 'done' } : point(one);
     },
   };
-  Object.defineProperty(window, '__toli', { value: Object.freeze(api) });
+  Object.defineProperty(win, '__toli', { value: Object.freeze(api) });
 })();

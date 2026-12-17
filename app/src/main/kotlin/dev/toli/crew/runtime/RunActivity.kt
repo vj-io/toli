@@ -62,6 +62,7 @@ class RunActivity : ComponentActivity() {
         if (saved == null) { say(getString(R.string.run_gone)); finish(); return }
         title = saved.title
         site = Site("$key.toli.invalid", saved.bundle)
+        Sandbox.problem(this)?.let { say(it); finish(); return }
         web = Sandbox.close(WebView(this), PROFILE)
         WebViewCompat.addWebMessageListener(web, "toliAsk", ORIGINS) { _, _, _, _, reply ->
             ask(R.string.cap_sensors, R.string.run_about_sensors) { yes ->

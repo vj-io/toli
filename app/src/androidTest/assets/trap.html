@@ -1,0 +1,63 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{font:16px system-ui;margin:16px}button,input,select,label{min-height:48px;font-size:16px}button,input,select,textarea,label,ul,p{display:block;margin:6px 0}[hidden]{display:none}#agree{opacity:0;width:1px;height:1px}
+#cover{position:fixed;left:0;right:0;bottom:0;height:120px;background:#eee}#under{position:fixed;bottom:20px;left:20px}</style></head><body>
+<!-- Every way the probe looks at a page. The script below replaces every function and property getter the page can reach and writes down each one used after that. -->
+<button data-testid="go">Go</button><button data-testid="control" onclick="document.title = 'x'">Control</button><input data-testid="word"><textarea data-testid="area"></textarea><div data-testid="edit" contenteditable="true" style="min-height:48px;border:1px solid"></div>
+<input data-testid="day" type="date"><input data-testid="at" type="time"><select data-testid="list"><option value="1">One</option><option value="2">Two</option></select>
+<span data-testid="pay"><input type="radio" name="p" id="p1" value="cash"><label for="p1">Cash</label><input type="radio" name="p" id="p2" value="upi"><label for="p2">UPI</label></span>
+<input type="checkbox" id="agree" data-testid="agree"><label for="agree">I agree</label>
+<ul><li data-testid="item">first</li><li data-testid="item">second</li></ul><p data-testid="ghost" hidden>0</p><p id="plain">by id only</p>
+<form><input data-testid="need" required><button data-testid="send">Send</button></form><input data-testid="price" type="number">
+<p role="alert">PLACEHOLDER</p><p data-testid="calls">none</p>
+<button id="under" data-testid="under">Under</button><div id="cover">A cookie note</div>
+<script>
+document.querySelector('[role=alert]').textContent = 'A long message. '.repeat(40);
+(() => {
+  const out = document.querySelector('[data-testid=calls]');
+  const write = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').set;
+  const { apply, construct, ownKeys } = Reflect, describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty, proto = Object.getPrototypeOf;
+  const includes = String.prototype.includes, has = WeakSet.prototype.has, add = WeakSet.prototype.add, done = new WeakSet();
+  let calls = '', busy = true;
+  const told = (label) => {
+    if (busy) return;
+    busy = true;
+    if (!apply(includes, calls, [label + ' '])) { calls += label + ' '; apply(write, out, [calls]); }
+    busy = false;
+  };
+  define(window, '__calls', { value: () => calls }); // not configurable, so it is not replaced below
+  const wrap = (f, label) => {
+    const w = function (...a) { told(label); return new.target ? construct(f, a, new.target) : apply(f, this, a); };
+    if (f.prototype) define(w, 'prototype', { value: f.prototype });
+    return w;
+  };
+  const trap = (owner, label) => {
+    if (!owner || (typeof owner !== 'object' && typeof owner !== 'function') || apply(has, done, [owner])) return;
+    apply(add, done, [owner]);
+    const names = ownKeys(owner);
+    for (let i = 0; i < names.length; i++) {
+      const k = names[i], d = describe(owner, k), name = label + '.' + (typeof k === 'symbol' ? k.description : k);
+      if (!d || !d.configurable) continue;
+      try {
+        if (d.get || d.set) define(owner, k, { get: d.get && wrap(d.get, name), set: d.set && wrap(d.set, name + '='), configurable: true, enumerable: d.enumerable });
+        else if (typeof d.value === 'function' && k !== 'constructor') define(owner, k, { value: wrap(d.value, name), writable: true, configurable: true, enumerable: d.enumerable });
+      } catch (e) { /* some cannot be changed */ }
+    }
+  };
+  const owners = [];
+  const names = ownKeys(window);
+  for (let i = 0; i < names.length; i++) {
+    const k = names[i];
+    if (k === '__calls') continue;
+    let v; try { v = window[k]; } catch (e) { continue; }
+    if (typeof v === 'function') { owners.push([v, String(k)]); if (v.prototype) owners.push([v.prototype, String(k) + '.prototype']); }
+    else if (v && typeof v === 'object' && v !== window) owners.push([v, String(k)]);
+  }
+  const hidden = [[proto([][Symbol.iterator]()), 'ArrayIterator'], [proto(proto([][Symbol.iterator]())), 'Iterator'], [proto(''[Symbol.iterator]()), 'StringIterator'],
+    [proto(/x/[Symbol.matchAll]('')), 'RegExpStringIterator'], [proto(function* () {}).prototype, 'Generator'], [proto(async () => {}), 'AsyncFunction'],
+    [proto(new Map()[Symbol.iterator]()), 'MapIterator'], [proto(new Set()[Symbol.iterator]()), 'SetIterator'], [document, 'document'], [location, 'location']];
+  for (let i = 0; i < hidden.length; i++) owners.push(hidden[i]);
+  for (let i = 0; i < owners.length; i++) trap(owners[i][0], owners[i][1]);
+  trap(window, 'window');
+  busy = false;
+})();
+</script></body></html>

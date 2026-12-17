@@ -10,7 +10,9 @@ private val inlineModule = Regex("""(<script\b[^>]*\btype\s*=\s*["']module["'][^
 private val inlineStyle = Regex("""(<style\b[^>]*>)(.*?)(</style>)""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
 /**
- * The whole app as one HTML file that opens in any browser and still may not use the network.
+ * The whole app as one HTML file that opens in any browser.
+ * Its page policy keeps ordinary requests in, but it is only a meta tag: it stops neither peer connections nor the app sending the browser
+ * to another address. Outside Toli the file is as free to use the network as any other web page.
  * Scripts, styles and pictures of the bundle move into data addresses, which keeps the order in which the browser runs them.
  * Links between pages of one bundle and files the code fetches by name do not work in the exported file.
  */

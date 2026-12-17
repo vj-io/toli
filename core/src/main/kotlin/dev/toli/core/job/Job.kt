@@ -27,7 +27,7 @@ data class Check(
     val source: String = "request", // "request" or "regression"
 )
 
-/** [target] is always a test id from the UI contract. "item#2" means the third element with that id. */
+/** [target] is always a test id from the UI contract. "item#2" means the second element with that id: rows count from 1. */
 @Serializable
 sealed interface Step {
     @Serializable @SerialName("tap") data class Tap(val target: String) : Step
