@@ -14,9 +14,9 @@ import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobView
 import dev.toli.core.job.Lane
 import dev.toli.core.job.Limits
-import dev.toli.core.job.MAX_BUNDLE_BYTES
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.LogStore
+import dev.toli.core.job.MAX_BUNDLE_BYTES
 import dev.toli.core.job.MAX_REQUEST
 import dev.toli.core.job.MAX_TERM
 import dev.toli.core.job.NO_MODEL
@@ -282,7 +282,7 @@ class CrewEngine(
         for (job in store.jobs()) {
             var view = JobView(job)
             for (e in attempt { store.read(job) }.getOrElse { emptyList() }) {
-                // A term this high came from a phone that wanted to use up the range (see MAX_JUMP); from it on, the job is dropped.
+                // A term this high can only come from a phone that tried to use up the range (see MAX_JUMP). The job ends before it.
                 if (view.refuses(e) != null || e.term > MAX_TERM - MAX_JUMP) { if (e.seq > 0) attempt { store.truncate(job, view.log.size) }; break }
                 view += e
             }
