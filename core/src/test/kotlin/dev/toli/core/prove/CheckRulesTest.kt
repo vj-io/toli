@@ -1,0 +1,50 @@
+package dev.toli.core.prove
+
+import dev.toli.core.job.Check
+import dev.toli.core.job.Step
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class CheckRulesTest {
+    private fun check(id: String, why: String, vararg steps: Step) = Check(id, id, why, steps.toList())
+    private val request = "Split expenses for my hostel, and remember the list"
+
+    @Test fun `what a request implies`() {
+        assertTrue(needsSum("Split a bill between friends")); assertTrue(needsSum("हॉस्टल का खर्च बाँटने वाला ऐप")); assertTrue(needsSum("hostel ka kharcha baantne wala app"))
+        assertTrue(needsSaving("Track my water every day")); assertTrue(needsSaving("रोज़ का पानी याद रखो")); assertTrue(needsSaving("roz ka paani"))
+        assertFalse(needsSum("A coin flip app")); assertFalse(needsSaving("A coin flip app"))
+    }
+
+    @Test fun `a quote is word for word`() {
+        assertTrue(quotes("remember the list", request)); assertTrue(quotes("\"Split expenses\" ... the list.", request))
+        assertTrue(quotes("खर्च बाँटने", "हॉस्टल का खर्च बाँटने वाला ऐप"))
+        assertFalse(quotes("shows an error for negative amounts", request)); assertFalse(quotes("", request)); assertFalse(quotes("expense", request))
+    }
+
+    @Test fun `a computed value is not one that was typed`() {
+        val type = Step.Type("amount", "1,200")
+        assertFalse(check("a", "", type, Step.ExpectNumber("total", 1200.0)).isComputed())
+        assertTrue(check("a", "", type, Step.ExpectNumber("each", 400.0)).isComputed())
+        assertFalse(check("a", "", type, Step.Reload).reloads())
+        assertTrue(check("a", "", type, Step.Reload, Step.ExpectVisible("total")).reloads())
+    }
+
+    @Test fun `missing kinds are named and good sets pass`() {
+        val visible = Step.ExpectVisible("x")
+        val plain = (1..4).map { check("c$it", "hostel", visible) }
+        assertEquals(2, shortcomings(request, plain, 4).size)
+        val good = plain + check("c5", "Split expenses", Step.Type("a", "9"), Step.ExpectNumber("t", 3.0)) + check("c6", "remember the list", Step.Reload, visible)
+        assertEquals(emptyList(), shortcomings(request, good, 4))
+        assertEquals(2, shortcomings(request, good.take(1) + check("z", "made up", Step.ExpectNumber("t", 3.0), Step.Reload, visible), 4).size)
+    }
+
+    @Test fun `too many checks are cut without losing the sum and the reload`() {
+        val many = (1..10).map { check("c$it", "hostel", Step.ExpectVisible("x")) } + check("sum", "Split", Step.ExpectNumber("t", 3.0)) + check("again", "remember", Step.Reload, Step.ExpectVisible("x"))
+        val kept = choose(request, many, 4, 8)
+        assertEquals(listOf("c1", "c2", "c3", "c4", "c5", "c6", "sum", "again"), kept.map { it.id })
+        assertEquals(listOf("hostel", ""), choose(request, listOf(many[0], many[1].copy(why = "made up")), 4, 8).map { it.why }, "few checks: keep it without a false quote")
+        assertEquals(4, choose(request, many.take(4) + check("bad", "made up", Step.ExpectVisible("x")), 4, 8).size)
+    }
+}
