@@ -2,6 +2,7 @@ package dev.toli.crew
 
 import dev.toli.core.crew.NodeStatus
 import dev.toli.core.crew.Role
+import dev.toli.core.agent.Prompts
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
@@ -9,6 +10,8 @@ import dev.toli.core.job.JobEvent
 import dev.toli.core.job.Lane
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.Metrics
+import dev.toli.core.job.NO_MODEL
+import dev.toli.core.job.NO_SCREEN
 import dev.toli.core.job.Proof
 import dev.toli.core.job.Step
 import dev.toli.core.link.PathKind
@@ -75,9 +78,9 @@ private val metrics = Metrics(loadMs = 312, appPssKb = 148_000, slowFrames = 2, 
 private fun proof(v: String, by: String, device: String, fail: Boolean = false) =
     Proof(v, by, "$device (${if (by == O) "OnePlus CPH2413" else "samsung SM-A176B"})", checks.map { if (fail && it.id == "c3") wrongShare else ok(it.id) }, metrics.copy(loadMs = if (by == O) 188 else 312, thermalStatus = if (by == O) 1 else 0), shot = shotHash)
 
-private val lane1 = Lane(0, A, "Divide by the number of people ticked, not by everyone")
-private val lane2 = Lane(1, O, "Work out shares in paise and give the remainder to the payer")
-private val lane3 = Lane(2, R3, "Rewrite the share calculation from the request")
+private val lane1 = Lane(0, A, Prompts.STRATEGIES[0])
+private val lane2 = Lane(1, O, Prompts.STRATEGIES[1])
+private val lane3 = Lane(2, R3, Prompts.STRATEGIES[2])
 
 private fun log(vararg events: Pair<String, JobEvent>): List<LogEntry> {
     val out = mutableListOf<LogEntry>()
@@ -157,10 +160,10 @@ object Samples {
         "home" to Sample(of(leadOf2, history = history)),
         "home_long" to Sample(of(listOf(solo[0].copy(name = LONG_NAME), leadOf2[1].copy(name = LONG_NAME)), history = history), Opening(text = REQUEST_LONG)),
         "home_voice" to Sample(of(solo, null, voice = VoiceUi(true, "an expense splitter for")), Opening(text = "An expense splitter for")),
-        "home_voice_error" to Sample(of(solo, null, voice = VoiceUi(error = "Speech is not available on this phone. Type the request instead."))),
+        "home_voice_error" to Sample(of(solo, null, voice = VoiceUi(error = "This phone has no speech service. Type your request instead."))),
         "home_downloading" to Sample(of(solo, null, BrainUi.Downloading("Gemma 4 E2B", 812, 2482))),
         "home_loading" to Sample(of(solo, null, BrainUi.Loading("Gemma 4 E2B"))),
-        "home_failed" to Sample(of(solo, null, BrainUi.Failed("The key was refused. Check it and enter it again."))),
+        "home_failed" to Sample(of(solo, null, BrainUi.Failed("The API key was refused. Check the key."))),
         "home_notice" to Sample(of(solo, null, local, notice = "Redmi Note 13 left the crew. Its work went to this phone.")),
         "home_four" to Sample(of(leadOf3 + phone("f4", "Pixel 8a", false, Role.HELPER) + phone("f5", "Moto G85", false, Role.HELPER))),
 
@@ -170,7 +173,7 @@ object Samples {
         "model_loading" to Sample(of(solo, null, BrainUi.Loading("Gemma 4 E2B")), Opening(Over.MODEL)),
         "model_ready" to Sample(of(solo, null, cloud), Opening(Over.MODEL, REQUEST, true)),
         "model_borrow" to Sample(of(leadOf2, O, BrainUi.None), Opening(Over.MODEL, REQUEST, true)),
-        "model_failed" to Sample(of(solo, null, BrainUi.Failed("The key was refused. Check it and enter it again.")), Opening(Over.MODEL)),
+        "model_failed" to Sample(of(solo, null, BrainUi.Failed("The API key was refused. Check the key.")), Opening(Over.MODEL)),
 
         "job_checks" to Sample(of(leadOf2, job = job(Phase.CHECKS, emptyList(), title = ""))),
         "job_plan" to Sample(of(leadOf2, job = job(Phase.PLAN, title = ""))),
@@ -183,8 +186,9 @@ object Samples {
         "job_app_error" to Sample(of(leadOf2, job = job(Phase.FIX, rows(6), v1, round = 1, lanes = lanes2, proofs = listOf(proof(v1, O, "OnePlus 10T").copy(consoleErrors = listOf("TypeError: Cannot read properties of undefined (reading 'amount') at app.js:41")))))),
         "job_solo" to Sample(of(solo, job = job(Phase.BUILD))),
         "job_solo_loading" to Sample(of(solo, brain = BrainUi.Loading("Gemma 4 E2B"), job = job(Phase.CHECKS, emptyList(), title = ""))),
-        "job_no_model" to Sample(of(solo, brain = BrainUi.Failed("The cloud model has no credit left."), job = job(Phase.BUILD))),
-        "job_waiting" to Sample(of(leadOf2.map { it.copy(doing = if (it.isSelf) "Waiting" else "Showing the app") }, job = job(Phase.FIX, failed, v1, round = 1, proofs = listOf(bad), why = "No phone in the crew has a model."))),
+        "job_no_model" to Sample(of(solo, brain = BrainUi.Failed("The limit or credit of the model service is used up. Try again later or choose another model."), job = job(Phase.BUILD))),
+        "job_waiting" to Sample(of(leadOf2.map { it.copy(doing = if (it.isSelf) "Waiting" else "Showing the app") }, job = job(Phase.FIX, failed, v1, round = 1, proofs = listOf(bad), why = NO_MODEL))),
+        "job_paused" to Sample(of(solo, job = job(Phase.BUILD, rows(0), why = "You left the crew that was working on this."))),
         "job_lane_testing" to Sample(of(leadOf2.map { it.copy(doing = "Trying a fix") }, job = job(Phase.FIX, failed, v1, round = 1, lanes = listOf(lanes2[0].copy(state = "Testing the fix", passed = 2, of = 6), lanes2[1].copy(state = "Not fixed yet")), proofs = listOf(bad)))),
         "job_long" to Sample(of(listOf(leadOf2[0].copy(name = LONG_NAME), leadOf2[1].copy(name = LONG_NAME)), job = job(Phase.FIX, failed, v1, request = REQUEST_LONG, round = 1, lanes = lanes2.map { it.copy(phone = LONG_NAME) }, proofs = listOf(bad)))),
         "job_follow" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.CHECKS, emptyList(), title = ""))),
@@ -198,10 +202,13 @@ object Samples {
         "prover_failed" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.PROVE, rows(3, fail = "c3"), v1))),
         "prover_passed" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.PROVE, rows(6), v1))),
         "prover_solo" to Sample(of(solo, job = job(Phase.PROVE, rows(4, 4, "c3", "Galaxy A17"), v1)), step = 1),
+        "prover_paused" to Sample(of(solo, job = job(Phase.PROVE, rows(4, 4, "c3", "Galaxy A17"), v1, why = "This phone cannot store the next step: No space left on device")), step = 1),
 
         "card_proven" to Sample(of(solo, job = soloDone)),
         "card_two" to Sample(of(leadOf2, job = soloDone.copy(proofs = listOf(bad, proof(v3, O, "OnePlus 10T"), proof(v3, A, "Galaxy A17"))))),
-        "card_stopped" to Sample(of(leadOf2, job = job(Phase.STOPPED, failed, v1, proofs = listOf(bad), why = "Three rounds of fixes did not make every check pass."))),
+        "card_stopped" to Sample(of(leadOf2, job = job(Phase.STOPPED, failed, v1, proofs = listOf(bad), why = "3 rounds of fixes did not pass every check."))),
+        "card_change_failed" to Sample(of(leadOf2, job = job(Phase.STOPPED, failed, v3, proofs = listOf(bad), why = "3 rounds of fixes did not pass every check.").copy(proven = v1))),
+        "card_waiting" to Sample(of(solo, job = soloDone.copy(proven = v3, why = NO_SCREEN))),
         "card_stopped_early" to Sample(of(solo, job = job(Phase.STOPPED, emptyList(), plan = emptyList(), title = "", why = "You stopped it."))),
         "card_celebrate" to Sample(of(solo, job = soloDone), Opening(celebrate = true)),
         "card_replay" to Sample(of(leadOf2, job = asOf(soloDone, 5))),
@@ -214,14 +221,14 @@ object Samples {
         "pair_host" to Sample(of(solo, pairing = PairingUi.Showing(QR, "", emptyList())), pair),
         "pair_joined" to Sample(of(leadOf3, pairing = PairingUi.Showing(QR, "", listOf("OnePlus 10T", LONG_NAME))), pair),
         "pair_scan" to Sample(of(solo, pairing = PairingUi.Scanning), pair),
-        "pair_joining" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "Checking the key of the other phone")), pair),
+        "pair_joining" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "")), pair),
         "pair_joining_code" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "If OnePlus 10T shows the same four digits, tap Yes on that phone.", "4827")), pair),
         "pair_confirm" to Sample(of(solo, pairing = PairingUi.Confirm("OnePlus 10T", "4827")), pair),
         "pair_ask" to Sample(of(solo), pair),
         "pair_linking" to Sample(of(solo, pairing = PairingUi.Starting), Opening(Over.PAIR, linking = "OnePlus 10T")),
         "pair_linked" to Sample(of(leadOf2), Opening(Over.PAIR, before = listOf(A))),
         "pair_linked_two" to Sample(of(leadOf2 + phone(R3, LONG_NAME, false, Role.STAGE)), Opening(Over.PAIR, before = listOf(A))),
-        "pair_failed" to Sample(of(solo, pairing = PairingUi.Failed("The code is too old. Show a new one on the other phone.")), pair),
+        "pair_failed" to Sample(of(solo, pairing = PairingUi.Failed("Could not join OnePlus 10T. OnePlus 10T does not answer. Could not join over Wi-Fi Direct: the other phone was not found")), pair),
 
         "phones" to Sample(of(leadOf3), Opening(Over.PHONES)),
         "phones_away" to Sample(of(listOf(leadOf2[0], leadOf2[1].copy(name = LONG_NAME, path = null, rttMs = null)), job = job(Phase.PROVE, rows(3, 3), v1)), Opening(Over.PHONES)),

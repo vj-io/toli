@@ -452,10 +452,10 @@ fun LabelledField(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(
-                value, onChange, Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label }.padding(horizontal = Space.m, vertical = 14.dp),
+                value, onChange, Modifier.weight(1f).heightIn(min = 52.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
                 textStyle = Type.body, cursorBrush = SolidColor(Ink.ink), singleLine = lines == 1, minLines = lines, keyboardOptions = keyboard,
                 visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            ) { field -> Hinted(value.isEmpty(), hint, field) }
+            ) { field -> Box(Modifier.padding(horizontal = Space.m, vertical = 14.dp), Alignment.CenterStart) { Hinted(value.isEmpty(), hint, field) } } // the whole box takes the tap
             trailing?.invoke()
         }
         if (help != null) Say(help, Type.small)

@@ -113,7 +113,10 @@ private fun EvidenceCard(
     val side = Modifier.padding(horizontal = Space.l)
     TwoPane(gap = Space.l, start = {
         Tile(side.fillMaxWidth(), if (good) Face.FIXED else Face.WAIT, PaddingValues(Space.l)) { CardFace(job, good, celebrate, shot) }
-        if (!good) job.why?.let { Tile(side.fillMaxWidth()) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(it, Type.strong) } }
+        job.why?.let {
+            if (good) Tile(side.fillMaxWidth(), Face.WORK) { Say(said(it), Type.strong) } // the proven app waits for something, nothing failed
+            else Tile(side.fillMaxWidth()) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(said(it), Type.strong) }
+        }
         CardButtons(job, good, actions, onChange, side)
     }, end = {
         if (!good) AppErrors(job, side)
@@ -124,7 +127,7 @@ private fun EvidenceCard(
                 job.checks.forEach { row ->
                     key(row.check.id) {
                         Tile(bounds(row.check.id), if (faceOf(row) == Face.FIXED) Face.FIXED else Face.WAIT, onClick = { open(row.check.id) }, clickLabel = stringResource(R.string.open_check)) {
-                            Say(row.check.title, Type.strong)
+                            Say(checkTitle(row.check.title), Type.strong)
                             CheckBadge(row, faceOf(row), null)
                             if (faceOf(row) == Face.PROBLEM) ExpectedGot(row.result?.expected, row.result?.got)
                         }
@@ -178,17 +181,23 @@ private fun Witnesses(proofs: List<Proof>, shot: suspend (Hash) -> ImageBitmap?)
 @Composable
 private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChange: () -> Unit, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(Space.s)) {
     val wide = Modifier.fillMaxWidth()
-    @Composable fun Open(m: Modifier) = DeskButton(stringResource(R.string.open_app), { actions.runApp(job.id) }, m, Look.MAIN, R.drawable.ic_play)
+    @Composable fun Open(m: Modifier) = DeskButton(stringResource(R.string.open_app), { actions.runApp(job.id, null) }, m, Look.MAIN, R.drawable.ic_play)
     @Composable fun TestAgain(m: Modifier) = DeskButton(stringResource(R.string.test_again), actions::proveAgain, m, icon = R.drawable.ic_check)
     if (good) {
         if (LocalDensity.current.fontScale > 1.15f) { Open(wide); TestAgain(wide) }
         else Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) { Open(Modifier.weight(1f)); TestAgain(Modifier.weight(1f)) }
-        DeskButton(stringResource(R.string.add_to_home), { actions.pinApp(job.id) }, wide, icon = R.drawable.ic_pin)
-        DeskButton(stringResource(R.string.share), { actions.shareApp(job.id) }, wide, icon = R.drawable.ic_share)
+        DeskButton(stringResource(R.string.add_to_home), { actions.pinApp(job.id, null) }, wide, icon = R.drawable.ic_pin)
+        DeskButton(stringResource(R.string.share), { actions.shareApp(job.id, null) }, wide, icon = R.drawable.ic_share)
     } else {
         DeskButton(stringResource(R.string.try_again), actions::retryJob, wide, Look.MAIN, R.drawable.ic_again)
+        // A change or a test run failed, but an earlier version was proven: that one can still be used.
+        job.proven?.takeIf { it != job.version }?.let { proven ->
+            DeskButton(stringResource(R.string.open_proven), { actions.runApp(job.id, proven) }, wide, icon = R.drawable.ic_play)
+            DeskButton(stringResource(R.string.add_proven), { actions.pinApp(job.id, proven) }, wide, icon = R.drawable.ic_pin)
+            DeskButton(stringResource(R.string.share_proven), { actions.shareApp(job.id, proven) }, wide, icon = R.drawable.ic_share)
+        }
         if (job.version != null) {
-            DeskButton(stringResource(R.string.open_unproved), { actions.runApp(job.id) }, wide, icon = R.drawable.ic_play)
+            DeskButton(stringResource(R.string.open_unproved), { actions.runApp(job.id, null) }, wide, icon = R.drawable.ic_play)
             if (job.checks.isNotEmpty()) TestAgain(wide)
         }
     }
@@ -202,7 +211,7 @@ private fun BugTile(bug: Bug, shot: suspend (Hash) -> ImageBitmap?, modifier: Mo
     val before by produceState<ImageBitmap?>(null, bug.before) { value = bug.before?.let { shot(it) } }
     val after by produceState<ImageBitmap?>(null, bug.after) { value = bug.after?.let { shot(it) } }
     Badge(stringResource(R.string.bug_fixed), Face.FIXED)
-    Head(bug.title)
+    Head(checkTitle(bug.title))
     ExpectedGot(bug.expected, bug.got)
     val old = before; val new = after
     if (old == null || new == null) return@Tile

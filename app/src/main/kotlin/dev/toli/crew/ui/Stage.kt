@@ -42,7 +42,7 @@ fun StageScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, o
         Row(Modifier.fillMaxWidth().background(Ink.ink).clearOfBar().heightIn(min = Space.touch).padding(start = Space.l), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             job.version?.let { Say(short(it), Type.label) }
             val words = when {
-                job.why != null && !job.phase.ended -> job.why
+                job.why != null && !job.phase.ended -> said(job.why)
                 job.phase.ended -> stringResource(if (isProved(job)) R.string.proved else R.string.not_proved)
                 who != null -> stringResource(R.string.who_does, if (who.isSelf) stringResource(R.string.this_phone) else who.name, doing(who, job.phase, true, crew.phones.size))
                 else -> stringResource(phaseWord(job.phase))
@@ -80,12 +80,17 @@ private fun UnderTest(job: JobUi, crew: Crew, actions: CrewActions, onLeave: () 
     val scroll = rememberScrollState()
     LaunchedEffect(row?.check?.id) { scroll.scrollTo(0) }
     Column(Modifier.weight(1f).verticalScroll(scroll).padding(Space.l), Arrangement.spacedBy(Space.m)) {
+        job.why?.let { why ->
+            Badge(stringResource(R.string.problem), Face.PROBLEM)
+            Say(said(why), Type.strong)
+            if (crew.leads && !crew.stuck) DeskButton(stringResource(R.string.go_on_here), actions::retryJob, look = Look.MAIN)
+        }
         if (row == null) { Say(stringResource(R.string.proof_soon), Type.strong); return@Column }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
             Pips(job.checks.map(::faceOf), provedWords(proved(job.checks), job.checks.size), Modifier.weight(1f))
             CheckBadge(row, faceOf(row), crew.step)
         }
-        Head(row.check.title, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Head(checkTitle(row.check.title), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (faceOf(row) == Face.PROBLEM) ExpectedGot(row.result?.expected, row.result?.got)
         Steps(row, crew.step)
     }

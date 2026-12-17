@@ -133,6 +133,7 @@
     <string name="screenshot_then">इस जाँच के अंत का स्क्रीनशॉट</string>
     <string name="tested_on">%1$s पर टेस्ट हुआ</string>
     <string name="app_error">चलते समय ऐप में गड़बड़ी आई</string>
+    <string name="check_number">जाँच %1$s</string>
     <string name="check_wrong">यह जाँच गलत है</string>
     <string name="dispute_label">इसमें क्या गलत है?</string>
     <string name="dispute_send">यह जाँच हटाएँ</string>
@@ -286,4 +287,49 @@
     <string name="log_lead">%2$s की जगह %1$s ने काम संभाला।</string>
     <string name="log_done">पूरा हुआ। वर्शन %1$s साबित हुआ।</string>
     <string name="log_stopped">काम रुका। %1$s</string>
+
+    <!-- What Android asks and says -->
+    <string name="voice_none">इस फ़ोन पर बोलकर लिखने की सुविधा नहीं है। अपनी माँग टाइप करें।</string>
+    <string name="voice_nothing">कुछ सुनाई नहीं दिया। माइक दबाकर बोलें।</string>
+    <string name="voice_offline">इस फ़ोन पर बोलकर लिखने के लिए इंटरनेट चाहिए। अपनी माँग टाइप करें।</string>
+    <string name="voice_failed">बोलकर लिखना नहीं हो पाया। अपनी माँग टाइप करें।</string>
+    <string name="scan_about">Toli कैमरे से सिर्फ़ दूसरे फ़ोन का कोड पढ़ता है। कोई तस्वीर नहीं रखी जाती।</string>
+    <string name="scan_allow">कैमरे की इजाज़त दें</string>
+    <string name="open_settings">सेटिंग खोलें</string>
+    <string name="scan_label">कैमरा। इसे दूसरे फ़ोन के कोड की तरफ़ रखें।</string>
+    <string name="scan_problem">कैमरा नहीं चल रहा। इसकी जगह लिंक पेस्ट करें।</string>
+    <string name="light_on">लाइट जलाएँ</string>
+    <string name="light_off">लाइट बुझाएँ</string>
+    <string name="link_channel">टोली का लिंक</string>
+    <string name="link_channel_about">जब तक यह फ़ोन टोली में है, तब तक दिखता है</string>
+    <string name="link_crew">%1$s के साथ टोली में</string>
+    <string name="link_working">काम चल रहा है</string>
+    <string name="link_waiting">जुड़ा है, काम का इंतज़ार है</string>
+    <string name="another_phone">दूसरे फ़ोन</string>
+    <string name="hint_battery">Toli से बैटरी की रोक हटाएँ</string>
+    <string name="hint_battery_why">नहीं तो स्क्रीन बंद होने पर फ़ोन टोली का लिंक काट सकता है।</string>
+    <string name="hint_start">Toli को अपने आप शुरू होने दें</string>
+    <string name="hint_start_why">तब फ़ोन के ऐप बंद करने पर भी टोली का लिंक लौट आता है। Auto launch या autostart ढूँढें।</string>
+    <string name="hint_sleep">Toli को sleeping apps में न रखें</string>
+    <string name="hint_sleep_why">वहाँ रखे ऐप से टोली का लिंक टूट जाता है।</string>
+
+    <!-- A finished app in its own window -->
+    <string name="run_gone">यह ऐप अब इस फ़ोन पर नहीं है।</string>
+    <string name="run_stopped">%1$s बंद हो गया।</string>
+    <string name="run_about">सिर्फ़ ऐप खुला रहने तक। ऐप को इंटरनेट नहीं मिलता, इसलिए वह जो रिकॉर्ड करे, वह इस फ़ोन से बाहर नहीं जा सकता।</string>
+    <string name="run_about_sensors">सिर्फ़ ऐप खुला रहने तक। ऐप को इंटरनेट नहीं मिलता, इसलिए वह जो रिकॉर्ड करे, वह इस फ़ोन से बाहर नहीं जा सकता। ऐप सेंसर के साथ फिर से शुरू होगा।</string>
+    <string name="run_allow">इस बार इजाज़त दें</string>
+    <string name="cap_both">कैमरा और माइक</string>
+
+    <!-- A paused job, and the spend limit of the cloud model -->
+    <string name="go_on_here">यहीं आगे बढ़ाएँ</string>
+    <string name="spend_limit">खर्च की लिमिट, US डॉलर में</string>
+    <string name="spend_limit_about">इतना खर्च होने पर क्लाउड मॉडल रुक जाएगा।</string>
+    <string name="spend_limit_bad">रकम लिखें, जैसे 10</string>
+    <string name="spend_limit_save">लिमिट सेव करें</string>
+
+    <!-- The last proved version, while a newer change is not proved -->
+    <string name="open_proven">पिछला साबित वर्शन खोलें</string>
+    <string name="add_proven">पिछला साबित वर्शन होम स्क्रीन पर जोड़ें</string>
+    <string name="share_proven">पिछला साबित वर्शन शेयर करें</string>
 </resources>

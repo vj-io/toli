@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
+import dev.toli.crew.R
 
 /**
  * Keeps Toli alive while a crew is together. The notification names the crew and has "Leave".
@@ -64,18 +65,18 @@ class LinkService : Service() {
     override fun onDestroy() = hold(false)
 
     private fun notification(): Notification {
-        val channel = NotificationChannel(CHANNEL, "Crew link", NotificationManager.IMPORTANCE_LOW)
-            .apply { description = "Shown while this phone is in a crew"; setShowBadge(false) }
+        val channel = NotificationChannel(CHANNEL, getString(R.string.link_channel), NotificationManager.IMPORTANCE_LOW)
+            .apply { description = getString(R.string.link_channel_about); setShowBadge(false) }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         val open = packageManager.getLaunchIntentForPackage(packageName)
             ?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
         val leave = PendingIntent.getService(this, 1, Intent(this, LinkService::class.java).setAction(LEAVE), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-            .setContentTitle("In a crew with $crew")
-            .setContentText(if (working) "Working on a job" else "Linked and waiting")
+            .setContentTitle(getString(R.string.link_crew, crew ?: getString(R.string.another_phone)))
+            .setContentText(getString(if (working) R.string.link_working else R.string.link_waiting))
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Leave", leave).build())
+            .addAction(Notification.Action.Builder(null, getString(R.string.leave), leave).build())
             .setOngoing(true).setOnlyAlertOnce(true).build()
     }
 
@@ -103,7 +104,7 @@ class LinkService : Service() {
         private const val CREW = "crew"
         private const val WORKING = "working"
         private const val JOB_LIMIT_MS = 30 * 60_000L
-        private var crew = "another phone"
+        private var crew: String? = null
         private var working = false
 
         var onLeave: () -> Unit = {}
@@ -124,21 +125,21 @@ data class Hint(val title: String, val why: String, val intent: Intent)
 /** Only pages that exist on this phone and that Toli may open. Empty when nothing is left to do. */
 fun oemHints(context: Context): List<Hint> {
     val hints = mutableListOf<Hint>()
-    fun add(title: String, why: String, vararg intents: Intent) {
+    fun add(title: Int, why: Int, vararg intents: Intent) {
         val i = intents.firstOrNull { context.canOpen(it) } ?: return
-        hints += Hint(title, why, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        hints += Hint(context.getString(title), context.getString(why), i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     if (!context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)) add(
-        "Let Toli run without battery limits",
-        "Otherwise the phone can cut the crew link when the screen is off.",
+        R.string.hint_battery,
+        R.string.hint_battery_why,
         Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
     )
     val pages = AUTOSTART[Build.MANUFACTURER.lowercase()].orEmpty().map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
     // OxygenOS keeps its own list for itself, so there the app's page is the way: Battery usage, then Allow auto launch.
     val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-    if (pages.isNotEmpty()) add("Let Toli start itself", "Then the crew link comes back after the phone has closed the app. Look for auto launch or autostart.", *pages.toTypedArray(), page)
+    if (pages.isNotEmpty()) add(R.string.hint_start, R.string.hint_start_why, *pages.toTypedArray(), page)
     val sleep = SLEEP[Build.MANUFACTURER.lowercase()].orEmpty().map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
-    add("Keep Toli out of sleeping apps", "Sleeping apps lose the crew link.", *sleep.toTypedArray())
+    add(R.string.hint_sleep, R.string.hint_sleep_why, *sleep.toTypedArray())
     return hints
 }
 

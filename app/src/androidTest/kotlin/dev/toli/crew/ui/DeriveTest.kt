@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import dev.toli.core.crew.Role
 import dev.toli.core.job.CheckResult
+import dev.toli.core.job.JobEvent
+import dev.toli.core.job.LogEntry
 import dev.toli.crew.A
 import dev.toli.crew.O
 import dev.toli.crew.Samples
@@ -24,6 +26,20 @@ class DeriveTest {
         assertTrue(!testsHere(job("card_again_other"), phones.map { it.copy(doing = "") }))
     }
 
+    @Test fun timeCountsFromTheNewestRequest() {
+        fun at(min: Long, e: JobEvent) = LogEntry("j", 0, 1, min * 60_000, "a", "", e)
+        val pin = JobEvent.Pinned("Split the bill", "h")
+        val done = JobEvent.Done("v")
+        val example = listOf(at(0, pin), at(3, done))
+        assertEquals(0L, lastRequestAt(example))
+        assertEquals(3 * 60_000L, firstEndAfter(example, 0))
+        val day = 24 * 60L
+        val changed = example + listOf(at(2 * day, pin), at(2 * day + 4, done), at(3 * day, done))
+        assertEquals("a change starts the count again", 2 * day * 60_000, lastRequestAt(changed))
+        assertEquals("a later test does not make it longer", (2 * day + 4) * 60_000, firstEndAfter(changed, lastRequestAt(changed)))
+        assertEquals("still running", null, firstEndAfter(changed.dropLast(2), lastRequestAt(changed)))
+    }
+
     @Test fun aPhoneIsCalledByItsName() {
         assertEquals("OnePlus 10T 5G", phoneName("OnePlus 10T 5G (OnePlus CPH2413)"))
         assertEquals("only the last part is the model", "Redmi (work)", phoneName("Redmi (work) (Xiaomi 23124)"))
@@ -34,7 +50,7 @@ class DeriveTest {
     @Test fun eachPhoneShowsWhatItsRoleNeeds() {
         mapOf(
             "home" to Screen.HOME, "job_checks" to Screen.BOARD, "job_solo" to Screen.BOARD, "job_proving" to Screen.BOARD, "job_fixing" to Screen.BOARD, "job_follow" to Screen.BOARD,
-            "prover_solo" to Screen.PROVER, "prover_running" to Screen.PROVER, "stage_live" to Screen.STAGE, "stage_empty" to Screen.STAGE, "stage_proven" to Screen.STAGE,
+            "prover_solo" to Screen.PROVER, "prover_paused" to Screen.PROVER, "job_paused" to Screen.BOARD, "prover_running" to Screen.PROVER, "stage_live" to Screen.STAGE, "stage_empty" to Screen.STAGE, "stage_proven" to Screen.STAGE,
             "card_proven" to Screen.FINISHED, "card_stopped" to Screen.FINISHED, "card_replay" to Screen.FINISHED,
         ).forEach { (name, screen) -> assertEquals(name, screen, screenFor(state(name))) }
         assertEquals("a phone that shows and tests shows the app between tests", Screen.STAGE, screenFor(state("prover_running").run { copy(job = job!!.copy(phase = Phase.FIX)) }))
