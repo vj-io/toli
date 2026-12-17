@@ -76,8 +76,9 @@ class LocalModel(
     /** Benchmark hooks: force a backend, or set the CPU thread count (null = the library's choice). */
     @Volatile var forceGpu: Boolean? = null
     @Volatile var threads: Int? = null
-    /** Keep a prefilled conversation per system prompt and copy it for each call. */
-    @Volatile var warm = false
+    /** Keep a prefilled conversation per system prompt and copy it for each call. CPU only: on the GPU it measured slower and gave different text. */
+    @Volatile var warm = true
+    @Volatile private var onGpu = false
     private val bases = LinkedHashMap<String, com.google.ai.edge.litertlm.Conversation>()
 
     override val name get() = "${spec.id} on this phone"
@@ -141,10 +142,10 @@ class LocalModel(
             samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = req.temperature, seed = 0),
             maxOutputToken = maxOut,
             enableResponseFormat = false,
-            prefillPrefaceOnInit = warm && history.isEmpty(),
+            prefillPrefaceOnInit = warm && !onGpu && history.isEmpty(),
         )
         val conv = try {
-            if (warm && history.isEmpty()) {
+            if (warm && !onGpu && history.isEmpty()) {
                 // The same system prompt comes back for every call of a role: keep its prefilled conversation and copy it.
                 val key = "$maxOut|${req.temperature}|$system"
                 if (bases.size >= 4 && key !in bases) bases.values.forEach { it.close() }.also { bases.clear() }
@@ -186,6 +187,7 @@ class LocalModel(
                 throw ModelError("The model could not be loaded on this phone.", retryable = true, cause = x)
             }
             engine = e
+            onGpu = useGpu
             e
         }
     }
