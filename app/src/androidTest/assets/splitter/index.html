@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trip split</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Trip split</h1><button data-testid="menu" aria-label="Menu">☰</button></header>
+<main>
+  <form data-testid="form">
+    <label>What for<input data-testid="what" placeholder="Dinner" autocomplete="off"></label>
+    <label>Amount<input data-testid="amount" type="number" step="any" inputmode="decimal" placeholder="0"></label>
+    <label>Paid by
+      <select data-testid="payer"><option value="a">Asha</option><option value="b">Bilal</option><option value="c">Chitra</option></select>
+    </label>
+    <label class="switch"><input type="checkbox" data-testid="shared" checked><span class="slider"></span> Split equally</label>
+    <button type="submit" data-testid="add">Add expense</button>
+  </form>
+  <p>Total <strong data-testid="total"></strong></p>
+  <p>Each pays <strong data-testid="share"></strong></p>
+  <p data-testid="empty">No expenses yet</p>
+  <ul data-testid="list"></ul>
+  <button data-testid="details-toggle">Show details</button>
+  <div class="fold"><p data-testid="details">Three people share every bill.</p></div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

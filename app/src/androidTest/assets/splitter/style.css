@@ -1,0 +1,13 @@
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #f7f4ee; color: #1d1b18; }
+header { position: sticky; top: 0; display: flex; justify-content: space-between; padding: 12px 16px; background: #2d4a3e; color: #fff; }
+h1 { font-size: 20px; margin: 0; }
+main { padding: 16px; }
+label { display: block; margin-bottom: 12px; }
+input:not([type=checkbox]), select { display: block; width: 100%; box-sizing: border-box; height: 48px; font-size: 16px; }
+button { min-height: 48px; padding: 0 16px; font-size: 16px; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider { display: inline-block; width: 44px; height: 24px; border-radius: 12px; background: #bbb; vertical-align: middle; }
+input:checked + .slider { background: #2d4a3e; }
+li { padding: 16px 0; border-bottom: 1px solid #ccc; }
+.fold { max-height: 0; overflow: hidden; transition: max-height .4s; }
+.fold.open { max-height: 200px; }

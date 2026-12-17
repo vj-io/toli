@@ -1,0 +1,157 @@
+package dev.toli.crew.runtime
+
+import android.Manifest
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.util.AtomicFile
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewRenderProcess
+import androidx.webkit.WebViewRenderProcessClient
+import dev.toli.core.ToliJson
+import dev.toli.core.job.AppBundle
+import dev.toli.core.sha256
+import kotlinx.serialization.Serializable
+import java.io.File
+
+/**
+ * Runs a finished app for its user, full screen. What the app saves stays on the phone for its next start.
+ * Start it with [intent]. The same intent works for a home-screen shortcut.
+ */
+class RunActivity : ComponentActivity() {
+    @Serializable
+    private class Saved(val title: String, val bundle: AppBundle)
+
+    private lateinit var root: FrameLayout
+    private lateinit var web: WebView
+    private lateinit var site: Site
+    private var sensors = false
+    private var asking = false
+    private var answered: ((Boolean) -> Unit)? = null
+    private val phonePermission = registerForActivityResult(RequestMultiplePermissions()) { r -> answered?.invoke(r.isNotEmpty() && r.values.all { it }); answered = null }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        root = FrameLayout(this)
+        setContentView(root)
+        val key = intent.getStringExtra(KEY)?.takeIf { it.matches(Regex("[0-9a-f]{16}")) }
+        val saved = key?.let { k -> runCatching { ToliJson.decodeFromString(Saved.serializer(), file(this, k).readFully().decodeToString()) }.getOrNull() }
+        if (saved == null) { say("This app is no longer on this phone."); finish(); return }
+        title = saved.title
+        site = Site("$key.toli.invalid", saved.bundle)
+        web = Sandbox.close(WebView(this), PROFILE)
+        WebViewCompat.addWebMessageListener(web, "toliAsk", ORIGINS) { _, _, _, _, reply ->
+            ask("the motion sensors", " It starts again with the sensors on.") { yes ->
+                if (yes) { sensors = true; web.reload() } else reply.postMessage("denied")
+            }
+        }
+        WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(this, "sandbox.js"), ORIGINS)
+        web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = Sandbox.serve(site, request, sensors)
+            override fun onPageFinished(view: WebView, url: String) = paintBars()
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                root.removeView(web)
+                web.destroy()
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { say("$title stopped working."); finish() } else recreate()
+                return true
+            }
+        }
+        web.webChromeClient = object : Sandbox.Chrome(::refused, { _, _, _ -> }) {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val wants = request.resources.map { WANTS[it] }
+                if (!site.owns(request.origin) || wants.isEmpty() || wants.any { it == null }) return request.deny()
+                ask(wants.joinToString(" and ") { it!!.first }) { yes ->
+                    if (!yes) return@ask request.deny()
+                    answered = { if (it) request.grant(request.resources) else request.deny() }
+                    phonePermission.launch(wants.map { it!!.second }.toTypedArray())
+                }
+            }
+        }
+        WebViewCompat.setWebViewRenderProcessClient(web, { it.run() }, object : WebViewRenderProcessClient() {
+            override fun onRenderProcessUnresponsive(view: WebView, renderer: WebViewRenderProcess?) { renderer?.terminate() }
+            override fun onRenderProcessResponsive(view: WebView, renderer: WebViewRenderProcess?) {}
+        })
+        web.setDownloadListener { _, _, _, _, _ -> refused("The app tried to save a file. Downloads are refused.") }
+        root.addView(web, MATCH_PARENT, MATCH_PARENT)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, all ->
+            val i = all.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            v.updatePadding(i.left, i.top, i.right, i.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        web.loadUrl(site.url)
+    }
+
+    override fun onPause() { super.onPause(); if (::web.isInitialized) web.onPause() }
+    override fun onResume() { super.onResume(); if (::web.isInitialized) web.onResume() }
+    override fun onDestroy() { super.onDestroy(); if (::web.isInitialized) { root.removeView(web); web.destroy() } }
+
+    /** Asks the owner, every time. One question at a time, so an app cannot bury the owner in questions. */
+    private fun ask(what: String, more: String = "", answer: (Boolean) -> Unit) {
+        if (asking || isFinishing) return answer(false)
+        asking = true
+        var yes = false
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Let “$title” use $what?")
+            .setMessage("Only while it is open. The app has no network, so nothing it records can leave this phone.$more")
+            .setPositiveButton("Allow this time") { _, _ -> yes = true }
+            .setNegativeButton("Don't allow", null)
+            .setOnDismissListener { asking = false; answer(yes) }
+            .show()
+    }
+
+    private fun refused(said: String) = runOnUiThread { say(said) }
+    private fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    /** The app ends at the system bars. Their background takes the colour of the page, so that no black strip shows. */
+    private fun paintBars() = web.evaluateJavascript("[document.body, document.documentElement].map((e) => e ? getComputedStyle(e).backgroundColor : '').join('|')") { css ->
+        val rgb = Regex("rgb\\((\\d+), (\\d+), (\\d+)\\)").find(css)?.destructured?.let { (r, g, b) -> Color.rgb(r.toInt(), g.toInt(), b.toInt()) } ?: Color.WHITE
+        root.setBackgroundColor(rgb)
+        WindowCompat.getInsetsController(window, root).apply {
+            isAppearanceLightStatusBars = ColorUtils.calculateLuminance(rgb) > 0.4
+            isAppearanceLightNavigationBars = isAppearanceLightStatusBars
+        }
+    }
+
+    companion object {
+        private const val KEY = "app"
+        private const val PROFILE = "toli-apps"
+        private val ORIGINS = setOf("https://*.toli.invalid")
+        private val WANTS = mapOf(
+            PermissionRequest.RESOURCE_VIDEO_CAPTURE to ("the camera" to Manifest.permission.CAMERA),
+            PermissionRequest.RESOURCE_AUDIO_CAPTURE to ("the microphone" to Manifest.permission.RECORD_AUDIO),
+        )
+
+        private fun file(c: Context, key: String) = AtomicFile(File(File(c.filesDir, "run").apply { mkdirs() }, "$key.json"))
+
+        /** Keeps [bundle] on the phone and returns the intent that runs it. The same [appId] keeps its saved data when the app is updated. */
+        fun intent(context: Context, appId: String, title: String, bundle: AppBundle): Intent {
+            val key = sha256(appId).take(16)
+            val f = file(context, key)
+            val out = f.startWrite()
+            try {
+                out.write(ToliJson.encodeToString(Saved.serializer(), Saved(title.take(60), bundle)).encodeToByteArray())
+                f.finishWrite(out)
+            } catch (e: Exception) { f.failWrite(out); throw e }
+            return Intent(context, RunActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(KEY, key)
+        }
+    }
+}

@@ -9,6 +9,6 @@ Toli's own code was written for this contest from 17 December 2026. The parts be
 | ZXing core 3.5.4 | Drawing and reading QR codes | Apache 2.0 |
 | LiteRT-LM 0.20.1 | Running a language model on the phone | Apache 2.0 |
 | Gemma 4 (downloaded by the user, not shipped in the app) | The model on the phone | Apache 2.0, check the model card |
-| Archivo Narrow, IBM Plex Mono, Mukta | Typefaces | SIL Open Font Licence 1.1 |
+| Archivo, JetBrains Mono | Typefaces | SIL Open Font Licence 1.1 |
 
 Public measurements from the Ustaad project (https://github.com/Bhavya-Dhoot/Ustaad) helped us choose what to test first on phone-to-phone links. No code from it is used.
