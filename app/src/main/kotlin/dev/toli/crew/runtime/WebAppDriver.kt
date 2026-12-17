@@ -1,0 +1,632 @@
+package dev.toli.crew.runtime
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Debug
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.FrameMetrics
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.PixelCopy
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebView
+import android.widget.FrameLayout
+import androidx.core.graphics.createBitmap
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebStorageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewRenderProcess
+import androidx.webkit.WebViewRenderProcessClient
+import dev.toli.core.ToliJson
+import dev.toli.core.job.AppBundle
+import dev.toli.core.job.Check
+import dev.toli.core.job.CheckResult
+import dev.toli.core.job.Metrics
+import dev.toli.core.job.Step
+import dev.toli.core.prove.AppDriver
+import dev.toli.core.prove.LoadReport
+import dev.toli.core.prove.Outcome
+import dev.toli.core.sha256
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+import kotlin.coroutines.resume
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** The app did not open. [message] is written for the user. */
+class AppLoadException(message: String) : Exception(message)
+
+/**
+ * Opens a generated app in a sandbox and uses it as a person would, with real touches.
+ *
+ * Create it on the main thread with an activity, or with any context before the activity resumes. Show [view] in a screen, or leave it:
+ * then the driver lays it out behind the content of the activity in front.
+ */
+class WebAppDriver(context: Context) : AppDriver {
+    private val app = context.applicationContext
+    private val box = Box(app)
+    private val turn = Mutex()
+    private val main = Handler(Looper.getMainLooper())
+
+    private var activity: Activity? = generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
+    private var page: Page? = null
+    private var bundle: AppBundle? = null
+    private var loadMs = 0L
+    private var parked = false
+    private var frames = 0
+    private var slow = 0
+
+    private val lifecycle = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityResumed(a: Activity) { activity = a }
+        override fun onActivityDestroyed(a: Activity) {
+            if (a === activity) activity = null
+            if (parked && box.context(a)) unpark()
+        }
+        override fun onActivityCreated(a: Activity, b: Bundle?) {}
+        override fun onActivityStarted(a: Activity) {}
+        override fun onActivityPaused(a: Activity) {}
+        override fun onActivityStopped(a: Activity) {}
+        override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
+    }
+
+    init { (app as Application).registerActivityLifecycleCallbacks(lifecycle) }
+
+    /** The app on screen. A host adds this view to its layout; it stays the same for the life of the driver. */
+    val view: View get() { if (parked) unpark(); return box }
+
+    /** Optional. Starts the browser early, so that the first [load] is as fast as the next ones. */
+    suspend fun warm() { onMain { page() } }
+
+    /** Removes the app and everything it stored. The driver can be used again afterwards. */
+    suspend fun close() = onMain { page?.let(::discard); if (parked) unpark(); bundle = null; forget() }
+
+    override suspend fun load(bundle: AppBundle): LoadReport = onMain {
+        this.bundle = bundle
+        frames = 0; slow = 0
+        try {
+            loadMs = open(bundle)
+            LoadReport(loadMs, page().errors())
+        } catch (e: Broken) {
+            recover(e)
+            throw AppLoadException(e.said)
+        }
+    }
+
+    override suspend fun run(check: Check): Outcome = onMain {
+        val bundle = checkNotNull(this.bundle) { "Load an app first." }
+        val start = SystemClock.elapsedRealtime()
+        var step = -1
+        var failure: Failure? = null
+        var errors = emptyList<String>()
+        box.busy = true
+        val stopCounting = countFrames()
+        try {
+            open(bundle)
+            page().popup?.let { throw Failed(OPENS, it) }
+            for ((i, s) in check.steps.withIndex()) {
+                step = i
+                shown()
+                perform(s)
+                page().popup?.let { throw Failed(s.goal(), it) }
+            }
+        } catch (e: Failed) {
+            failure = Failure(e.expected, e.got)
+        } catch (e: Broken) {
+            failure = Failure(if (step < 0) OPENS else check.steps[step].goal(), e.said)
+            errors = page?.errors().orEmpty()
+            recover(e)
+        } finally {
+            stopCounting()
+            box.busy = false
+        }
+        val shot = if (failure == null || page != null) runCatching { picture() }.getOrNull() else null
+        Outcome(
+            CheckResult(check.id, failure == null, step.takeIf { failure != null && it >= 0 }, failure?.expected, failure?.got, SystemClock.elapsedRealtime() - start, shot?.let(::sha256)),
+            shot, page?.errors() ?: errors,
+        )
+    }
+
+    override suspend fun screenshot(): ByteArray = onMain { checkNotNull(page) { "Load an app first." }; shown(); picture() }
+
+    override suspend fun metrics(): Metrics = onMain {
+        val battery = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        Metrics(
+            loadMs = loadMs,
+            jsHeapKb = null, // a WebView reports only a rounded number that stays the same for minutes
+            appPssKb = withContext(Dispatchers.Default) { Debug.getPss() }.takeIf { it > 0 },
+            slowFrames = slow.takeIf { frames > 0 },
+            frames = frames.takeIf { it > 0 },
+            thermalStatus = app.getSystemService(PowerManager::class.java).currentThermalStatus,
+            batteryTempC = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)?.takeIf { it != Int.MIN_VALUE }?.let { it / 10f },
+            widthPx = box.width, heightPx = box.height, density = app.resources.displayMetrics.density,
+        )
+    }
+
+    // ---- opening ----
+
+    private suspend fun open(bundle: AppBundle): Long {
+        shown()
+        val page = page()
+        forget()
+        val site = Site(UUID.randomUUID().toString().replace("-", "") + ".toli.invalid", bundle)
+        page.clear()
+        page.site = site
+        return settle(page) { page.web.loadUrl(site.url) }
+    }
+
+    /** Removes all that tested apps have stored. Apps the user runs live in another profile and are not touched. */
+    private suspend fun forget() {
+        val storage = ProfileStore.getInstance().getOrCreateProfile(PROFILE).webStorage
+        withTimeoutOrNull(HANG_LIMIT) { suspendCancellableCoroutine<Unit> { c -> WebStorageCompat.deleteBrowsingData(storage) { if (c.isActive) c.resume(Unit) } } }
+            ?: error("The storage of the last app could not be removed.")
+    }
+
+    private suspend fun settle(page: Page, go: () -> Unit): Long {
+        val finished = CompletableDeferred<Unit>()
+        page.finished = finished
+        go()
+        val end = SystemClock.elapsedRealtime() + LOAD_LIMIT
+        select {
+            finished.onAwait {}
+            page.dead.onAwait { throw Broken(it) }
+            onTimeout(LOAD_LIMIT) { throw Broken(NEVER_OPENED) }
+        }
+        page.web.pretendFocus()
+        while (true) {
+            val o = page.js("__toli.opened()") as? JsonObject
+            val ms = o?.double("ms") ?: 0.0
+            if (o?.text("host") == page.site?.host && ms > 0) return ms.roundToInt().toLong()
+            if (SystemClock.elapsedRealtime() > end) throw Broken(NEVER_OPENED)
+            delay(8)
+        }
+    }
+
+    // ---- steps ----
+
+    private suspend fun perform(step: Step) {
+        val page = page()
+        when (step) {
+            is Step.Tap -> tap(page, step, "__toli.point(${step.target.js()})")
+            is Step.Type -> type(page, step)
+            is Step.Select -> tap(page, step, "__toli.choose(${step.target.js()},${step.value.js()})")
+            is Step.Wait -> { delay(step.ms.coerceIn(0, MAX_WAIT).toLong()); page.js("1") }
+            Step.Reload -> settle(page) { page.web.reload() }
+            is Step.ExpectText -> read(page, step) { if (step.contains.loose() in it.loose()) null else showing(it) }
+            is Step.ExpectNumber -> read(page, step) {
+                val n = firstNumber(it)
+                if (n == null) showing(it) + ", which has no number in it" else if (abs(n - step.value) <= step.tolerance + 1e-9) null else showing(it, n)
+            }
+            is Step.ExpectVisible -> read(page, step) { null }
+            is Step.ExpectHidden -> expect(page, step) {
+                if ((page.js("__toli.read(${step.target.js()})") as? JsonObject)?.text("s") == "ok") "It is still visible" else null
+            }
+            is Step.ExpectCount -> expect(page, step) {
+                val n = (page.js("__toli.count(${step.target.js()})") as? JsonPrimitive)?.intOrNull ?: 0
+                if (n == step.count) null else "It shows $n"
+            }
+        }
+    }
+
+    private fun showing(text: String, n: Double? = null) = when {
+        text.isBlank() -> "It is empty"
+        n != null && text != n.plain() -> "It shows ${n.plain()} (${text.quoted()})"
+        else -> "It shows ${if (n != null) n.plain() else text.quoted()}"
+    }
+
+    private suspend fun read(page: Page, step: Step, wrong: (String) -> String?) = expect(page, step) {
+        val o = page.js("__toli.read(${step.target().js()})") as? JsonObject
+        if (o?.text("s") == "ok") wrong(o.text("text").orEmpty()) else trouble(o)
+    }
+
+    /** Asks again and again until [wrong] has nothing to say or the time is up, so that a running animation is not a failure. */
+    private suspend fun expect(page: Page, step: Step, wrong: suspend () -> String?) {
+        val start = SystemClock.elapsedRealtime()
+        var left = false
+        while (true) {
+            page.popup?.let { throw Failed(step.goal(), it) }
+            val got = wrong() ?: return
+            val spent = SystemClock.elapsedRealtime() - start
+            if (spent > STEP_LIMIT) {
+                val why = (page.js("__toli.refused()") as? JsonPrimitive)?.contentOrNull.orEmpty()
+                throw Failed(step.goal(), if (why.isEmpty()) got else "$got. $why")
+            }
+            // Some apps work out the result only when a field is left. A person would tap somewhere else by now.
+            if (!left && spent > STEP_LIMIT / 3) { left = true; page.js("__toli.leave()") }
+            delay(POLL)
+        }
+    }
+
+    /** Waits until [ask] gives a place that can be touched and that has stopped moving, then touches it. */
+    private suspend fun tap(page: Page, step: Step, ask: String): JsonObject {
+        val start = SystemClock.elapsedRealtime()
+        var last: JsonObject? = null
+        while (true) {
+            page.popup?.let { throw Failed(step.goal(), it) }
+            val o = page.js(ask) as? JsonObject
+            val s = o?.text("s")
+            if (s == "done") return o
+            if (s == "ok") {
+                if (o["picker"] == JsonPrimitive(true)) return o
+                if (last != null && last["x"] == o["x"] && last["y"] == o["y"]) { touch(page, step, o.double("x")!!, o.double("y")!!); return o }
+            } else if (SystemClock.elapsedRealtime() - start > STEP_LIMIT) throw Failed(step.goal(), trouble(o))
+            if (SystemClock.elapsedRealtime() - start > 2 * STEP_LIMIT) throw Failed(step.goal(), "It never stops moving")
+            last = o.takeIf { s == "ok" }
+            delay(if (last != null) FRAME else POLL)
+        }
+    }
+
+    private suspend fun touch(page: Page, step: Step, fx: Double, fy: Double) {
+        val web = page.web
+        val x = (fx * web.width).toFloat(); val y = (fy * web.height).toFloat()
+        val before = page.js("__toli.state()") as? JsonObject
+        box.ring(web.left + x, web.top + y)
+        val down = SystemClock.uptimeMillis()
+        web.finger(MotionEvent.ACTION_DOWN, down, x, y)
+        delay(PRESS)
+        web.finger(MotionEvent.ACTION_UP, down, x, y)
+        // The next step must see what this touch did, so wait until the page has handled it. A page that is stuck fails here.
+        val start = SystemClock.elapsedRealtime()
+        while (true) {
+            val now = page.js("__toli.state()") as? JsonObject
+            val fresh = now?.double("boot") != before?.double("boot")
+            if (fresh || now?.double("clicks") != before?.double("clicks")) return
+            val touched = now?.double("touches") != before?.double("touches")
+            val spent = SystemClock.elapsedRealtime() - start
+            if (page.popup != null || touched && spent > NO_CLICK) return // the app handles touches itself
+            if (spent > STEP_LIMIT) throw Failed(step.goal(), "The tap had no effect")
+            delay(FRAME)
+        }
+    }
+
+    private suspend fun type(page: Page, step: Step.Type) {
+        val target = step.target.js()
+        val f = tap(page, step, "__toli.field($target)")
+        if (f["picker"] == JsonPrimitive(true)) {
+            val v = (page.js("__toli.pick($target,${step.text.js()})") as? JsonObject)?.text("value")
+            if (v.isNullOrEmpty() && step.text.isNotEmpty()) throw Failed(step.goal(), "It does not accept this text")
+            return
+        }
+        val enter = step.text.endsWith("\n") && f["lines"] != JsonPrimitive(true)
+        val text = if (enter) step.text.trimEnd('\n') else step.text
+        page.js("__toli.type($target,${text.js()})")
+        val t = withTimeoutOrNull(STEP_LIMIT) {
+            var r: JsonObject? = null
+            while (r == null) { r = page.js("__toli.typed()") as? JsonObject; if (r == null) delay(FRAME) }
+            r
+        } ?: throw Failed(step.goal(), "It does not take any text")
+        if (t["lost"] == JsonPrimitive(true)) throw Failed(step.goal(), "The field closed after ${t.text("done").orEmpty().quoted()}, so the rest of the text was lost")
+        if (text.isNotBlank() && t.text("value").isNullOrEmpty()) {
+            // Either the app took the text away at once, or the field refuses it.
+            if ((page.js("document.activeElement && document.activeElement.type") as? JsonPrimitive)?.contentOrNull == "number") throw Failed(step.goal(), "It does not accept this text")
+        }
+        if (enter) for (a in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) page.web.dispatchKeyEvent(KeyEvent(a, KeyEvent.KEYCODE_ENTER))
+    }
+
+    private fun trouble(o: JsonObject?) = when (o?.text("s")) {
+        "hidden" -> "It is on the page but hidden"
+        "disabled" -> "It is switched off"
+        "small" -> "It is too small to tap (${o.text("w")} by ${o.text("h")})"
+        "covered" -> "It is covered by ${o.text("by")}"
+        "through" -> "It does not react to touch"
+        "readonly" -> "It can only be read"
+        "nofield" -> "It is not a text field"
+        "nochoice" -> o.text("has").orEmpty().let { if (it.isEmpty()) "It has no choices" else "It offers only: $it" }
+        else -> "It is not on the page"
+    }
+
+    // ---- screen ----
+
+    /** Makes sure the app is on a lit screen. Without one, nothing is drawn and no measurement would be true. */
+    private suspend fun shown() {
+        if (box.parent == null) {
+            val root = checkNotNull(activity) { "Toli is not open on this phone, so it cannot test the app." }.findViewById<ViewGroup>(android.R.id.content)
+            box.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            root.addView(box, 0, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            parked = true
+            box.parked = true
+        }
+        withTimeoutOrNull(SHOW_LIMIT) {
+            while (!(box.isAttachedToWindow && box.isShown && box.windowVisibility == View.VISIBLE && box.width > 0 && box.height > 0)) delay(FRAME)
+        } ?: error("Toli is not on this phone's screen, so it cannot test the app.")
+    }
+
+    private fun unpark() {
+        (box.parent as? ViewGroup)?.removeView(box)
+        box.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        parked = false
+        box.parked = false
+    }
+
+    private fun window(): Window? = activity?.window?.takeIf { it.peekDecorView() === box.rootView }
+
+    private suspend fun picture(): ByteArray {
+        val page = page()
+        box.quiet()
+        withTimeoutOrNull(HANG_LIMIT) {
+            suspendCancellableCoroutine { c -> WebViewCompat.postVisualStateCallback(page.web, 0) { if (c.isActive) c.resume(Unit) } }
+            repeat(2) { suspendCancellableCoroutine { c -> box.postOnAnimation { if (c.isActive) c.resume(Unit) } } }
+        }
+        val web = page.web
+        val w = web.width.coerceAtMost(MAX_SHOT)
+        val image = createBitmap(w, (web.height.toLong() * w / web.width).toInt().coerceAtLeast(1))
+        val window = window()
+        // While parked, the window shows Toli's own screen on top, so only the web view itself can be asked to draw.
+        val copied = !parked && window != null && suspendCancellableCoroutine { c ->
+            val at = IntArray(2).also(web::getLocationInWindow)
+            try {
+                PixelCopy.request(window, Rect(at[0], at[1], at[0] + web.width, at[1] + web.height), image, { if (c.isActive) c.resume(it == PixelCopy.SUCCESS) }, main)
+            } catch (_: IllegalArgumentException) { c.resume(false) } // the window has no surface yet
+        }
+        if (!copied) Canvas(image).run { scale(w / web.width.toFloat(), w / web.width.toFloat()); translate(-web.scrollX.toFloat(), -web.scrollY.toFloat()); web.draw(this) }
+        return withContext(Dispatchers.Default) {
+            ByteArrayOutputStream().also {
+                @Suppress("DEPRECATION")
+                image.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 80, it)
+                image.recycle()
+            }.toByteArray()
+        }
+    }
+
+    private fun countFrames(): () -> Unit {
+        val window = window() ?: return {}
+        @Suppress("DEPRECATION") val budget = (1e9 / (box.display?.refreshRate ?: 60f)).toLong()
+        val l = Window.OnFrameMetricsAvailableListener { _, m, dropped ->
+            val deadline = if (Build.VERSION.SDK_INT >= 31) m.getMetric(FrameMetrics.DEADLINE) else budget
+            frames += 1 + dropped
+            if (m.getMetric(FrameMetrics.TOTAL_DURATION) > deadline) slow++
+        }
+        window.addOnFrameMetricsAvailableListener(l, main)
+        return { runCatching { window.removeOnFrameMetricsAvailableListener(l) } }
+    }
+
+    // ---- the page and its end ----
+
+    private fun page(): Page = page ?: Page().also { page = it }
+
+    private suspend fun recover(e: Broken) {
+        val p = page ?: return
+        if (p.dead.isActive) {
+            // All web views of this profile share one process, so a stuck page must be killed, not just left.
+            p.kill()
+            withTimeoutOrNull(KILL_LIMIT) { p.dead.await() } ?: throw IllegalStateException("The stuck app could not be stopped: ${e.said}")
+        }
+        discard(p)
+    }
+
+    private fun discard(p: Page) {
+        box.removeView(p.web)
+        p.web.destroy()
+        if (page === p) page = null
+    }
+
+    private suspend fun <T> onMain(block: suspend () -> T): T = turn.withLock { withContext(Dispatchers.Main.immediate) { block() } }
+
+    /** One WebView and what happened in it. Replaced after a crash. */
+    @SuppressLint("ViewConstructor")
+    private inner class Page {
+        val web = Sandbox.close(FingerWebView(app), PROFILE)
+        val dead = CompletableDeferred<String>()
+        var finished: CompletableDeferred<Unit>? = null
+        /** A system box (alert, confirm, prompt) that the app opened. It would block a person, so it fails the check. */
+        var popup: String? = null
+        @Volatile var site: Site? = null
+        private val errors = LinkedHashMap<String, String>()
+
+        init {
+            WebViewCompat.addWebMessageListener(web, "toliLog", ORIGINS) { _, m, _, _, _ ->
+                val o = runCatching { ToliJson.parseToJsonElement(m.data.orEmpty()) }.getOrNull() as? JsonObject
+                if (o != null) error(o.text("message").orEmpty(), o.text("file"), o.double("line")?.toInt() ?: 0)
+            }
+            WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js"), ORIGINS)
+            web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
+                override fun onPageFinished(view: WebView, url: String) { if (url.startsWith(site?.url ?: return)) finished?.complete(Unit) }
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    dead.complete(if (detail.didCrash()) "The app crashed" else "The app used too much memory and was stopped")
+                    if (!turn.isLocked) main.post { if (page === this@Page) discard(this@Page) } // nobody is testing, so nobody else will clean up
+                    return true
+                }
+            }
+            web.webChromeClient = object : Sandbox.Chrome(::refused, ::error) {
+                override fun onJsAlert(v: WebView, u: String, m: String?, r: JsResult) = boxed("an alert", m, r)
+                override fun onJsConfirm(v: WebView, u: String, m: String?, r: JsResult) = boxed("a question box", m, r)
+                override fun onJsPrompt(v: WebView, u: String, m: String?, d: String?, r: JsPromptResult) = boxed("an input box", m, r)
+                override fun onJsBeforeUnload(v: WebView, u: String, m: String?, r: JsResult): Boolean { r.confirm(); return true }
+            }
+            WebViewCompat.setWebViewRenderProcessClient(web, { it.run() }, object : WebViewRenderProcessClient() {
+                override fun onRenderProcessUnresponsive(view: WebView, renderer: WebViewRenderProcess?) { renderer?.terminate() }
+                override fun onRenderProcessResponsive(view: WebView, renderer: WebViewRenderProcess?) {}
+            })
+            web.setDownloadListener { _, _, _, _, _ -> refused("The app tried to save a file. Downloads are refused.") }
+            box.addView(web, 0, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+
+        private fun boxed(what: String, message: String?, r: JsResult): Boolean {
+            r.cancel()
+            val said = "The app opened $what: ${message.orEmpty().quoted()}"
+            if (popup == null) popup = said
+            refused(said)
+            return true
+        }
+
+        fun refused(said: String) = error(said, null, 0)
+
+        @Synchronized fun error(message: String, file: String?, line: Int) {
+            if (message.startsWith("Permissions policy violation")) return // sensors are off in a test; that is not the app's mistake
+            val m = message.replace(site?.url.orEmpty().ifEmpty { "\n" }, "").take(300)
+            if (m in errors || errors.size >= MAX_ERRORS) return
+            val f = file.orEmpty().removePrefix(site?.url.orEmpty()).substringBefore('?').takeLast(60).ifEmpty { "index.html" }
+            errors[m] = if (line > 0) " ($f:$line)" else ""
+        }
+        @Synchronized fun errors() = errors.map { it.key + it.value }
+        @Synchronized fun clear() { errors.clear(); popup = null }
+
+        fun kill() { WebViewCompat.getWebViewRenderProcess(web)?.terminate() }
+
+        /** Every question to the page has a limit. A page that does not answer is stuck. */
+        suspend fun js(code: String): JsonElement {
+            val answer = CompletableDeferred<String?>()
+            web.evaluateJavascript(code) { answer.complete(it) }
+            return select {
+                answer.onAwait { it?.let(ToliJson::parseToJsonElement) ?: JsonNull }
+                dead.onAwait { throw Broken(it) }
+                onTimeout(HANG_LIMIT) { throw Broken("The app froze and did not answer for ${HANG_LIMIT / 1000} seconds") }
+            }
+        }
+    }
+
+    private class Failure(val expected: String, val got: String)
+    private class Failed(val expected: String, val got: String) : Exception(got)
+    private class Broken(val said: String) : Exception(said)
+
+    private companion object {
+        const val PROFILE = "toli-prover"
+        val ORIGINS = setOf("https://*.toli.invalid")
+        const val STEP_LIMIT = 2_500L
+        const val LOAD_LIMIT = 8_000L
+        const val HANG_LIMIT = 4_000L
+        const val KILL_LIMIT = 3_000L
+        const val SHOW_LIMIT = 5_000L
+        const val NO_CLICK = 350L
+        const val POLL = 30L
+        const val FRAME = 16L
+        const val PRESS = 40L
+        const val MAX_WAIT = 10_000
+        const val MAX_SHOT = 720
+        const val MAX_ERRORS = 20
+        const val OPENS = "The app opens"
+        const val NEVER_OPENED = "The app did not finish opening in ${LOAD_LIMIT / 1000} seconds"
+    }
+}
+
+private fun String.js() = JsonPrimitive(this).toString()
+private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+private fun JsonObject.double(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull
+
+private fun Step.target() = when (this) {
+    is Step.Tap -> target; is Step.Type -> target; is Step.Select -> target
+    is Step.ExpectText -> target; is Step.ExpectNumber -> target; is Step.ExpectVisible -> target
+    is Step.ExpectHidden -> target; is Step.ExpectCount -> target
+    is Step.Wait, Step.Reload -> ""
+}
+
+/** What should happen, in words for the user. */
+private fun Step.goal(): String = when (this) {
+    is Step.Tap -> "${target.quoted()} can be tapped"
+    is Step.Type -> "${target.quoted()} accepts ${text.trim().quoted()}"
+    is Step.Select -> "${target.quoted()} can be set to ${value.quoted()}"
+    is Step.Wait -> "The app keeps running"
+    Step.Reload -> "The app opens again"
+    is Step.ExpectText -> "${target.quoted()} shows ${contains.quoted()}"
+    is Step.ExpectNumber -> "${target.quoted()} shows ${value.plain()}"
+    is Step.ExpectVisible -> "${target.quoted()} is visible"
+    is Step.ExpectHidden -> "${target.quoted()} is hidden"
+    is Step.ExpectCount -> "${target.quoted()} appears $count times"
+}
+
+/** A WebView that a driver can touch and type into without taking the keyboard or the focus from the rest of the screen. */
+@SuppressLint("ViewConstructor")
+private class FingerWebView(context: Context) : WebView(context) {
+    private var pretending = false
+
+    /** Tells the page that it has the focus. The view system is not told, so no keyboard opens over the app. */
+    fun pretendFocus() {
+        pretending = true
+        onFocusChanged(false, FOCUS_DOWN, null)
+        onFocusChanged(true, FOCUS_DOWN, null)
+        onWindowFocusChanged(true)
+        pretending = false
+    }
+
+    override fun hasWindowFocus() = !pretending && super.hasWindowFocus()
+
+    fun finger(action: Int, down: Long, x: Float, y: Float) {
+        val at = IntArray(2).also(::getLocationOnScreen)
+        val p = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER }
+        val c = MotionEvent.PointerCoords().apply { this.x = at[0] + x; this.y = at[1] + y; pressure = if (action == MotionEvent.ACTION_UP) 0f else 1f; size = 0.1f }
+        val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, 1, arrayOf(p), arrayOf(c), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+        e.offsetLocation(-at[0].toFloat(), -at[1].toFloat())
+        dispatchTouchEvent(e)
+        e.recycle()
+    }
+}
+
+/** Holds the WebView and, above it, the ring that shows where a touch lands. */
+private class Box(context: Context) : FrameLayout(context) {
+    /** True while a check runs. A finger on the glass would spoil the result, so it is kept out. */
+    var busy = false
+        set(v) { field = v; keepScreenOn = v; descendantFocusability = if (v) FOCUS_BLOCK_DESCENDANTS else FOCUS_BEFORE_DESCENDANTS }
+    var parked = false
+    private val ring = Ring(context)
+
+    init { addView(ring, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
+
+    override fun dispatchTouchEvent(e: MotionEvent) = !parked && (busy || super.dispatchTouchEvent(e))
+    fun ring(x: Float, y: Float) = ring.show(x, y)
+    fun quiet() = ring.hide()
+    fun context(a: Activity) = rootView === a.window.peekDecorView()
+}
+
+private class Ring(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFC857.toInt() } // Ink.work
+    private val dp = resources.displayMetrics.density
+    private var x0 = 0f
+    private var y0 = 0f
+    private var since = 0L
+
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+
+    fun show(x: Float, y: Float) { x0 = x; y0 = y; since = SystemClock.uptimeMillis(); invalidate() }
+    fun hide() { since = 0; invalidate() }
+
+    override fun onDraw(canvas: Canvas) {
+        val t = (SystemClock.uptimeMillis() - since) / LASTS
+        if (t >= 1f) return
+        val ease = 1 - (1 - t) * (1 - t)
+        paint.style = Paint.Style.FILL; paint.alpha = (70 * (1 - t)).toInt()
+        canvas.drawCircle(x0, y0, 22 * dp * ease, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 3 * dp; paint.alpha = (255 * (1 - t)).toInt()
+        canvas.drawCircle(x0, y0, (12 + 16 * ease) * dp, paint)
+        postInvalidateOnAnimation()
+    }
+
+    private companion object { const val LASTS = 500f }
+}

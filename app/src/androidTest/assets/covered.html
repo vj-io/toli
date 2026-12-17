@@ -1,0 +1,4 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:16px system-ui;margin:16px}button,input,select{min-height:48px;font-size:16px}</style></head><body>
+<button data-testid="save">Save</button><p data-testid="state">Not saved</p>
+<div data-testid="cookie-note" style="position:fixed;inset:0;background:#0008;color:#fff;display:grid;place-items:center">Please accept cookies</div>
+<script>document.querySelector('button').onclick = () => { document.querySelector('p').textContent = 'Saved'; };</script></body></html>

@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:16px system-ui;margin:16px}button,input,select{min-height:48px;font-size:16px}</style></head><body>
+<button data-testid="save" disabled>Save</button>
+<button data-testid="later" disabled>Later</button><p data-testid="state">Waiting</p>
+<button data-testid="tiny" style="all:unset;display:inline-block;width:6px;height:6px;background:red"></button>
+<button data-testid="ghost" style="opacity:0">Ghost</button>
+<script>
+const later = document.querySelector('[data-testid=later]');
+later.onclick = () => { document.querySelector('p').textContent = 'Done'; };
+setTimeout(() => { later.disabled = false; }, 700);
+</script></body></html>
