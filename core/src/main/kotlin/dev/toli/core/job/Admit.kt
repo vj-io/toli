@@ -6,6 +6,7 @@ import dev.toli.core.sha256
 
 const val MAX_ROUNDS = 3
 const val MAX_LANES = 3
+const val MAX_TERM = 1_000_000_000
 const val MAX_REQUEST = 4_000
 const val MAX_BUNDLE_BYTES = 200_000
 private const val MAX_FILES = 20
@@ -35,7 +36,7 @@ fun JobView.refuses(e: LogEntry): String? {
         e.job != id || !jobId.matches(id) -> "wrong job"
         e.seq != log.size -> "entry ${e.seq} cannot follow ${log.size - 1}"
         e.prev != (last?.hash ?: genesis(id)) -> "the chain is broken"
-        e.term < (last?.term ?: 0) -> "the term is old"
+        e.term !in (last?.term ?: 0)..MAX_TERM -> "the term is old"
         last != null && e.term == last.term && e.node != last.node -> "two Leads in one term"
         last == null && e.event !is JobEvent.Pinned -> "a job starts with its request"
         else -> refuses(e.event, e.node)

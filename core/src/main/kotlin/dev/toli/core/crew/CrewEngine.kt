@@ -17,6 +17,7 @@ import dev.toli.core.job.Limits
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.LogStore
 import dev.toli.core.job.MAX_REQUEST
+import dev.toli.core.job.MAX_TERM
 import dev.toli.core.job.NO_MODEL
 import dev.toli.core.job.Next
 import dev.toli.core.job.Proof
@@ -283,7 +284,10 @@ class CrewEngine(
         if (last != null && last.node != self && last.term >= term) raise(last.term + 1) else if (last != null && last.term > term) raise(last.term)
         val entry = LogEntry(job, view.log.size, term, at, self, last?.hash ?: genesis(job), event)
         view.refuses(entry)?.let { throw IllegalStateException(it) }
-        store.append(job, listOf(entry))
+        try { store.append(job, listOf(entry)) } catch (e: Exception) { // Full storage, for example. Leave no half-recorded step behind.
+            attempt { store.truncate(job, entry.seq) }
+            throw e
+        }
         views[job] = view + entry
         if (event is JobEvent.Proved) partial -= event.proof.version
         tries -= job
@@ -415,7 +419,7 @@ class CrewEngine(
 
     /** A Lead speaks for itself, or names its successor. Anything else is not a roster. */
     private fun receiveRoster(from: NodeId, m: CrewMsg.Roster) {
-        if (m.term !in term..1_000_000_000 || (m.lead != from && from != lead)) return
+        if (m.term !in term..MAX_TERM || (m.lead != from && from != lead)) return
         when {
             m.lead == lead && lead != self -> { term = m.term; roles = m.roles; members = m.members; renewLease() }
             m.term > term -> if (m.lead == self) { roles = m.roles; takeLead(m.term, sync = true) } else follow(m)

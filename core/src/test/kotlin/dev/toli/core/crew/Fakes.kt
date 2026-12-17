@@ -115,10 +115,12 @@ class MemoryStore : LogStore {
     val logs = LinkedHashMap<String, MutableList<LogEntry>>()
     val blobs = HashMap<String, ByteArray>()
     var onAppend: (String, LogEntry) -> Unit = { _, _ -> }
+    /** The phone is off. What is stored stays stored. */
+    var dead = false
     override fun jobs() = logs.keys.toList()
     override fun read(job: String) = logs[job].orEmpty().toList()
-    override fun append(job: String, entries: List<LogEntry>) { entries.forEach { logs.getOrPut(job) { ArrayList() }.add(it); onAppend(job, it) } }
-    override fun truncate(job: String, fromSeq: Int) { logs[job]?.removeAll { it.seq >= fromSeq } }
+    override fun append(job: String, entries: List<LogEntry>) { check(!dead); entries.forEach { logs.getOrPut(job) { ArrayList() }.add(it); onAppend(job, it) } }
+    override fun truncate(job: String, fromSeq: Int) { check(!dead); logs[job]?.removeAll { it.seq >= fromSeq } }
     override fun delete(job: String) { logs -= job }
     override fun putBlob(bytes: ByteArray) = sha256(bytes).also { blobs[it] = bytes }
     override fun blob(hash: String) = blobs[hash]
@@ -220,7 +222,7 @@ class Rig(private val test: TestScope) {
         fun kill(sessionsEnd: Boolean) {
             job.cancel()
             phones.keys.filter { it != id }.forEach { if (sessionsEnd) net.cut(id, it) else net.silent += setOf(id, it) }
-            store.onAppend = { _, _ -> throw IllegalStateException("phone $id is dead") }
+            store.dead = true
             net.links.remove(id)
         }
     }
@@ -260,3 +262,5 @@ class Rig(private val test: TestScope) {
 
 inline fun <reified T : JobEvent> List<JobEvent>.all(): List<T> = filterIsInstance<T>()
 fun List<JobEvent>.names() = map { it::class.simpleName }
+
+fun CoroutineScope.launchCollect(link: FakeLink, take: (CrewMsg) -> Unit) = launch { link.inbox.collect { take(it.msg) } }

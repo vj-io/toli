@@ -242,11 +242,11 @@ class OnePhoneTest {
         val rig = Rig(this); val store = MemoryStore()
         val first = rig.phone("a", ScriptModel("m", answer = script("broken:total")), store = store)
         var crash = false
-        store.onAppend = { _, e -> if (e.seq == entries - 1) crash = true }
+        store.onAppend = { _, e -> if (e.seq == entries - 1) { crash = true; store.dead = true; error("power off") } }
         val job = first.engine.ask(REQUEST, "en")
         rig.until("crash") { crash || first.view(job).over }
         first.kill(true)
-        store.onAppend = { _, _ -> }
+        store.onAppend = { _, _ -> }; store.dead = false
         val second = rig.phone("a", ScriptModel("m", answer = script("broken:total")), store = store)
         rig.until("finished after a restart at $entries") { second.state.jobs[job]?.over == true }
         rig.checkLogs("a")

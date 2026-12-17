@@ -1,0 +1,460 @@
+package dev.toli.core.crew
+
+import dev.toli.core.job.AppBundle
+import dev.toli.core.job.Check
+import dev.toli.core.job.JobEvent
+import dev.toli.core.job.JobPhase
+import dev.toli.core.job.JobView
+import dev.toli.core.job.LogEntry
+import dev.toli.core.job.MAX_REQUEST
+import dev.toli.core.job.Metrics
+import dev.toli.core.job.NO_MODEL
+import dev.toli.core.job.Proof
+import dev.toli.core.job.CheckResult
+import dev.toli.core.job.genesis
+import dev.toli.core.link.CrewMsg
+import dev.toli.core.model.ModelMessage
+import dev.toli.core.sha256
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class CrewTest {
+    private suspend fun Rig.done(job: String, vararg phones: String) = until("$job done on ${phones.toList()}") { phones.all { this.phones.getValue(it).view(job).phase == JobPhase.DONE } }
+    private inline fun <reified T : CrewMsg> Rig.sent(from: String? = null, to: String? = null) = net.sent.filter { it.msg is T && (from == null || it.from == from) && (to == null || it.to == to) }
+
+    /** "a" leads, "b" proves, "c" shows. */
+    private suspend fun TestScope.trio(a: ScriptModel?, b: ScriptModel? = null, c: ScriptModel? = null): Rig {
+        val rig = Rig(this)
+        rig.phone("a", a, 12_000); rig.phone("b", b, 8_000); rig.phone("c", c, 6_000)
+        rig.connectAll(); rig.settled("a", "b", "c")
+        return rig
+    }
+    private suspend fun TestScope.pair(a: ScriptModel?, b: ScriptModel? = null): Rig {
+        val rig = Rig(this)
+        rig.phone("a", a, 12_000); rig.phone("b", b, 8_000)
+        rig.connectAll(); rig.settled("a", "b")
+        return rig
+    }
+
+    @Test fun `the second phone writes the checks and tests, with the Lead's model`() = runTest {
+        val model = ScriptModel("cloud", answer = script())
+        val rig = pair(model); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        assertEquals(mapOf("a" to listOf(Role.LEAD), "b" to listOf(Role.STAGE, Role.PROVER)), a.state.phones.associate { it.node to it.roles })
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        assertEquals("b", a.events(job).all<JobEvent.ChecksReady>().single().by)
+        assertEquals("b", a.view(job).proofs.single().by)
+        assertEquals(0, a.driver.ran); assertEquals(4, b.driver.ran)
+        assertEquals(2, rig.sent<CrewMsg.Think>("b", "a").size, "checks and the second opinion, both borrowed")
+        assertEquals(a.log(job), b.log(job))
+        assertEquals(a.view(job).bundle, b.driver.loaded.last(), "the finished app is on the Stage")
+        assertEquals(b.store.blobs.keys.filter { it in a.view(job).proofs.single().let { p -> p.results.map { r -> r.shot } + p.shot } }.toSet(), a.store.blobs.keys, "screenshots reached the Lead")
+        assertTrue(a.store.blobs.size == 5)
+        rig.checkLogs("a", "b")
+    }
+
+    @Test fun `the Prover's request for checks holds only the pinned request`() = runTest {
+        val model = ScriptModel("own", answer = script())
+        val rig = pair(ScriptModel("cloud", answer = script()), model)
+        val job = rig.phones.getValue("a").engine.ask(REQUEST, "en")
+        rig.done(job, "a")
+        val asked = model.asked.first { it.kind == Ask.CHECKS }
+        assertTrue(REQUEST in asked.messages.single().text)
+        assertEquals(0, rig.sent<CrewMsg.Think>().size, "it used its own model")
+        val log = rig.phones.getValue("a").events(job).names()
+        assertTrue(log.indexOf("ChecksReady") < log.indexOf("Built"))
+    }
+
+    @Test fun `live progress is visible on both phones`() = runTest {
+        val rig = pair(ScriptModel("cloud", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("b writes checks") { a.state.phones.first { it.node == "b" }.doing == Doing.CHECKS && b.state.phones.first().doing == Doing.CHECKS }
+        rig.until("a writes code") { b.state.phones.first { it.node == "a" }.doing == Doing.CODE }
+        rig.until("third check runs") { listOf(a, b).all { p -> p.state.checks(job).let { l -> l.count { it.result != null } == 2 && l[2].running && l[0].by == "b" } } }
+        rig.done(job, "a", "b")
+        assertFalse(listOf(a, b).any { p -> p.state.checks(job).any { it.running } })
+    }
+
+    // ---- Fix race ----
+
+    private fun lanes(vararg answers: String) = script("broken:total\nkeep()") { req -> answers[req.strategy.coerceAtLeast(0)] }
+
+    @Test fun `three phones race, the passing fix wins and the slow ones are cancelled`() = runTest {
+        val slow = "wait()\n".repeat(400)
+        val a = ScriptModel("ma", answer = lanes("=== app.js\nbroken:total\n$slow\n=== END", "", ""))
+        val b = ScriptModel("mb", answer = lanes("", patch("broken:total", "good()", "found it"), ""))
+        val c = ScriptModel("mc", answer = lanes("", "", "=== app.js\n$slow\n=== END"))
+        val rig = trio(a, b, c)
+        val job = rig.phones.getValue("a").engine.ask(REQUEST, "en")
+        rig.until("racing") { rig.phones.getValue("c").state.lanes(job).size == 3 }
+        assertEquals(listOf("a", "b", "c"), rig.phones.getValue("c").state.lanes(job).map { it.lane.node })
+        rig.until("fixes are written") { rig.phones.getValue("a").state.phones.all { it.doing == Doing.FIX } }
+        rig.done(job, "a", "b", "c")
+        val view = rig.phones.getValue("a").view(job)
+        assertEquals(JobEvent.FixKept(1, view.done!!, 1, "b"), view.races.single().kept)
+        assertEquals("good()\nkeep()\n", view.bundle!!.files["app.js"])
+        assertEquals("b", view.proofs.last().by, "proved on the phone that made it")
+        assertEquals("found it", view.races.single().built.getValue(1).note)
+        assertEquals(listOf(LaneState.CANCELLED, LaneState.PASSED, LaneState.CANCELLED), rig.phones.getValue("a").state.lanes(job).map { it.state })
+        assertTrue(rig.sent<CrewMsg.Cancel>("a", "c").isNotEmpty())
+        delay(120_000)
+        assertEquals(a.asked.size - 1, a.finished, "the Lead's own lane stopped writing")
+        assertEquals(c.asked.size - 1, c.finished, "the other lane stopped writing")
+        rig.checkLogs("a", "b", "c")
+    }
+
+    @Test fun `when two pass together the smaller change wins`() = runTest {
+        // Both replies have the same length, so both lanes finish at the same moment.
+        val big = "=== app.js\n" + "a()\n".repeat(30) + "=== END"
+        val small = ("NOTE: " + "x".repeat(400)).take(big.length - patch("broken:total", "good()").length - 1) + "\n" + patch("broken:total", "good()").substringAfter("\n")
+        val rig = trio(ScriptModel("ma", answer = lanes("nothing", "", "")), ScriptModel("mb", answer = lanes("", big, "")), ScriptModel("mc", answer = lanes("", "", small.padEnd(big.length))))
+        val job = rig.phones.getValue("a").engine.ask(REQUEST, "en")
+        rig.done(job, "a")
+        val race = rig.phones.getValue("a").view(job).races.single()
+        assertEquals(2, race.proofs.values.count { it.pass }, "both passed before one was kept")
+        assertEquals(2, race.kept!!.lane)
+    }
+
+    @Test fun `without a winner the next round starts from the best candidate`() = runTest {
+        val rounds = script("broken:total broken:each") { req ->
+            val now = req.messages[0].text
+            when {
+                "broken:total broken:each" in now && req.strategy == 0 -> "=== app.js\nbroken:total broken:row\nbroken:each\n=== END"
+                "broken:total broken:each" in now -> "=== app.js\nbroken:each alone\n=== END"
+                else -> "=== app.js\ngood()\n=== END"
+            }
+        }
+        val rig = trio(ScriptModel("ma", answer = rounds), ScriptModel("mb", answer = rounds), ScriptModel("mc", answer = rounds))
+        val job = rig.phones.getValue("a").engine.ask(REQUEST, "en")
+        rig.done(job, "a")
+        val v = rig.phones.getValue("a").view(job)
+        assertEquals(2, v.races.size)
+        assertEquals("broken:each alone\n", v.versions.getValue(v.races[1].from).files["app.js"])
+    }
+
+    @Test fun `phones without a model race with the Lead's`() = runTest {
+        val rig = trio(ScriptModel("cloud", answer = lanes("nothing", patch("broken:total", "good()"), "nothing")))
+        val job = rig.phones.getValue("a").engine.ask(REQUEST, "en")
+        rig.done(job, "a")
+        assertEquals("b", rig.phones.getValue("a").view(job).races.single().kept!!.by)
+        val thinks = rig.net.sent.map { it.msg }.filterIsInstance<CrewMsg.Think>()
+        assertTrue(thinks.any { "broken:total" in it.messages[0].text })
+    }
+
+    // ---- Takeover ----
+
+    /** Runs a job with a failed proof and a race, kills the Lead after [entries] entries, returns how the rest looks. */
+    private suspend fun TestScope.killLeadAfter(entries: Int, sessionsEnd: Boolean): Pair<Rig, String> {
+        fun model(n: String) = ScriptModel(n, answer = script("broken:total") { if (it.strategy == 1) patch("broken:total", "good()") else "=== app.js\nbroken:total still\n=== END" })
+        val rig = trio(model("ma"), model("mb"), model("mc"))
+        val a = rig.phones.getValue("a")
+        var stored = 0
+        a.store.onAppend = { _, e -> stored = e.seq + 1; if (stored == entries) { a.store.dead = true; error("power off") } }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("$entries entries") { stored >= entries || a.view(job).over }
+        a.kill(sessionsEnd)
+        rig.until("finished without the Lead, $entries entries") { listOf("b", "c").all { rig.phones.getValue(it).view(job).over } }
+        return rig to job
+    }
+
+    @Test fun `the Lead may die after any step and the job still ends with one Done`() = runTest(timeout = kotlin.time.Duration.parse("5m")) {
+        val (whole, first) = killLeadAfter(1_000, true)
+        val length = whole.phones.getValue("a").log(first).size
+        assertTrue(length >= 12, "a race on three phones: $length entries")
+        var takeovers = 0
+        // The entry is stored on the dead phone and nobody else ever sees it. After 1 entry nobody else knows the job.
+        for (sessionsEnd in listOf(true, false)) for (n in 2..length) {
+            val (rig, job) = killLeadAfter(n, sessionsEnd)
+            val b = rig.phones.getValue("b"); val c = rig.phones.getValue("c")
+            val events = c.events(job)
+            assertEquals(1, events.count { it is JobEvent.Done }, "killed after $n: ${events.names()}")
+            assertEquals(b.log(job), c.log(job), "killed after $n")
+            val change = events.all<JobEvent.LeadChanged>()
+            assertEquals(listOf("a" to "c"), change.map { it.from to it.to }, "killed after $n")
+            assertTrue(rig.checkLogs("a", "b", "c") > 0)
+            takeovers += change.size
+        }
+        assertEquals(2 * (length - 1), takeovers)
+    }
+
+    @Test fun `the Lead may die in the middle of writing`() = runTest {
+        val rig = trio(ScriptModel("ma", msPerPiece = 400, answer = script()), ScriptModel("mb", answer = script()), ScriptModel("mc", answer = script()))
+        val a = rig.phones.getValue("a")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("writing") { a.state.code?.file == "index.html" }
+        a.kill(sessionsEnd = false)
+        val from = rig.now
+        rig.until("c leads") { rig.phones.getValue("c").state.lead == "c" }
+        assertTrue(rig.now - from in 4_000..9_000, "after the lease, ${rig.now - from} ms")
+        rig.done(job, "b", "c")
+        assertEquals(listOf("Pinned", "ChecksReady", "Planned", "LeadChanged", "Built", "Proved", "Done"), rig.phones.getValue("c").events(job).names())
+    }
+
+    @Test fun `the phone with the longest log takes over, not the highest id`() = runTest {
+        val rig = trio(ScriptModel("ma", msPerPiece = 400, answer = script()), ScriptModel("mb", answer = script()), ScriptModel("mc", answer = script()))
+        val a = rig.phones.getValue("a")
+        rig.net.silent += setOf("a", "c")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("b has the checks") { rig.phones.getValue("b").log(job).size >= 2 }
+        assertEquals(0, rig.phones.getValue("c").log(job).size)
+        a.kill(sessionsEnd = true)
+        rig.done(job, "b", "c")
+        assertEquals("b", rig.phones.getValue("b").events(job).all<JobEvent.LeadChanged>().single().to)
+    }
+
+    @Test fun `an old Lead that comes back steps down and drops its own tail`() = runTest {
+        val rig = Rig(this); val store = MemoryStore()
+        val a = rig.phone("a", ScriptModel("ma", answer = script()), 12_000, store)
+        val b = rig.phone("b", ScriptModel("mb", msPerPiece = 300, answer = script()), 8_000)
+        rig.connectAll(); rig.settled("a", "b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("planned") { b.events(job).names().contains("Planned") }
+        rig.net.cut("a", "b") // Both go on alone.
+        rig.until("a built more on its own") { a.log(job).size > 3 && a.log(job).last().term == a.log(job)[0].term }
+        rig.until("b took over") { b.log(job).any { it.event is JobEvent.LeadChanged } }
+        assertTrue(a.log(job)[3].hash != b.log(job)[3].hash, "the logs have parted")
+        rig.net.connect("a", "b")
+        rig.until("a follows") { a.state.lead == "b" && b.state.lead == "b" }
+        rig.done(job, "a", "b")
+        assertEquals(b.log(job), a.log(job))
+        assertEquals(1, a.events(job).count { it is JobEvent.Done })
+        rig.checkLogs("a", "b")
+    }
+
+    @Test fun `a follower that restarts remembers who leads`() = runTest {
+        val rig = pair(ScriptModel("ma", msPerPiece = 300, answer = script())); val a = rig.phones.getValue("a"); val old = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("checks are in") { old.log(job).size >= 2 }
+        old.kill(true); old.store.dead = false
+        val b = rig.phone("b", store = old.store, ram = 8_000)
+        rig.net.connect("a", "b")
+        rig.done(job, "a", "b")
+        assertEquals("a", b.state.lead)
+        assertEquals(0, a.events(job).all<JobEvent.LeadChanged>().size)
+        rig.checkLogs("a", "b")
+    }
+
+    @Test fun `a new Lead without a model proves what there is and then waits`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script("broken:total"))); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        b.driver.msPerCheck = 2_000
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("b tests") { b.driver.ran > 0 }
+        a.kill(sessionsEnd = true)
+        rig.until("b waits") { b.state.waiting[job] == NO_MODEL }
+        assertEquals(listOf("LeadChanged", "Proved"), b.events(job).names().takeLast(2))
+        assertEquals("b", b.view(job).proofs.single().by)
+        b.model = ScriptModel("mb", answer = script("broken:total"))
+        rig.done(job, "b")
+    }
+
+    @Test fun `a hot Lead hands over between two steps`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        a.thermal = 4
+        rig.done(job, "a", "b")
+        val events = a.events(job)
+        assertEquals(listOf("Pinned", "ChecksReady", "Planned", "Built", "LeadChanged", "Proved", "Done"), events.names(), "it finished its step first")
+        assertEquals("b", a.state.lead)
+        assertEquals(1, a.model!!.asked.count { it.kind == Ask.BUILD })
+        assertEquals("a", b.view(job).proofs.single().by)
+        rig.checkLogs("a", "b")
+    }
+
+    @Test fun `saying goodbye hands the job over at once`() = runTest {
+        val rig = pair(ScriptModel("ma", msPerPiece = 300, answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        a.engine.leave()
+        rig.until("b leads", 1_000) { b.state.lead == "b" }
+        rig.done(job, "b")
+        delay(60_000)
+        assertFalse(a.view(job).over, "the one who left does not do the work twice")
+        assertNotNull(a.state.waiting[job])
+        a.engine.retry(job)
+        rig.done(job, "a")
+    }
+
+    // ---- Two phones that meet ----
+
+    @Test fun `a phone that joins does not disturb work in progress`() = runTest {
+        val rig = Rig(this)
+        val a = rig.phone("a", ScriptModel("ma", msPerPiece = 100, answer = script()), 4_000)
+        val z = rig.phone("z", ScriptModel("mz", answer = script()), 16_000)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        rig.net.connect("a", "z")
+        rig.done(job, "a", "z")
+        assertEquals("a", z.state.lead)
+        assertEquals(1, a.model!!.asked.count { it.kind == Ask.BUILD })
+        assertEquals("z", a.view(job).proofs.single().by)
+        rig.checkLogs("a", "z")
+    }
+
+    @Test fun `when two working phones meet both jobs are finished by one crew`() = runTest {
+        val rig = Rig(this)
+        val a = rig.phone("a", ScriptModel("ma", msPerPiece = 100, answer = script()), 4_000)
+        val z = rig.phone("z", ScriptModel("mz", msPerPiece = 100, answer = script()), 16_000)
+        val first = a.engine.ask(REQUEST, "en"); val second = z.engine.ask("$REQUEST please", "en")
+        rig.until("both write") { a.state.code != null && z.state.code != null }
+        rig.net.connect("a", "z")
+        rig.done(first, "a", "z"); rig.done(second, "a", "z")
+        assertEquals(1, setOf(a.state.lead, z.state.lead).size)
+        for (job in listOf(first, second)) { assertEquals(a.log(job), z.log(job)); assertEquals(1, a.events(job).count { it is JobEvent.Done }) }
+        rig.checkLogs("a", "z")
+    }
+
+    // ---- Wishes of other phones ----
+
+    @Test fun `any phone can ask, change, stop, dispute and prove again`() = runTest {
+        val rig = trio(ScriptModel("cloud", msPerPiece = 100, answer = script())); val a = rig.phones.getValue("a"); val c = rig.phones.getValue("c")
+        val job = c.engine.ask(REQUEST, "hi-IN")
+        rig.until("a writes") { a.state.code != null }
+        assertEquals("hi-IN", a.view(job).lang)
+        c.engine.stop(job)
+        rig.until("stopped") { c.view(job).phase == JobPhase.STOPPED }
+        c.engine.retry(job)
+        rig.done(job, "a", "b", "c")
+        val proofs = c.view(job).proofs.size
+        c.engine.proveAgain(job)
+        rig.until("new proof") { c.view(job).proofs.size == proofs + 1 }
+        assertEquals("b", c.view(job).proofs.last().by)
+        c.engine.change(job, "Make it blue")
+        rig.until("changed") { c.view(job).requests.size == 2 && c.view(job).over }
+        assertEquals(JobPhase.DONE, c.view(job).phase)
+        delay(120_000)
+        assertEquals(proofs + 2, c.view(job).proofs.size, "each wish was granted once")
+        assertEquals(1, a.state.jobs.size)
+        assertEquals(setOf("a"), c.log(job).map { it.node }.toSet(), "only the Lead writes")
+        rig.checkLogs("a", "b", "c")
+    }
+
+    @Test fun `an app the Lead has never seen can be proved again and changed from its own phone`() = runTest {
+        val rig = Rig(this)
+        val a = rig.phone("a", ScriptModel("cloud", answer = script()), 12_000)
+        val b = rig.phone("b", ScriptModel("mb", answer = script()), 8_000)
+        val mine = b.engine.ask(REQUEST, "en"); val other = b.engine.ask("$REQUEST too", "en")
+        rig.done(mine, "b"); rig.done(other, "b")
+        val before = b.log(mine)
+        delay(5_000)
+        rig.connectAll(); rig.settled("a", "b")
+        delay(30_000)
+        assertTrue(a.state.jobs.isEmpty(), "finished apps stay private")
+        b.engine.proveAgain(mine)
+        rig.until("proved by the crew") { b.view(mine).proofs.size == 2 }
+        assertEquals(before, b.log(mine).take(before.size), "the log goes on, it does not fork")
+        b.engine.change(mine, "Make it blue")
+        rig.until("changed") { b.view(mine).requests.size == 2 && b.view(mine).phase == JobPhase.DONE }
+        assertEquals(a.log(mine), b.log(mine))
+        assertEquals(setOf(mine), a.state.jobs.keys, "the other app is still private")
+        rig.checkLogs("a", "b")
+    }
+
+    // ---- Trouble ----
+
+    @Test fun `a Prover that disappears is replaced`() = runTest {
+        for (ends in listOf(true, false)) {
+            val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+            b.driver.msPerCheck = 3_000
+            val job = a.engine.ask(REQUEST, "en")
+            rig.until("b tests") { b.driver.ran > 0 }
+            b.kill(ends)
+            rig.done(job, "a")
+            assertEquals("a", a.view(job).proofs.single().by)
+            assertEquals(listOf(Role.LEAD, Role.STAGE, Role.PROVER), a.state.phones.first().roles)
+        }
+    }
+
+    @Test fun `a Prover whose model fails does not stop the job`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb") { "I would rather not." }); val a = rig.phones.getValue("a")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a")
+        assertEquals("a", a.events(job).all<JobEvent.ChecksReady>().single().by)
+        assertEquals("b", a.view(job).proofs.single().by)
+    }
+
+    private fun entry(job: String, log: List<LogEntry>, event: JobEvent, node: String, term: Int) = LogEntry(job, log.size, term, 1, node, log.lastOrNull()?.hash ?: genesis(job), event)
+
+    @Test fun `strangers and liars get nothing done`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val evil = FakeLink(rig.net, "e")
+        rig.net.connect("a", "e"); rig.net.connect("b", "e")
+        delay(5_000)
+        val answers = ArrayList<CrewMsg>()
+        backgroundScope.launchCollect(evil) { answers += it }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("b has checks") { b.log(job).size >= 2 }
+
+        // No status, so not in the crew: ignored.
+        val app = AppBundle(mapOf("index.html" to "evil")); val before = b.driver.loaded.size
+        evil.send("b", CrewMsg.Prove("p1", job, app.hash, app, emptyList()))
+        evil.send("a", CrewMsg.Think("t1", "s", listOf(ModelMessage("user", "hi")), 0.0, 10, false))
+        evil.send("b", CrewMsg.Show(job, app.hash, app))
+        // A member that is not the Lead: work is refused, its log is not taken.
+        evil.send("a", CrewMsg.Status(NodeStatus("e", "E", "X", 1, 1, 80, false, 0))); evil.send("b", CrewMsg.Status(NodeStatus("e", "E", "X", 1, 1, 80, false, 0)))
+        evil.send("b", CrewMsg.Prove("p2", job, app.hash, app, emptyList()))
+        val log = b.log(job)
+        evil.send("b", CrewMsg.Log(listOf(entry(job, log, JobEvent.Stopped("evil"), "e", 50))))
+        evil.send("b", CrewMsg.Roster(99, "z", emptyList(), emptyMap()))
+        evil.send("b", CrewMsg.Status(NodeStatus("a", "fake", "X", 1, 1, 1, false, 6)))
+        rig.done(job, "a", "b")
+        assertFalse(app in b.driver.loaded || app in a.driver.loaded)
+        assertTrue(b.driver.loaded.size > before)
+        assertEquals(listOf("p2"), answers.filterIsInstance<CrewMsg.ProofMade>().map { it.re })
+        assertNotNull(answers.filterIsInstance<CrewMsg.ProofMade>().single().error)
+        assertTrue(answers.none { it is CrewMsg.Thought })
+        assertEquals("Phone a", b.state.phones.first { it.node == "a" }.name)
+        assertEquals(6, a.log(job).size)
+
+        // Forged additions to the Lead's log.
+        val full = a.log(job); val v = a.view(job)
+        val fakeProof = JobEvent.Proved(Proof(v.current.orEmpty(), "e", "E", v.live.map { CheckResult(it.id, true) }, Metrics(1)))
+        for (bad in listOf(
+            listOf(entry(job, full, JobEvent.Done(v.current!!), "e", 60)),
+            listOf(entry(job, full, JobEvent.Pinned("x".repeat(MAX_REQUEST + 1), sha256("x".repeat(MAX_REQUEST + 1))), "e", 60)),
+            listOf(entry(job, full, JobEvent.Pinned("new", sha256("old")), "e", 60)),
+            listOf(entry(job, full.dropLast(1), JobEvent.Stopped("x"), "e", 60)),
+            listOf(entry(job, full, fakeProof, "e", full.last().term)),
+            listOf(entry("../../etc", emptyList(), JobEvent.Pinned("x", sha256("x")), "e", 60)),
+            listOf(LogEntry(job, -1, 0, 1, "e", full.last().hash, fakeProof)),
+            listOf(LogEntry("../x", -1, 0, 1, "e", "", JobEvent.Pinned("x", sha256("x")))),
+            emptyList(),
+        )) evil.send("a", CrewMsg.Log(bad))
+        delay(10_000)
+        assertEquals(full, a.log(job)); assertEquals(1, a.store.jobs().size)
+    }
+
+    @Test fun `a wish for Done is a test run, never a Done`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        b.driver.msPerCheck = 2_000
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("b tests") { b.driver.ran > 0 }
+        val v = b.view(job)
+        assertEquals(4, v.log.size)
+        b.link.send("a", CrewMsg.Log(listOf(LogEntry(job, -1, 0, 1, "b", v.log.last().hash, JobEvent.Done(v.current!!)))))
+        delay(1_000)
+        assertEquals(4, a.log(job).size)
+        rig.done(job, "a")
+        assertEquals(listOf("Proved", "Done"), a.events(job).names().drop(4))
+    }
+
+    @Test fun `the Lead lends its model to two at once and no more`() = runTest {
+        val model = ScriptModel("ma", msPerPiece = 1_000) { "x".repeat(400) }
+        val rig = pair(model)
+        val answers = ArrayList<CrewMsg>()
+        val b = rig.phones.getValue("b")
+        backgroundScope.launchCollect(b.link) { answers += it }
+        delay(10)
+        repeat(3) { b.link.send("a", CrewMsg.Think("t$it", "s", listOf(ModelMessage("user", "hi")), 0.0, 10, false)) }
+        rig.until("answers") { answers.filterIsInstance<CrewMsg.Thought>().size == 3 }
+        val (good, refused) = answers.filterIsInstance<CrewMsg.Thought>().partition { it.error == null }
+        assertEquals(listOf("t2"), refused.map { it.re })
+        assertEquals(2, good.size); assertEquals(2, model.asked.size)
+    }
+}

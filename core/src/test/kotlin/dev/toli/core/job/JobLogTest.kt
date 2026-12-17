@@ -65,7 +65,7 @@ class JobLogTest {
             "unknown check" to ready.next(JobEvent.Disputed("c9", "", "a")), "huge text" to ready.next(JobEvent.Stopped("x".repeat(200_000))),
         )
         bad.forEach { (name, e) -> assertNotNull(ready.refuses(e), name) }
-        assertNotNull(ready.refuses(good.copy(term = -1)))
+        assertNotNull(ready.refuses(good.copy(term = -1))); assertNotNull(ready.refuses(good.copy(term = Int.MAX_VALUE, node = "b")))
         assertNotNull((ready + ready.next(JobEvent.LeadChanged("a", "b", ""), 3, "b")).let { it.refuses(it.next(built(v0), 2, "a")) }, "old term")
         assertNotNull(start.refuses(start.next(checks(c1))), "a job starts with its request")
         assertNotNull(start.refuses(start.next(pinned().copy(hash = sha256("other")))))
