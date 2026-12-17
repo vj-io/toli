@@ -67,7 +67,6 @@ class LocalModel(
     private val readMem: () -> Mem = { parseMeminfo(File("/proc/meminfo").readText()) },
 ) : ModelClient {
     private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences("toli_local_model", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val gate = Mutex() // fair: waiting generations run in the order they asked
     private var engine: Engine? = null
@@ -77,8 +76,9 @@ class LocalModel(
     /** Benchmark hooks: force a backend, or set the CPU thread count (null = the library's choice). */
     @Volatile var forceGpu: Boolean? = null
     @Volatile var threads: Int? = null
-    /** Keep a prefilled conversation per system prompt and copy it for each call. */
-    @Volatile var warm = false
+    /** Keep a prefilled conversation per system prompt and copy it for each call. CPU only: on the GPU it measured slower and gave different text. */
+    @Volatile var warm = true
+    @Volatile private var onGpu = false
     private val bases = LinkedHashMap<String, com.google.ai.edge.litertlm.Conversation>()
 
     override val name get() = "${spec.id} on this phone"
@@ -86,9 +86,19 @@ class LocalModel(
     val stats: StateFlow<LocalStats> get() = _stats
     val file: File get() = File(modelDir(app), spec.fileName)
 
-    /** Null until [selfTestGpu] ran for this model and app version; then whether the GPU passed and is faster. */
-    val gpuVerdict: Boolean? get() = verdictKey.let { if (prefs.contains(it)) prefs.getBoolean(it, false) else null }
-    private val verdictKey get() = "gpu_ok:${spec.id}:${BuildConfig.VERSION_CODE}"
+    /**
+     * Null until [selfTestGpu] ran for this model and app version; then whether the GPU passed and is faster. Kept in a file, read fresh
+     * each time, because the test runs in another process and SharedPreferences are cached per process.
+     */
+    val gpuVerdict: Boolean? get() = verdictFile.takeIf { it.exists() }?.let { runCatching { it.readText().trim() }.getOrNull() }?.let { it == "gpu" }
+    private val verdictFile get() = File(app.filesDir, "speed/${spec.id}-${BuildConfig.VERSION_CODE}")
+    val specId: String get() = spec.id
+    /** After a speed test that left no verdict (it died early or never started): not trusted. */
+    fun settleVerdict() { if (!verdictFile.exists()) writeVerdict("untrusted") }
+    private fun writeVerdict(v: String) {
+        verdictFile.parentFile!!.mkdirs()
+        val tmp = File(verdictFile.path + ".tmp"); tmp.writeText(v); check(tmp.renameTo(verdictFile))
+    }
 
     init {
         app.registerComponentCallbacks(object : ComponentCallbacks2 {
@@ -132,10 +142,10 @@ class LocalModel(
             samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = req.temperature, seed = 0),
             maxOutputToken = maxOut,
             enableResponseFormat = false,
-            prefillPrefaceOnInit = warm && history.isEmpty(),
+            prefillPrefaceOnInit = warm && !onGpu && history.isEmpty(),
         )
         val conv = try {
-            if (warm && history.isEmpty()) {
+            if (warm && !onGpu && history.isEmpty()) {
                 // The same system prompt comes back for every call of a role: keep its prefilled conversation and copy it.
                 val key = "$maxOut|${req.temperature}|$system"
                 if (bases.size >= 4 && key !in bases) bases.values.forEach { it.close() }.also { bases.clear() }
@@ -177,6 +187,7 @@ class LocalModel(
                 throw ModelError("The model could not be loaded on this phone.", retryable = true, cause = x)
             }
             engine = e
+            onGpu = useGpu
             e
         }
     }
@@ -203,10 +214,11 @@ class LocalModel(
      * a prompt of about 800 tokens, and the GPU is kept only if it finishes a typical call (that prompt plus [TYPICAL_OUT] tokens of
      * answer) sooner. Decode speed matters as much as prefill: one measured phone prefills faster on the GPU but decodes slower.
      */
-    suspend fun selfTestGpu(): Boolean {
+    suspend fun selfTestGpu(dieForTest: Boolean = false): Boolean {
         val copyOk = gate.withLock {
             closeEngine()
-            prefs.edit().putBoolean(verdictKey, false).commit() // a native crash during the GPU run then leaves "not trusted", not "unknown"
+            writeVerdict("untrusted") // written first: if this process dies in the GPU run, the file still says not trusted
+            if (dieForTest) android.os.Process.killProcess(android.os.Process.myPid())
             try { copyText(false).let { cpu -> cpu.isNotBlank() && cpu == copyText(true) } } catch (e: Exception) { false }
         }
         var use = false
@@ -218,7 +230,7 @@ class LocalModel(
                 use = callSeconds(gpu) < callSeconds(cpu)
             } catch (e: Exception) { use = false } finally { forceGpu = saved }
         }
-        prefs.edit().putBoolean(verdictKey, use).commit()
+        writeVerdict(if (use) "gpu" else "cpu")
         return use
     }
 
@@ -237,6 +249,9 @@ class LocalModel(
             }
         }
     }
+
+    /** Holds off every generation while [block] runs, with the model unloaded, so two copies are never in memory. */
+    suspend fun <T> exclusive(block: suspend () -> T): T = gate.withLock { closeEngine(); block() }
 
     /** Unloads, loads again and runs a fixed prompt, so [stats] holds load time, speeds and memory for this phone. */
     suspend fun measure(prompt: String = MEASURE_PROMPT, maxTokens: Int = 96, keepLoaded: Boolean = false): LocalStats {
