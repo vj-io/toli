@@ -1,5 +1,6 @@
 package dev.toli.crew.link
 
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
@@ -10,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.net.InetAddress
 import java.net.ServerSocket
 
 @RunWith(AndroidJUnit4::class)
@@ -43,6 +45,17 @@ class PathsTest {
         assertFalse("quick but thin", Speed(4_000, 20.0).beats(safe))
     }
 
+    @Test fun onlyTheWifiSubnetCountsAsLan() {
+        fun same(a: String, b: String, prefix: Int) = LanPath.sameSubnet(InetAddress.getByName(a).address, InetAddress.getByName(b).address, prefix)
+        assertTrue(same("172.20.10.2", "172.20.10.14", 28))
+        assertFalse(same("172.20.10.2", "172.20.10.17", 28))
+        assertFalse(same("172.20.10.2", "192.168.49.1", 28))
+        assertFalse(same("172.20.10.2", "172.20.10.2", 0))
+        val lan = LanPath(ApplicationProvider.getApplicationContext())
+        assertTrue("control: this phone's own address", lan.isHere(InetAddress.getByName(lan.addresses().first())))
+        assertFalse("a Wi-Fi Direct address", lan.isHere(InetAddress.getByName("192.168.49.1")))
+    }
+
     @Test fun diallingFindsTheOneAddressThatAnswers() = runBlocking {
         val lan = LanPath(ApplicationProvider.getApplicationContext())
         val own = lan.addresses()
@@ -50,7 +63,10 @@ class PathsTest {
         assertTrue("Wi-Fi Direct is not the LAN: $own", own.none { it.startsWith("192.168.49.") })
         ServerSocket(0).use { server ->
             // 192.0.2.1 is reserved for documents and never answers.
-            lan.dial(listOf("192.0.2.1", own.first()), server.localPort, 1_500).let { assertNotNull(it); it!!.close() }
+            val start = SystemClock.elapsedRealtime()
+            lan.dial(listOf("192.0.2.1", own.first()), server.localPort, 3_000).let { assertNotNull(it); it!!.close() }
+            val ms = SystemClock.elapsedRealtime() - start
+            assertTrue("a dead address must not hold up a live one: $ms ms", ms < 1_000)
         }
         assertNull(lan.dial(listOf("192.0.2.1"), 47_999, 500))
         assertNull(lan.dial(emptyList(), 47_999, 500))
