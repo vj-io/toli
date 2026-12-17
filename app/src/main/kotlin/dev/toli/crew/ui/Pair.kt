@@ -1,0 +1,138 @@
+package dev.toli.crew.ui
+
+import android.content.ClipData
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.common.BitMatrix
+import com.google.zxing.qrcode.QRCodeWriter
+import dev.toli.crew.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun PairScreen(pairing: PairingUi, scanner: @Composable (Modifier) -> Unit, actions: CrewActions, onClose: () -> Unit) = Column(Modifier.fillMaxSize()) {
+    TopRow(onClose, label = stringResource(R.string.back), title = stringResource(if (pairing == PairingUi.Scanning || pairing is PairingUi.Joining) R.string.join_title else R.string.add_phone))
+    val side = Modifier.padding(horizontal = Space.l)
+    val wide = Modifier.fillMaxWidth()
+    TwoPane(Modifier.weight(1f), Space.l, start = {
+        when (pairing) {
+            PairingUi.Idle, PairingUi.Starting -> Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.pair_starting), Type.strong) }
+            is PairingUi.Showing -> Box(side.fillMaxWidth(), Alignment.Center) { QrCode(pairing.qr, Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f)) }
+            PairingUi.Scanning -> Box(side.fillMaxWidth().aspectRatio(1f).clip(Shapes.tile).background(Ink.ink).border(Edge.line, Ink.ink, Shapes.tile)) { scanner(Modifier.fillMaxSize()) }
+            is PairingUi.Joining -> Tile(side.fillMaxWidth(), Face.WORK) { Head(stringResource(R.string.joining, pairing.host)); Say(pairing.step) }
+            is PairingUi.Confirm -> {
+                Say(stringResource(R.string.confirm_with, pairing.name), modifier = side)
+                // Read out digit by digit, because the other person has to hear and compare it.
+                val spoken = pairing.code.toList().joinToString(" ")
+                Row(side.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }, Arrangement.spacedBy(Space.s)) {
+                    pairing.code.forEach { Tile(Modifier.weight(1f)) { Say("$it", Type.number.copy(fontSize = 60.sp, lineHeight = 64.sp), wide, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center) } }
+                }
+                Head(stringResource(R.string.confirm_question), side)
+            }
+            is PairingUi.Failed -> Tile(side.fillMaxWidth()) {
+                Badge(stringResource(R.string.problem), Face.PROBLEM)
+                Head(stringResource(R.string.pair_failed))
+                Say(pairing.why)
+            }
+        }
+    }, end = {
+        Column(side, Arrangement.spacedBy(Space.m)) {
+            when (pairing) {
+                PairingUi.Idle, PairingUi.Starting -> ScanButton(actions)
+                is PairingUi.Showing -> {
+                    Say(stringResource(R.string.pair_how), Type.strong)
+                    pairing.joined.forEach { Line(Face.DONE) { Say(stringResource(R.string.joined, it), Type.strong) } }
+                    if (pairing.joined.isNotEmpty()) DeskButton(stringResource(R.string.done), onClose, wide, Look.MAIN)
+                    CopyLink(pairing.qr)
+                    Say(stringResource(R.string.join_other), modifier = Modifier.padding(top = Space.m))
+                    ScanButton(actions)
+                }
+                PairingUi.Scanning -> { Say(stringResource(R.string.scan_how), Type.strong); PasteLink(actions) }
+                is PairingUi.Joining -> {}
+                is PairingUi.Confirm -> {
+                    DeskButton(stringResource(R.string.yes_same), { actions.confirmPair(true) }, wide, Look.MAIN)
+                    DeskButton(stringResource(R.string.no_different), { actions.confirmPair(false) }, wide)
+                }
+                is PairingUi.Failed -> { DeskButton(stringResource(R.string.show_new_code), actions::hostCrew, wide, Look.MAIN); ScanButton(actions) }
+            }
+        }
+    })
+}
+
+@Composable
+private fun ScanButton(actions: CrewActions) = DeskButton(stringResource(R.string.scan_code), actions::scanToJoin, Modifier.fillMaxWidth(), icon = R.drawable.ic_scan)
+
+@Composable
+private fun CopyLink(link: String) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    DeskButton(stringResource(R.string.copy_link), { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Toli", link))) } }, Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun PasteLink(actions: CrewActions) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    if (!open) return DeskButton(stringResource(R.string.paste_link), { open = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_paste)
+    var link by rememberSaveable { mutableStateOf("") }
+    LabelledField(link, { link = it }, stringResource(R.string.link), keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
+    DeskButton(stringResource(R.string.join), { actions.joinWith(link.trim()) }, Modifier.fillMaxWidth(), Look.MAIN, enabled = link.isNotBlank())
+}
+
+/** Draws [text] as a QR code with its four-module quiet zone. Encoding runs off the main thread. */
+@Composable
+fun QrCode(text: String, modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.qr_label)
+    val code by produceState<BitMatrix?>(null, text) { value = withContext(Dispatchers.Default) { qr(text) } }
+    Canvas(modifier.background(Color.White, Shapes.tile).border(Edge.line, Ink.ink, Shapes.tile).semantics { contentDescription = label }) {
+        val m = code ?: return@Canvas
+        val cell = (size.minDimension / m.width).toInt().toFloat() // whole pixels keep the edges sharp for a camera
+        val off = ((size.minDimension - cell * m.width) / 2).toInt().toFloat()
+        for (y in 0 until m.height) {
+            var x = 0
+            while (x < m.width) {
+                if (!m[x, y]) { x++; continue }
+                val from = x
+                while (x < m.width && m[x, y]) x++
+                drawRect(Color.Black, Offset(off + from * cell, off + y * cell), Size((x - from) * cell, cell))
+            }
+        }
+    }
+}
+
+fun qr(text: String): BitMatrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 4))
