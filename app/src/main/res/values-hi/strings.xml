@@ -186,7 +186,7 @@
     <string name="share">शेयर करें</string>
     <string name="try_again">फिर कोशिश करें</string>
     <string name="change_app">कुछ बदलें</string>
-    <string name="change_about">पास हुई जाँचें बनी रहेंगी और नए वर्शन पर फिर चलेंगी।</string>
+    <string name="change_about">साबित हुई जाँचें बनी रहेंगी और नए वर्शन पर फिर चलेंगी।</string>
     <string name="change_label">क्या अलग होना चाहिए?</string>
     <string name="change_send">बदलाव बनाओ</string>
 
@@ -265,9 +265,9 @@
     </plurals>
     <string name="log_built">%1$s ने वर्शन %2$s लिखा।</string>
     <string name="log_fix_built">राउंड %2$d में %1$s ने सुधार लिखा: वर्शन %3$s।</string>
-    <string name="log_proved">%1$s ने वर्शन %2$s टेस्ट किया। सभी %3$d जाँचें पास।</string>
-    <string name="log_proved_error">%1$s ने वर्शन %2$s टेस्ट किया। जाँचें पास हुईं, पर ऐप में गड़बड़ी आई।</string>
-    <string name="log_failed">%1$s ने वर्शन %2$s टेस्ट किया। %4$d में से %3$d जाँचें पास।</string>
+    <string name="log_proved">%1$s ने वर्शन %2$s टेस्ट किया। सभी %3$d जाँचें साबित।</string>
+    <string name="log_proved_error">%1$s ने वर्शन %2$s टेस्ट किया। जाँचें सही निकलीं, पर ऐप में गड़बड़ी आई।</string>
+    <string name="log_failed">%1$s ने वर्शन %2$s टेस्ट किया। %4$d में से %3$d जाँचें साबित।</string>
     <plurals name="log_race">
         <item quantity="one">राउंड %1$d: %2$d सुधार आज़माना है।</item>
         <item quantity="other">राउंड %1$d: %2$d अलग-अलग सुधार आज़माने हैं।</item>

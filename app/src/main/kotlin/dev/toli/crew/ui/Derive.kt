@@ -60,6 +60,7 @@ fun pack(wide: List<Boolean>): List<List<Int>> {
 /** The phones that are working right now, as far as the job's phase tells. */
 fun workers(s: CrewUiState): List<NodeId> {
     val job = s.job ?: return emptyList()
+    if (s.stuck && job.phase != Phase.PROVE) return emptyList()
     fun having(role: Role) = s.phones.filter { role in it.roles }.map { it.node }
     val now = when (job.phase) {
         Phase.CHECKS -> having(Role.PROVER)
@@ -68,8 +69,14 @@ fun workers(s: CrewUiState): List<NodeId> {
         Phase.FIX -> job.lanes.filter { l -> l.passed == null && job.lanes.none { it.kept } }.map { it.lane.node }.distinct().ifEmpty { listOfNotNull(s.lead) }
         Phase.DONE, Phase.STOPPED -> return emptyList()
     }
-    return now.ifEmpty { listOf(s.self) }
+    return now.ifEmpty { listOf(s.self) }.filter { n -> s.phones.none { it.node == n && it.away } }
 }
+
+/** The phone that has to write has nothing to write with. Testing goes on without a model. */
+val CrewUiState.stuck: Boolean get() = leads && (brain is BrainUi.Failed || brain == BrainUi.None)
+
+/** A phone of the crew that cannot be reached at the moment. */
+val PhoneUi.away get() = !isSelf && path == null
 
 /** The role a phone is acting in during [phase]; its first role when the phase needs none of its roles. */
 fun roleNow(roles: List<Role>, phase: Phase?): Role? = when (phase) {

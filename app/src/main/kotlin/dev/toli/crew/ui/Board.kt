@@ -61,7 +61,7 @@ import kotlinx.coroutines.delay
 
 /** What the board needs besides the job. [fresh] is true when this job was just sent off, so its tiles arrive one after another. */
 @androidx.compose.runtime.Immutable
-data class Crew(val phones: List<PhoneUi>, val lead: NodeId?, val leads: Boolean, val brain: BrainUi, val working: List<NodeId>, val step: Int?, val fresh: Boolean)
+data class Crew(val phones: List<PhoneUi>, val lead: NodeId?, val leads: Boolean, val brain: BrainUi, val stuck: Boolean, val working: List<NodeId>, val step: Int?, val fresh: Boolean)
 
 /** [job] comes without the code being written; that arrives through [writing], so a new piece of code redraws only the code tile. */
 @Composable
@@ -93,7 +93,7 @@ fun Board(
         HeaderTile(job, side.arrive(0, crew.fresh))
         CrewWire(crew.phones, crew.lead, job.phase, crew.working, job.checks.count { it.result != null }, onPhone, Modifier.arrive(1, crew.fresh))
         NowTile(job, crew, onModel, side.arrive(2, crew.fresh))
-        if (job.phase == Phase.BUILD && job.writingFile.isNotEmpty()) CodeTile(job.writingFile, writing, side)
+        if (job.phase == Phase.BUILD && job.writingFile.isNotEmpty() && !crew.stuck) CodeTile(job.writingFile, writing, side)
         if (job.phase == Phase.FIX && job.lanes.isNotEmpty()) Lanes(job.lanes, side)
         AppErrors(job, side)
     }, end = {
@@ -205,7 +205,7 @@ private fun NowTile(job: JobUi, crew: Crew, onModel: () -> Unit, modifier: Modif
     if (job.replay != null) return
     val tester = crew.phones.firstOrNull { Role.PROVER in it.roles && !it.isSelf }?.name
     val brain = crew.brain
-    if (crew.leads && (brain is BrainUi.Failed || brain == BrainUi.None)) return Tile(modifier.fillMaxWidth()) {
+    if (crew.stuck) return Tile(modifier.fillMaxWidth()) {
         Badge(stringResource(R.string.problem), Face.PROBLEM)
         Say(if (brain is BrainUi.Failed) stringResource(R.string.model_failed, brain.why) else stringResource(R.string.model_gone), Type.strong)
         DeskButton(stringResource(R.string.model_title), onModel, look = Look.MAIN)

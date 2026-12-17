@@ -31,6 +31,8 @@ class DeriveTest {
         assertEquals("only lanes without a score still work", listOf(A), workers(state("job_fixing")))
         assertEquals("nobody works after the end", emptyList<String>(), workers(state("card_proven")))
         assertEquals("one phone does everything", listOf(A), workers(state("prover_solo")))
+        assertEquals("nobody writes without a model", emptyList<String>(), workers(state("job_no_model")))
+        assertEquals("a phone that cannot be reached does not work", emptyList<String>(), workers(state("phones_away")))
         assertEquals("a phone alone is the tester while it tests", Role.PROVER, roleNow(listOf(Role.LEAD, Role.STAGE, Role.PROVER), Phase.PROVE))
     }
 

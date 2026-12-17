@@ -124,8 +124,8 @@ private fun Screens(
     val addPhone = { over = Over.PAIR; actions.hostCrew() }
     val closePair = { if (s.pairing is PairingUi.Confirm) actions.confirmPair(false); close() }
 
-    val working = remember(s.phones, s.lead, job) { workers(s) }
-    val crew = Crew(s.phones, s.lead, s.leads, s.brain, working, runningStep, sent)
+    val working = remember(s.phones, s.lead, s.brain, job) { workers(s) }
+    val crew = Crew(s.phones, s.lead, s.leads, s.brain, s.stuck, working, runningStep, sent)
     val unknown = stringResource(R.string.a_phone)
     val names = remember(s.phones, job?.log) { names(s) }
     val name = { node: NodeId -> names[node] ?: "$unknown ${node.take(4)}" }

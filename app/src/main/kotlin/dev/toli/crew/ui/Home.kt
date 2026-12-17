@@ -124,8 +124,8 @@ private fun RequestTile(draft: MutableState<String>, voice: VoiceUi, ring: Ring,
 @Composable
 private fun BrainLine(brain: BrainUi, onModel: () -> Unit) {
     val words = brainWords(brain) ?: return
+    if (brain is BrainUi.Failed) Badge(stringResource(R.string.problem), Face.PROBLEM, Modifier.padding(top = Space.s))
     Row(Modifier.fillMaxWidth().heightIn(min = Space.touch).tap(stringResource(R.string.model_title), shape = Shapes.chip, onClick = onModel), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
-        if (brain is BrainUi.Failed) Badge(stringResource(R.string.problem), Face.PROBLEM)
         Say(words, Type.small.copy(color = Ink.ink), Modifier.weight(1f))
         Say(stringResource(R.string.change), Type.strong)
     }
