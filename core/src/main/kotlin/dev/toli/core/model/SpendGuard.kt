@@ -42,7 +42,7 @@ class SpendGuard(
         if (inner.local) { emitAll(inner.stream(req)); return@flow }
         val s = status()
         if (s.usd >= capUsd) {
-            throw ModelError("Spend limit reached: \$${"%.2f".format(s.usd)} of \$${"%.2f".format(capUsd)} used. Raise the limit in Settings to continue.", retryable = false)
+            throw ModelError("Spend limit reached: \$${"%.2f".format(s.usd)} of \$${"%.2f".format(capUsd)} used. To go on, raise the limit under Cloud model in Choose a model.", retryable = false)
         }
         var sawChars = 0
         var ended = false

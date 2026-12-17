@@ -15,6 +15,8 @@ import dev.toli.crew.ui.PairingUi
 import dev.toli.crew.ui.Phase
 import dev.toli.crew.ui.PhoneUi
 import dev.toli.crew.ui.VoiceUi
+import dev.toli.crew.ui.firstEndAfter
+import dev.toli.crew.ui.lastRequestAt
 
 /** The few sentences the controller writes itself. A test passes its own. */
 fun interface LaneWords { fun of(state: LaneState): String }
@@ -66,12 +68,13 @@ private fun JobView.ui(now: EngineState, replay: Int?, words: LaneWords): JobUi 
     val e = if (step == null) now else now.copy(jobs = mapOf(id to view), partial = emptyMap(), code = null, waiting = emptyMap())
     val names = log.mapNotNull { (it.event as? dev.toli.core.job.JobEvent.Proved)?.proof }.associate { it.by to it.device } + now.phones.associate { it.node to it.name }
     val code = e.code?.takeIf { it.job == id }
+    val since = lastRequestAt(view.log)
     return JobUi(
         id = id, request = view.request, requestHash = view.requests.lastOrNull()?.hash.orEmpty(), title = view.title, phase = Phase.valueOf(view.phase.name),
         plan = view.plan, writing = code?.tail.orEmpty(), writingFile = code?.file.orEmpty(),
         checks = e.checks(id).map { CheckRow(it.check, it.running, it.result, it.by?.let(names::get)) },
         version = view.current, round = view.races.lastOrNull()?.round ?: 0,
         lanes = e.lanes(id).map { LaneUi(it.lane, names[it.lane.node].orEmpty(), words.of(it.state), it.passed, it.of, it.kept) },
-        proofs = view.proofs, log = log, why = view.stopped ?: e.waiting[id], startedAt = view.startedAt, endedAt = view.endedAt, replay = step,
+        proofs = view.proofs, log = log, why = view.stopped ?: e.waiting[id], startedAt = since, endedAt = view.endedAt?.let { firstEndAfter(view.log, since) ?: it }, replay = step,
     )
 }

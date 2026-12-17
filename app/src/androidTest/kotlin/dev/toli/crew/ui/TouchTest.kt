@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -32,6 +33,9 @@ import dev.toli.crew.GalleryActivity
 import dev.toli.crew.R
 import dev.toli.crew.Samples
 import dev.toli.crew.actions
+import dev.toli.crew.model.Brain
+import dev.toli.crew.model.BrainStore
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -60,6 +64,45 @@ class TouchTest : OnScreen() {
     @Test fun everyCheckOfAJobOpens() {
         open("job_fixing")
         Samples.all.getValue("job_fixing").state.job!!.checks.forEach { press(it.check.title); assertEquals(it.check.title, 1, shown(s(R.string.check_wrong))); back() }
+    }
+
+    // ---- What a review found ----
+
+    @Test fun aPausedJobGoesOnHere() {
+        open("job_paused")
+        press(s(R.string.go_on_here))
+        expect("retryJob()")
+        open("job_no_model")
+        assertEquals("without a model the way on is to choose one", 0, shown(s(R.string.go_on_here)))
+    }
+
+    @Test fun aDoneJobOffersNoDisputeThatWouldBeRefused() {
+        open("card_stopped")
+        press(share); assertEquals("a stopped job still takes one", 1, shown(s(R.string.check_wrong)))
+        open("card_proven")
+        press(share); assertEquals(0, shown(s(R.string.check_wrong)))
+        assertEquals("the check is open", 1, shown(s(R.string.check_n_of, 1, 6)))
+    }
+
+    @Test fun theSpendLimitIsSavedAndCountsAtOnce() {
+        val store = BrainStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        val was = listOf(store.brain, store.baseUrl, store.modelName, store.spendCapUsd)
+        try {
+            store.brain = Brain.LOCAL
+            open("model_failed")
+            type("25", s(R.string.spend_limit)); press(s(R.string.spend_limit_save))
+            assertEquals(25.0, store.spendCapUsd, 0.0)
+            expect()
+            store.brain = Brain.CLOUD; store.baseUrl = "https://models.example/v1"; store.modelName = "m1"
+            type("7.5", s(R.string.spend_limit)); press(s(R.string.spend_limit_save))
+            assertEquals(7.5, store.spendCapUsd, 0.0)
+            expect("setCloudModel(https://models.example/v1, m1, )")
+            type("ten", s(R.string.spend_limit))
+            find(named(s(R.string.spend_limit_save)) and hasClickAction()).assertIsNotEnabled()
+            assertEquals(1, shown(s(R.string.spend_limit_bad)))
+        } finally {
+            store.brain = was[0] as Brain; store.baseUrl = was[1] as String; store.modelName = was[2] as String; store.spendCapUsd = was[3] as Double
+        }
     }
 
     // ---- Before and after ----

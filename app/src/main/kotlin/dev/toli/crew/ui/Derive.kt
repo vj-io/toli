@@ -4,6 +4,7 @@ import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.crew.Doing
 import dev.toli.core.crew.Role
+import dev.toli.core.job.JobEvent
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.Proof
 
@@ -136,6 +137,12 @@ fun phoneName(device: String) = device.replace(Regex(" \\([^()]*\\)$"), "").ifBl
 fun short(hash: Hash) = hash.take(7)
 
 fun number(v: Double): String = v.toBigDecimal().stripTrailingZeros().toPlainString()
+
+/** When the newest request came in. A change or "Go on" starts the count again, so an example app that is days old does not show days. */
+fun lastRequestAt(log: List<LogEntry>): Long = log.lastOrNull { it.event is JobEvent.Pinned }?.at ?: log.firstOrNull()?.at ?: 0
+
+/** The first end after [since]. A later "Test again" does not make the job take longer. */
+fun firstEndAfter(log: List<LogEntry>, since: Long): Long? = log.firstOrNull { it.at >= since && (it.event is JobEvent.Done || it.event is JobEvent.Stopped) }?.at
 
 /** "add-expense#2" reads as "add expense 2". */
 fun plainId(id: String) = id.replace(Regex("[-_#]+"), " ").trim()

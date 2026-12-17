@@ -187,6 +187,7 @@ object Samples {
         "job_solo_loading" to Sample(of(solo, brain = BrainUi.Loading("Gemma 4 E2B"), job = job(Phase.CHECKS, emptyList(), title = ""))),
         "job_no_model" to Sample(of(solo, brain = BrainUi.Failed("The limit or credit of the model service is used up. Try again later or choose another model."), job = job(Phase.BUILD))),
         "job_waiting" to Sample(of(leadOf2.map { it.copy(doing = if (it.isSelf) "Waiting" else "Showing the app") }, job = job(Phase.FIX, failed, v1, round = 1, proofs = listOf(bad), why = NO_MODEL))),
+        "job_paused" to Sample(of(solo, job = job(Phase.BUILD, rows(0), why = "You left the crew that was working on this."))),
         "job_lane_testing" to Sample(of(leadOf2.map { it.copy(doing = "Trying a fix") }, job = job(Phase.FIX, failed, v1, round = 1, lanes = listOf(lanes2[0].copy(state = "Testing the fix", passed = 2, of = 6), lanes2[1].copy(state = "Not fixed yet")), proofs = listOf(bad)))),
         "job_long" to Sample(of(listOf(leadOf2[0].copy(name = LONG_NAME), leadOf2[1].copy(name = LONG_NAME)), job = job(Phase.FIX, failed, v1, request = REQUEST_LONG, round = 1, lanes = lanes2.map { it.copy(phone = LONG_NAME) }, proofs = listOf(bad)))),
         "job_follow" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.CHECKS, emptyList(), title = ""))),

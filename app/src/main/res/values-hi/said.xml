@@ -105,8 +105,8 @@
         <item>मॉडल सेवा ने समय पर जवाब नहीं दिया।</item>
         <item>No network connection to the model service.</item>
         <item>मॉडल सेवा तक इंटरनेट नहीं पहुँच रहा।</item>
-        <item>Spend limit reached: $%1$s of $%2$s used. Raise the limit in Settings to continue.</item>
-        <item>खर्च की लिमिट पूरी हुई: $%2$s में से $%1$s खर्च। आगे बढ़ने के लिए लिमिट बढ़ाएँ।</item>
+        <item>Spend limit reached: $%1$s of $%2$s used. To go on, raise the limit under Cloud model in Choose a model.</item>
+        <item>खर्च की लिमिट पूरी हुई: $%2$s में से $%1$s खर्च। आगे बढ़ने के लिए मॉडल चुनें में, क्लाउड मॉडल के नीचे लिमिट बढ़ाएँ।</item>
 
         <!-- Model on the phone -->
         <item>The model on this phone needs a user message to answer.</item>

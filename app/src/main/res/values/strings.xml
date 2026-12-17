@@ -320,4 +320,11 @@
     <string name="run_about_sensors">Only while it is open. The app has no network, so nothing it records can leave this phone. It starts again with the sensors on.</string>
     <string name="run_allow">Allow this time</string>
     <string name="cap_both">camera and the microphone</string>
+
+    <!-- A paused job, and the spend limit of the cloud model -->
+    <string name="go_on_here">Go on here</string>
+    <string name="spend_limit">Spend limit in US dollars</string>
+    <string name="spend_limit_about">The cloud model stops when this much is used.</string>
+    <string name="spend_limit_bad">Enter an amount, like 10</string>
+    <string name="spend_limit_save">Save limit</string>
 </resources>

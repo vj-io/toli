@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import dev.toli.core.crew.Role
 import dev.toli.core.job.CheckResult
+import dev.toli.core.job.JobEvent
+import dev.toli.core.job.LogEntry
 import dev.toli.crew.A
 import dev.toli.crew.O
 import dev.toli.crew.Samples
@@ -22,6 +24,20 @@ class DeriveTest {
         assertEquals(listOf(true, false, false), listOf("Testing the app", "Ready", "Showing the app").map { does -> testsHere(again, phones.map { it.copy(doing = if (it.isSelf) does else "Testing the app") }) })
         assertTrue("by name when the engine says nothing", testsHere(again, phones.map { it.copy(doing = "") }))
         assertTrue(!testsHere(job("card_again_other"), phones.map { it.copy(doing = "") }))
+    }
+
+    @Test fun timeCountsFromTheNewestRequest() {
+        fun at(min: Long, e: JobEvent) = LogEntry("j", 0, 1, min * 60_000, "a", "", e)
+        val pin = JobEvent.Pinned("Split the bill", "h")
+        val done = JobEvent.Done("v")
+        val example = listOf(at(0, pin), at(3, done))
+        assertEquals(0L, lastRequestAt(example))
+        assertEquals(3 * 60_000L, firstEndAfter(example, 0))
+        val day = 24 * 60L
+        val changed = example + listOf(at(2 * day, pin), at(2 * day + 4, done), at(3 * day, done))
+        assertEquals("a change starts the count again", 2 * day * 60_000, lastRequestAt(changed))
+        assertEquals("a later test does not make it longer", (2 * day + 4) * 60_000, firstEndAfter(changed, lastRequestAt(changed)))
+        assertEquals("still running", null, firstEndAfter(changed.dropLast(2), lastRequestAt(changed)))
     }
 
     @Test fun aPhoneIsCalledByItsName() {

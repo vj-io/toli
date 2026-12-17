@@ -60,13 +60,13 @@ fun WithDetail(job: JobUi, step: Int?, shot: suspend (Hash) -> ImageBitmap?, act
         AnimatedContent(shown, transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, label = "check") { open ->
             val bounds: @Composable (String) -> Modifier = { Modifier.sharedBounds(rememberSharedContentState(it), this@AnimatedContent, fadeIn(fade), fadeOut(fade), boundsTransform = { _, _ -> grow }) }
             if (open == null) kept.SaveableStateProvider("board") { content({ id = it }, bounds) }
-            else job.checks.indexOfFirst { it.check.id == open }.takeIf { it >= 0 }?.let { CheckDetail(job.checks[it], it, job.checks.size, step, shot, actions, close, bounds(open)) }
+            else job.checks.indexOfFirst { it.check.id == open }.takeIf { it >= 0 }?.let { CheckDetail(job.checks[it], it, job.checks.size, step, shot, actions.takeIf { job.phase != Phase.DONE && job.replay == null }, close, bounds(open)) }
         }
     }
 }
 
 @Composable
-private fun CheckDetail(row: CheckRow, index: Int, of: Int, step: Int?, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions, onClose: () -> Unit, bounds: Modifier) {
+private fun CheckDetail(row: CheckRow, index: Int, of: Int, step: Int?, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions?, onClose: () -> Unit, bounds: Modifier) {
     val face = faceOf(row)
     Column(Modifier.fillMaxSize().clearOfBar().padding(Space.l)) {
         Tile(Modifier.weight(1f, fill = false).then(bounds).fillMaxWidth(), if (face == Face.FIXED) Face.FIXED else Face.WAIT, PaddingValues(0.dp)) {
@@ -83,7 +83,8 @@ private fun CheckDetail(row: CheckRow, index: Int, of: Int, step: Int?, shot: su
                 if (face == Face.PROBLEM) ExpectedGot(row.result?.expected, row.result?.got)
                 row.by?.takeIf { row.result != null }?.let { Say(stringResource(R.string.tested_on, it), Type.small) }
                 row.result?.shot?.let { Shot(it, stringResource(R.string.screenshot_then), shot, Modifier.width(220.dp).heightIn(160.dp, 420.dp)) }
-                Dispute { actions.dropCheck(row.check.id, it); onClose() }
+                // Null [actions]: the job is done and the engine would refuse the dispute, or this is the past.
+                if (actions != null) Dispute { actions.dropCheck(row.check.id, it); onClose() }
             }
         }
     }

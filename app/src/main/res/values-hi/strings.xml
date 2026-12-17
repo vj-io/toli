@@ -320,4 +320,11 @@
     <string name="run_about_sensors">सिर्फ़ ऐप खुला रहने तक। ऐप को इंटरनेट नहीं मिलता, इसलिए वह जो रिकॉर्ड करे, वह इस फ़ोन से बाहर नहीं जा सकता। ऐप सेंसर के साथ फिर से शुरू होगा।</string>
     <string name="run_allow">इस बार इजाज़त दें</string>
     <string name="cap_both">कैमरा और माइक</string>
+
+    <!-- A paused job, and the spend limit of the cloud model -->
+    <string name="go_on_here">यहीं आगे बढ़ाएँ</string>
+    <string name="spend_limit">खर्च की लिमिट, US डॉलर में</string>
+    <string name="spend_limit_about">इतना खर्च होने पर क्लाउड मॉडल रुक जाएगा।</string>
+    <string name="spend_limit_bad">रकम लिखें, जैसे 10</string>
+    <string name="spend_limit_save">लिमिट सेव करें</string>
 </resources>
