@@ -2,7 +2,9 @@ package dev.toli.crew.runtime
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -20,6 +22,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.FrameMetrics
+import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -34,6 +37,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.FrameLayout
+import androidx.annotation.RequiresApi
 import androidx.core.graphics.createBitmap
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebStorageCompat
@@ -125,21 +129,61 @@ class WebAppDriver(context: Context) : AppDriver {
         this.bundle = bundle
         frames = 0; slow = 0
         try {
-            loadMs = try { open(bundle) } catch (e: Broken) { if (!e.bySystem) throw e; again(e); open(bundle) }
+            var n = 1
+            while (true) try { loadMs = open(bundle); break } catch (e: Broken) { if (!e.bySystem || n++ == TRIES) throw e; again(e) }
             LoadReport(loadMs, page().errors())
         } catch (e: Broken) {
+            val said = said(e)
             recover(e)
-            throw AppLoadException(e.said)
+            throw AppLoadException(said)
         }
     }
 
-    /** Android may stop the page because the whole phone is short of memory. That says nothing about the app, so it gets a second chance. */
-    private suspend fun again(e: Broken) { recover(e); delay(SECOND_CHANCE) }
+    /** Android may stop the page because the whole phone is short of memory. That says nothing about the app, so the app is tried again when there is room. */
+    private suspend fun again(e: Broken) {
+        Log.w("Toli", "Trying the app again. " + said(e))
+        recover(e)
+        delay(PAUSE)
+        withTimeoutOrNull(ROOM_LIMIT) { while (memory().lowMemory) delay(100) }
+    }
 
-    override suspend fun run(check: Check): Outcome = onMain { attempt(check, last = false) ?: checkNotNull(attempt(check, last = true)) }
+    private fun memory() = ActivityManager.MemoryInfo().also(app.getSystemService(ActivityManager::class.java)::getMemoryInfo)
 
-    /** Null when Android stopped the page and this was not the [last] attempt. */
-    private suspend fun attempt(check: Check, last: Boolean): Outcome? {
+    /** For a page that was stopped from outside: what the phone recorded and measured. What is not known is called so. */
+    private suspend fun said(e: Broken): String {
+        if (!e.bySystem) return e.said
+        val (why, page) = if (Build.VERSION.SDK_INT >= 30) record(e.at) else NO_RECORD
+        val m = memory()
+        val toli = withContext(Dispatchers.Default) { Debug.getPss() } / 1024
+        return "$why. The whole browser process ended, not only the page. Memory: app $page, Toli $toli MB, phone ${m.availMem shr 20} MB free of ${m.totalMem shr 20} MB"
+    }
+
+    /** The phone's own record of the end of the browser process: the reason, and the memory it last used. The record comes a moment after the end. */
+    @RequiresApi(30)
+    private suspend fun record(at: Long): Pair<String, String> {
+        val exit = withTimeoutOrNull(RECORD_LIMIT) {
+            var found: ApplicationExitInfo? = null
+            while (found == null) {
+                found = app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(app.packageName, 0, 8)
+                    .firstOrNull { "sandboxed" in it.processName && it.timestamp > at - RECORD_LIMIT }
+                if (found == null) delay(POLL)
+            }
+            found
+        } ?: return NO_RECORD
+        val why = when {
+            exit.reason == ApplicationExitInfo.REASON_LOW_MEMORY -> "Android stopped the app because the phone was short of memory"
+            exit.reason == ApplicationExitInfo.REASON_SIGNALED -> "The app was stopped with signal ${exit.status}"
+            "isolated not needed" in exit.description.orEmpty() -> "The browser stopped the app, not Android, and gave no reason" // the record after terminate(), read on Android 15
+            else -> "Android stopped the app, reason ${exit.reason} (${exit.description})"
+        }
+        val used = maxOf(exit.rss, exit.pss)
+        return why to if (used > 0) "${used / 1024} MB" else "not measured by the phone"
+    }
+
+    override suspend fun run(check: Check): Outcome = onMain { (1..TRIES).firstNotNullOf { attempt(check, it) } }
+
+    /** Null when the page was stopped from outside and there is a try left. */
+    private suspend fun attempt(check: Check, n: Int): Outcome? {
         val bundle = checkNotNull(this.bundle) { "Load an app first." }
         val start = SystemClock.elapsedRealtime()
         var step = -1
@@ -159,8 +203,8 @@ class WebAppDriver(context: Context) : AppDriver {
         } catch (e: Failed) {
             failure = Failure(e.expected, e.got)
         } catch (e: Broken) {
-            if (e.bySystem && !last) { again(e); return null }
-            failure = Failure(if (step < 0) OPENS else check.steps[step].goal(), e.said)
+            if (e.bySystem && n < TRIES) { again(e); return null }
+            failure = Failure(if (step < 0) OPENS else check.steps[step].goal(), said(e) + if (e.bySystem) ". This happened $TRIES times in a row" else "")
             errors = page?.errors().orEmpty()
             recover(e)
         } finally {
@@ -478,7 +522,7 @@ class WebAppDriver(context: Context) : AppDriver {
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     dead.complete(
                         if (stuck) Broken(FROZE) else if (detail.didCrash()) Broken("The app crashed")
-                        else Broken("Android stopped the app, perhaps because it used too much memory", bySystem = true)
+                        else Broken(STOPPED, bySystem = true)
                     )
                     if (!turn.isLocked) main.post { if (page === this@Page) discard(this@Page) } // nobody is testing, so nobody else will clean up
                     return true
@@ -534,7 +578,7 @@ class WebAppDriver(context: Context) : AppDriver {
 
     private class Failure(val expected: String, val got: String)
     private class Failed(val expected: String, val got: String) : Exception(got)
-    private class Broken(val said: String, val bySystem: Boolean = false) : Exception(said)
+    private class Broken(val said: String, val bySystem: Boolean = false) : Exception(said) { val at = System.currentTimeMillis() }
 
     private companion object {
         const val PROFILE = "toli-prover"
@@ -551,8 +595,13 @@ class WebAppDriver(context: Context) : AppDriver {
         const val MAX_WAIT = 10_000
         const val MAX_SHOT = 720
         const val MAX_ERRORS = 20
-        const val SECOND_CHANCE = 500L
+        const val TRIES = 3
+        const val PAUSE = 500L
+        const val ROOM_LIMIT = 5_000L
+        const val RECORD_LIMIT = 1_000L
         const val OPENS = "The app opens"
+        const val STOPPED = "The app was stopped from outside"
+        val NO_RECORD = "$STOPPED and the phone recorded no reason" to "not measured by the phone"
         const val FROZE = "The app froze and did not answer for ${HANG_LIMIT / 1000} seconds"
         const val NEVER_OPENED = "The app did not finish opening in ${LOAD_LIMIT / 1000} seconds"
     }

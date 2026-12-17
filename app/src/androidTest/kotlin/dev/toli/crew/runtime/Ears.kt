@@ -15,8 +15,11 @@ internal class Ears : AutoCloseable {
     private val udp = DatagramSocket(0)
     private val tcp = ConcurrentHashMap<String, ServerSocket>()
     val heard = ConcurrentSkipListSet<String>()
-    private val self = NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback }
-        .flatMap { it.inetAddresses.asSequence() }.filterIsInstance<Inet4Address>().firstOrNull()?.hostAddress ?: "127.0.0.1"
+    private val own = NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback }
+        .flatMap { i -> i.inetAddresses.asSequence().filterIsInstance<Inet4Address>().map { i.name to it.hostAddress } }.toList()
+    private val self = own.firstOrNull()?.second ?: "127.0.0.1"
+    /** Names only, to explain a control that hears no UDP. */
+    val networks get() = own.map { it.first }
 
     init { thread(isDaemon = true) { runCatching { while (true) { udp.receive(DatagramPacket(ByteArray(1500), 1500)); heard += "udp" } } } }
 
