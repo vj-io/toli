@@ -109,7 +109,8 @@ class CrewEngine(
 
     // Jobs
     private val views = LinkedHashMap<String, JobView>()
-    private val paused = HashSet<String>()
+    /** Jobs that wait for the user of this phone, and why. */
+    private val paused = HashMap<String, String>()
     /** What the user of this phone wants from the Lead and has not yet seen in the log. */
     private val pending = ArrayList<LogEntry>()
     /** Jobs whose entries other phones have received from here. */
@@ -158,7 +159,7 @@ class CrewEngine(
 
     fun start() {
         scope.launch { load() }
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { link.inbox.collect { receive(it) } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { link.inbox.collect { attempt { receive(it) } } }
         scope.launch { link.peers.collect { peersChanged(it) } }
         scope.launch { while (true) { beat(); delay(beatMs) } }
     }
@@ -172,7 +173,7 @@ class CrewEngine(
     /** Goes on with a stopped job: the same checks and code, new rounds, new budget. */
     fun retry(job: String) {
         scope.launch {
-            if (paused.remove(job)) wake.trySend(Unit)
+            if (paused.remove(job) != null) wake.trySend(Unit)
             views[job]?.takeIf { it.stopped != null }?.let { want(job, it.requests.last()) }
         }
     }
@@ -194,7 +195,7 @@ class CrewEngine(
             val crew = sessions()
             crew.forEach { post(it, CrewMsg.Leave("left")) }
             left += crew
-            paused += views.values.filterNot { it.over }.map { it.id }
+            views.values.filterNot { it.over }.forEach { paused[it.id] = "You left the crew that was working on this." }
             takeLead(term, sync = false)
         }
     }
@@ -264,7 +265,7 @@ class CrewEngine(
         for (job in store.jobs()) {
             var view = JobView(job)
             for (e in attempt { store.read(job) }.getOrElse { emptyList() }) {
-                if (view.refuses(e) != null) { if (e.seq > 0) store.truncate(job, view.log.size); break }
+                if (view.refuses(e) != null) { if (e.seq > 0) attempt { store.truncate(job, view.log.size) }; break }
                 view += e
             }
             if (view.log.isNotEmpty()) views[job] = view
@@ -323,9 +324,14 @@ class CrewEngine(
             if (first > 0 && mayTruncate) post(from, CrewMsg.LogWant(job, 0))
             return false
         }
-        val view = mine.take(at).fold(JobView(job)) { v, e -> v + e }.extend(fresh).getOrElse { return false }
+        val shared = mine.take(at).fold(JobView(job)) { v, e -> v + e }
+        val view = shared.extend(fresh).getOrElse { return false }
         if (at < mine.size) store.truncate(job, at)
-        store.append(job, fresh)
+        try { store.append(job, fresh) } catch (e: Exception) { // Back to what is surely stored. The next entry shows the gap and fetches the rest.
+            if (at > 0) views[job] = shared else views -= job
+            attempt { store.truncate(job, at) }
+            throw e
+        }
         views[job] = view
         pending.removeAll { it.job == job && granted(it, view) }
         fresh.forEach { (it.event as? JobEvent.Proved)?.let { p -> partial -= p.proof.version } }
@@ -502,7 +508,7 @@ class CrewEngine(
             }
             for (v in views.values.filterNot { it.over || it.id in paused }) {
                 val last = v.log.last()
-                if (last.node != self && (last.event as? JobEvent.LeadChanged)?.to != self) append(v.id, JobEvent.LeadChanged(last.node, self, why.ifEmpty { "${nameOf(last.node)} is not here" }))
+                if (last.node != self && (last.event as? JobEvent.LeadChanged)?.to != self) attempt { append(v.id, JobEvent.LeadChanged(last.node, self, why.ifEmpty { "${nameOf(last.node)} is not here" })) }
             }
             pending.toList().also { pending.clear() }.forEach { grant(self, it) }
             beat()
@@ -518,7 +524,7 @@ class CrewEngine(
         val to = next.entries.first { Role.LEAD in it.value }.key
         if (to == self) { roles = next; return }
         val why = if (myModel() == null) "${nameOf(to)} has a model" else "${nameOf(self)} is hot or low on battery"
-        for (v in views.values.filterNot { it.over }) append(v.id, JobEvent.LeadChanged(self, to, why))
+        for (v in views.values.filterNot { it.over }) attempt { append(v.id, JobEvent.LeadChanged(self, to, why)) }
         val handover = CrewMsg.Roster(term + 1, to, members, next)
         sessions().forEach { post(it, handover) }
         follow(handover)
@@ -537,7 +543,7 @@ class CrewEngine(
             again.removeAll { views[it]?.over != true }
             var todo: Pair<JobView, Next>? = again.firstOrNull()?.let { views.getValue(it) }?.let { it to Next.Prove(it.current!!, crew.holder(Role.PROVER), null) }
             for (v in views.values.filterNot { it.over }.sortedBy { v -> v.log.last { it.event is JobEvent.Pinned }.at }) {
-                val next = if (v.id in paused) Next.Wait("You left the crew that was working on this.") else nextStep(v, crew, limits, spentOn(v))
+                val next = paused[v.id]?.let { Next.Wait(it) } ?: nextStep(v, crew, limits, spentOn(v))
                 if (next is Next.Wait) waiting[v.id] = next.why else if (todo == null) todo = v to next
             }
             publish()
@@ -564,7 +570,7 @@ class CrewEngine(
         when {
             count < MAX_TRIES && (e as? ModelError)?.retryable != false -> delay(1_000L * count)
             again.remove(job) -> tries -= job // The old verdict stays.
-            else -> append(job, JobEvent.Stopped(plain(e)))
+            else -> attempt { append(job, JobEvent.Stopped(plain(e))) }.onFailure { paused[job] = "This phone cannot store the next step: ${it.message}" }
         }
     }
 
@@ -873,7 +879,7 @@ class CrewEngine(
         publish()
     }
 
-    private fun keepBlob(bytes: ByteArray, hash: Hash): Boolean = (bytes.size <= MAX_BLOB && sha256(bytes) == hash).also { if (it) store.putBlob(bytes) }
+    private fun keepBlob(bytes: ByteArray, hash: Hash): Boolean = bytes.size <= MAX_BLOB && sha256(bytes) == hash && attempt { store.putBlob(bytes) }.isSuccess
 
     // ---- Plumbing ----
 

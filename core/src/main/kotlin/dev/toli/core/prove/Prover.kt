@@ -31,7 +31,7 @@ suspend fun AppDriver.prove(
             Outcome(CheckResult(check.id, false, 0, "the check runs", e.message?.take(200) ?: "it could not run"), null, emptyList())
         }
         errors += outcome.consoleErrors
-        val result = outcome.result.copy(checkId = check.id, shot = outcome.shot?.let(keep) ?: outcome.result.shot)
+        val result = outcome.result.copy(checkId = check.id, shot = outcome.shot?.let { attempt { keep(it) }.getOrNull() } ?: outcome.result.shot)
         onResult(result, outcome.shot)
         result
     }

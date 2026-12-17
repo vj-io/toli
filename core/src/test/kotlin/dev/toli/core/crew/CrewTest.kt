@@ -404,6 +404,16 @@ class CrewTest {
         assertTrue(takeovers in 1 until runs, "$takeovers of $runs gaps led to a takeover")
     }
 
+    @Test fun `a copy that cannot be stored is fetched again`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val b = rig.phones.getValue("b"); var full = 2
+        b.store.onAppend = { _, e -> if (e.event is JobEvent.Built && full-- > 0) error("No space left") }
+        val job = rig.phones.getValue("a").engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        assertTrue(full <= 0)
+        assertEquals(rig.phones.getValue("a").log(job), b.log(job))
+        assertEquals(b.log(job), b.store.read(job))
+    }
+
     @Test fun `a long log reaches a new phone in parts`() = runTest {
         var n = 0
         val filler = "// " + "y".repeat(190_000)

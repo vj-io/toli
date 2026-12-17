@@ -258,6 +258,23 @@ class OnePhoneTest {
         rig.checkLogs("a")
     }
 
+    @Test fun `full storage halts the job without spending more, and retry goes on`() = runTest {
+        val rig = Rig(this); val store = MemoryStore(); var full = true; val model = ScriptModel("m", answer = script())
+        val a = rig.phone("a", model, store = store)
+        store.onAppend = { _, e -> if (full && (e.event is JobEvent.Built || e.event is JobEvent.Stopped)) error("No space left") }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("told why") { "No space left" in a.state.waiting[job].orEmpty() }
+        val calls = model.asked.size
+        delay(60_000)
+        assertEquals(calls, model.asked.size)
+        assertEquals(a.view(job).log, store.read(job))
+        full = false
+        a.engine.retry(job)
+        rig.ended(a, job)
+        assertEquals(JobPhase.DONE, a.view(job).phase)
+        rig.checkLogs("a")
+    }
+
     /** The whole path with a failed proof and a fix, and after how many entries the phone restarts. */
     private suspend fun TestScope.crashAfter(entries: Int): Rig.Phone {
         val rig = Rig(this); val store = MemoryStore()
