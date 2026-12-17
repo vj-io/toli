@@ -66,7 +66,7 @@
 
     <!-- Model -->
     <string name="model_title">मॉडल चुनें</string>
-    <string name="model_about">मॉडल ही कोड लिखता है। इसे कभी भी बदल सकते हैं।</string>
+    <string name="model_about">कोड मॉडल लिखता है। टोली अपने सबसे अच्छे मॉडल से काम करती है, इसलिए आपकी बात टोली के किसी दूसरे फ़ोन के क्लाउड मॉडल तक जा सकती है।</string>
     <string name="model_phone">इसी फ़ोन पर</string>
     <string name="model_phone_about">एक बड़े डाउनलोड के बाद बिना इंटरनेट चलता है। थोड़ा धीमा है।</string>
     <string name="model_phone_about_size">%1$s GB के एक डाउनलोड के बाद बिना इंटरनेट चलता है। थोड़ा धीमा है।</string>

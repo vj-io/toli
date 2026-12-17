@@ -66,7 +66,7 @@
 
     <!-- Model -->
     <string name="model_title">Choose a model</string>
-    <string name="model_about">The model writes the code. You can change it at any time.</string>
+    <string name="model_about">The model writes the code. A crew uses its strongest model, so your request can go to the cloud model of another phone in the crew.</string>
     <string name="model_phone">On this phone</string>
     <string name="model_phone_about">Works without internet after one large download. Slower.</string>
     <string name="model_phone_about_size">Works without internet after one download of %1$s GB. Slower.</string>

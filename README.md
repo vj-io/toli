@@ -36,6 +36,8 @@ The phones talk to each other directly over Wi-Fi Direct and the local network, 
 - **Any OpenAI-compatible service.** Enter its address, a model name and a key. The key is stored encrypted on the phone. A spending limit stops calls when it is reached.
 - **On the phone.** Gemma 4 E2B or E4B through LiteRT-LM, chosen by the phone's memory. It works without internet after one download.
 
+A crew uses its strongest model. A request from a phone with its own on-phone model can therefore go to the cloud model of another phone in the crew. To keep everything on the phones, choose the on-phone model on every phone.
+
 Requests can be typed or spoken, in English or Hindi.
 
 ## Try it
