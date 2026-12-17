@@ -104,7 +104,7 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
     }
 
     /** Stops offering invitations. Phones that are in the crew stay. */
-    fun closePairing() {
+    @Synchronized fun closePairing() {
         _invite.value = null
         link.offer(null)
     }
@@ -246,15 +246,19 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
         group = null
     }
 
-    private fun fresh(): Invite {
+    /** Opens pairing with a new token, for the first phone and after each phone that used one. */
+    @Synchronized private fun fresh(token: String = newToken()): Invite {
         val raised = group?.takeIf { it.isOwner }
         val ticket = PairTicket(
-            name = link.identity.name, cert = link.identity.certHash, token = newToken(), port = door!!.localPort,
+            name = link.identity.name, cert = link.identity.certHash, token = token, port = door!!.localPort,
             addrs = lan.addresses(), direct = raised?.let { store.group(self) },
         )
         link.offer(ticket)
         return Invite(ticket, raised?.frequency ?: 0).also { _invite.value = it }
     }
+
+    /** The way in has changed. The token stays, so that a code somebody is scanning right now still works. */
+    @Synchronized private fun refresh() { _invite.value?.let { fresh(it.ticket.token) } }
 
     private suspend fun attach(peer: Member, kind: PathKind, socket: Socket, ticket: PairTicket?) {
         try {
@@ -301,7 +305,7 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
         while (true) {
             val c = crew ?: return
             val here = lan.addresses(); val heard = found.toMap()
-            if (here != mine && _invite.value != null) fresh()
+            if (here != mine) refresh()
             if (here != mine || heard != seen) { mine = here; seen = heard; nextTry.clear(); wait.clear() }
             val now = SystemClock.elapsedRealtime()
             val due = c.members.filter { it.node != self && dials(c, it) && !alive(it.node, PathKind.LAN) && now >= (nextTry[it.node] ?: 0) }
@@ -332,7 +336,7 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
                 state?.isOwner == true && state.ssid == store.group(self).ssid -> {
                     if (c.anchor != self || c.frequency != state.frequency) {
                         edit { it.copy(anchor = self, frequency = state.frequency) }
-                        if (_invite.value != null) fresh()
+                        refresh()
                     }
                     val friend = link.peers.value.values.firstOrNull { it.path == PathKind.WIFI_DIRECT }
                     if (friend != null && state.frequency == lan.routerFrequency && state.frequency < 2_500 && store.fiveBeside24 == null) tryFive(friend.node)
