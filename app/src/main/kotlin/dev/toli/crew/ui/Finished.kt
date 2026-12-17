@@ -181,13 +181,13 @@ private fun Witnesses(proofs: List<Proof>, shot: suspend (Hash) -> ImageBitmap?)
 @Composable
 private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChange: () -> Unit, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(Space.s)) {
     val wide = Modifier.fillMaxWidth()
-    @Composable fun Open(m: Modifier) = DeskButton(stringResource(R.string.open_app), { actions.runApp(job.id) }, m, Look.MAIN, R.drawable.ic_play)
+    @Composable fun Open(m: Modifier) = DeskButton(stringResource(R.string.open_app), { actions.runApp(job.id, null) }, m, Look.MAIN, R.drawable.ic_play)
     @Composable fun TestAgain(m: Modifier) = DeskButton(stringResource(R.string.test_again), actions::proveAgain, m, icon = R.drawable.ic_check)
     if (good) {
         if (LocalDensity.current.fontScale > 1.15f) { Open(wide); TestAgain(wide) }
         else Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) { Open(Modifier.weight(1f)); TestAgain(Modifier.weight(1f)) }
-        DeskButton(stringResource(R.string.add_to_home), { actions.pinApp(job.id) }, wide, icon = R.drawable.ic_pin)
-        DeskButton(stringResource(R.string.share), { actions.shareApp(job.id) }, wide, icon = R.drawable.ic_share)
+        DeskButton(stringResource(R.string.add_to_home), { actions.pinApp(job.id, null) }, wide, icon = R.drawable.ic_pin)
+        DeskButton(stringResource(R.string.share), { actions.shareApp(job.id, null) }, wide, icon = R.drawable.ic_share)
     } else {
         DeskButton(stringResource(R.string.try_again), actions::retryJob, wide, Look.MAIN, R.drawable.ic_again)
         // A change or a test run failed, but an earlier version was proven: that one can still be used.
@@ -197,7 +197,7 @@ private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChang
             DeskButton(stringResource(R.string.share_proven), { actions.shareApp(job.id, proven) }, wide, icon = R.drawable.ic_share)
         }
         if (job.version != null) {
-            DeskButton(stringResource(R.string.open_unproved), { actions.runApp(job.id) }, wide, icon = R.drawable.ic_play)
+            DeskButton(stringResource(R.string.open_unproved), { actions.runApp(job.id, null) }, wide, icon = R.drawable.ic_play)
             if (job.checks.isNotEmpty()) TestAgain(wide)
         }
     }
