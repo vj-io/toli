@@ -151,6 +151,8 @@
         <item>कनेक्शन टूट गया। जितना आया, वह सेव है। आगे बढ़ाने के लिए फिर कोशिश करें।</item>
         <item>The downloaded model is damaged (size or checksum differs). It was deleted; download it again.</item>
         <item>डाउनलोड हुआ मॉडल खराब निकला, इसलिए हटा दिया गया। फिर से डाउनलोड करें।</item>
+        <item>The download stopped: %1$s</item>
+        <item>डाउनलोड रुक गया: %1$s</item>
         <item>The download address refused access.</item>
         <item>डाउनलोड के पते ने इजाज़त नहीं दी।</item>
         <item>The model file was not found at the download address.</item>
