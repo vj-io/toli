@@ -237,11 +237,13 @@ How to work: $strategy
 
     private val PLACE = Regex("""\(([\w.-]+):(\d+)\)$""")
 
-    /** The line of code an error names, because a small model does not count lines. */
+    /** The line of code an error names, because a small model does not count lines, and what the error means where a small model was seen to miss it. */
     private fun lineOf(error: String, app: AppBundle): String {
         val (file, line) = PLACE.find(error)?.destructured ?: return ""
         val text = app.files[file]?.lines()?.getOrNull(line.toInt() - 1)?.trim()?.take(200)
-        return if (text.isNullOrEmpty()) "" else "\n  Line $line of $file is: $text"
+        if (text.isNullOrEmpty()) return ""
+        val meaning = if ("Assignment to constant variable" in error) "\n  A name declared with const cannot get a new value. Change its const to let." else ""
+        return "\n  Line $line of $file is: $text$meaning"
     }
 
     private val FIELDS = setOf("input", "number", "date")

@@ -57,6 +57,9 @@ class ReplyReaderTest {
     @Test fun `indentation does not matter and several blocks apply in order`() =
         assertEquals("function f() {\nreturn 2\n}\ng()\n", patched(block("return 1", "return 2") + block("f()", "g()")).bundle.files["app.js"])
 
+    @Test fun `talk between two blocks is left out`() = // a real answer of the model on the phone: first a block that changes nothing, then the cause, then the fix
+        assertEquals("function f() {\n    return 2\n}\nf()\n", patched(block("f()", "f()") + "The issue was that `f` gave the wrong number. I changed it.\n\n=== app.js\n" + block("    return 1", "    return 2")).bundle.files["app.js"])
+
     @Test fun `an empty replacement deletes lines`() = assertEquals("function f() {\n}\nf()\n", patched("<<<<<<< SEARCH\nreturn 1\n=======\n>>>>>>> REPLACE\n").bundle.files["app.js"])
 
     @Test fun `blocks that do not fit leave the file alone and name it`() {
