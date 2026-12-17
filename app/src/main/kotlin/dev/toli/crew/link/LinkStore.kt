@@ -1,8 +1,6 @@
 package dev.toli.crew.link
 
 import android.content.Context
-import android.os.Build
-import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -34,7 +32,7 @@ data class SavedCrew(val anchor: NodeId, val members: List<Member>, val frequenc
  * Identity, friends and last crew in one file that is encrypted with a key held by the Android Keystore and left out of backups.
  * The TLS key itself is not a Keystore key because the engine needs a plain key for TLS 1.3 on every supported Android version.
  */
-class LinkStore(context: Context, private val file: File = File(context.noBackupFilesDir, "link.bin")) : FriendBook {
+class LinkStore(context: Context, name: String, private val file: File = File(context.noBackupFilesDir, "link.bin")) : FriendBook {
     @Serializable
     private data class Saved(
         val key: String, val cert: String,
@@ -49,7 +47,6 @@ class LinkStore(context: Context, private val file: File = File(context.noBackup
     private var saved: Saved
 
     init {
-        val name = phoneName(context)
         val old = read()
         if (old != null) {
             saved = old
@@ -132,9 +129,5 @@ class LinkStore(context: Context, private val file: File = File(context.noBackup
         private fun random(n: Int) = String(CharArray(n) { LETTERS[rng.nextInt(LETTERS.size)] })
         private fun ByteArray.base64(): String = Base64.getEncoder().encodeToString(this)
         private fun String.unbase64(): ByteArray = Base64.getDecoder().decode(this)
-
-        /** The name the owner gave this phone in Settings, else the model. */
-        fun phoneName(context: Context): String =
-            Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.trim()?.take(40)?.ifEmpty { null } ?: Build.MODEL
     }
 }

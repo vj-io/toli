@@ -11,7 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
@@ -114,7 +113,6 @@ data class Hint(val title: String, val why: String, val intent: Intent)
 
 /** Only pages that exist on this phone and that Toli may open. Empty when nothing is left to do. */
 fun oemHints(context: Context): List<Hint> {
-    val self = Uri.fromParts("package", context.packageName, null)
     val hints = mutableListOf<Hint>()
     fun add(title: String, why: String, vararg intents: Intent) {
         val i = intents.firstOrNull { context.canOpen(it) } ?: return
@@ -123,7 +121,6 @@ fun oemHints(context: Context): List<Hint> {
     if (!context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)) add(
         "Let Toli run without battery limits",
         "Otherwise the phone can cut the crew link when the screen is off.",
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self),
         Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
     )
     val pages = AUTOSTART[Build.MANUFACTURER.lowercase()].orEmpty().map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
