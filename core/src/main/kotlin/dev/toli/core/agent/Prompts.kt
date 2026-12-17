@@ -117,9 +117,9 @@ Rules for the app:
 To change part of a file, copy the old lines exactly and give the new ones. Use as many blocks as you need:
 === app.js
 <<<<<<< FIND
-const each = total;
+saveButton.disabled = false;
 =======
-const each = total / people;
+saveButton.disabled = nameField.value.trim() === "";
 >>>>>>> REPLACE
 The lines under FIND must appear exactly once in the file. To replace a whole file or add one, write its complete text under the === line without any block.
 End the reply with:
