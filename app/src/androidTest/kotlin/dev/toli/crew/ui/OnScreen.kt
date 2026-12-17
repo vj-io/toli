@@ -113,7 +113,7 @@ abstract class OnScreen {
             if (n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(r) != true) return@forEach
             // The result itself does not say what is on the screen: it is laid out anew. So the text is measured here in the width it was given.
             val t = r.first().layoutInput
-            val full = TextMeasurer(t.fontFamilyResolver, n.layoutInfo.density, t.layoutDirection).measure(t.text, t.style, constraints = Constraints(maxWidth = n.size.width))
+            val full = TextMeasurer(t.fontFamilyResolver, n.layoutInfo.density, t.layoutDirection).measure(t.text, t.style, softWrap = t.softWrap, constraints = Constraints(maxWidth = n.size.width))
             texts++
             if (t.maxLines == Int.MAX_VALUE && full.size.height > n.size.height + 1) out += "cut text: ${t.text.text.take(50)}"
         }
