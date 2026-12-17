@@ -27,6 +27,7 @@
     <string name="home_hint">Describe the app in your own words</string>
     <string name="home_try">Or start from one of these</string>
     <string name="home_apps">Your apps</string>
+    <string name="example">Example</string>
     <string name="build_it">Build it</string>
     <string name="example_use">Use this request</string>
     <string name="example_split">Split hostel expenses with room-mates</string>
