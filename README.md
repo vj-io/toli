@@ -1,56 +1,76 @@
 # Toli: a developer crew made of phones
 
-**iQOO Builders Cup 2026 · Productivity track · Round 1 idea**
+**iQOO Builders Cup 2026 · Productivity track · Round 2 prototype**
 
-Toli (टोली, Hindi for "crew") turns the phones in a room into one developer workstation. You speak a request. One phone writes the code, one runs the app live, and one independently tests it on real hardware. Toli cannot say "done" without proof. Every phone that joins adds power.
+Toli (टोली, Hindi for "crew") builds small apps on phones, with no computer. You say what you need in your own words. One phone writes the app, one shows it running, one tests it. A phone that is alone does all three jobs. Toli says "done" only when a real phone has tapped and typed through every check and every check passed.
 
-[![Watch the Toli concept film](media/poster.jpg)](https://youtu.be/YTdntgObiXg)
+## Why
 
-**[Watch the 55-second concept film](https://youtu.be/YTdntgObiXg)** · **[Read the 8-slide deck (PDF)](media/toli-deck.pdf)** · [Film file](media/toli-concept-film.mp4)
+Most Indian homes own a phone and no computer (97% against 7%, Household Consumption Expenditure Survey 2023-24, as reported by Data for India; see [docs/SOURCES.md](docs/SOURCES.md)). AI tools that write software expect a laptop. They also stop when the model says "done", and nobody checks the result on a real device.
 
-> Toli is at the design stage. This repository holds the idea, the design documents, a deck and a concept film. Every screen in the film is a drawing with example data, not a running app. Product code is written during the Cup, from 16 December 2026.
+## How a job runs
 
-## The problem
+1. **The request is pinned.** Toli stores your exact words with their hash.
+2. **Checks come first.** Before any code exists, the testing phone turns the request into checks: what to tap, what to type, what must be on the screen. Each check quotes the words of the request that it tests. Expected numbers are worked out a second time without the first answer, and a check whose two answers differ is thrown away.
+3. **The lead phone writes the app.** It gets the names of the elements it must build. It never sees the checks.
+4. **The app runs in a closed box.** It has no network, no files and no contacts.
+5. **A phone tests it with real touches.** Not with script calls: the touches go through the same path as a finger, so a button covered by a note fails, as it would for you.
+6. **Failed checks start a race.** Each phone that has a model tries a different fix. The smallest change that passes every check wins. After three rounds without success Toli stops and says what is still wrong.
+7. **Done needs a proof.** The proof names the exact version, the phone, every result, load time, memory and heat. The job's log is a chain of hashes, so a changed line shows.
 
-- Most Indian households own a phone but no computer (97% against 7%, Household Consumption Expenditure Survey 2023-24, as reported by Data for India; see `SOURCES.md`).
-- AI coding tools assume a laptop. On Android, they are a remote control for a session running elsewhere, or a fragile Linux layer on one phone.
-- Existing phone coding apps stop when the model says "done". Nothing checks the result on a real device.
+You can drag a slider through the finished job and see every step again, run the checks again without any model, change the app in words, share it as one file, or pin it to the home screen.
 
-## What Toli does
+## What more phones add
 
-1. **Speak a request.** "Build an expense splitter for my hostel room."
-2. **Lead phone** plans the work and writes the code with any model, on the phone or in the cloud.
-3. **Stage phone** runs the app live and updates as the agent edits.
-4. **Prover phone** writes its own checks from your original request and runs them on real hardware, measuring speed and heat.
-5. **Proof before "done".** If a check fails, phones try different fixes at once and keep the one that passes. Every bug caught becomes a permanent test.
-
-## Why more phones make it better
-
-| Phones | What the crew can do |
+| Phones | What changes |
 |---|---|
-| 1 | Everything, one step at a time |
-| 2 | Build on one, test on the other |
-| 3 | Lead, live app and independent tester in parallel |
-| 4 or more | More fixes tried at once, tests split across phones, more screen sizes and Android versions covered, pooled memory for a larger offline model |
+| 1 | Everything works, one step after the other |
+| 2 | A phone that did not write the app tests it |
+| 3 | Writing, showing and testing on three phones |
+| more | More fixes tried at the same time, on more kinds of hardware |
 
-More phones mean more work done in parallel. They do not make a single step faster, and Toli does not claim that.
+The phones talk to each other directly over Wi-Fi Direct and the local network, with no server of ours in between. They pair with a QR code and four digits, over mutual TLS 1.3 with pinned keys. A link outlives its sockets: when one path breaks, the session goes on over the other. When the lead phone leaves, another phone takes over the job from the shared log. A phone without a model can borrow one from a phone that has it; the key never leaves the phone where it was entered.
 
-## What the phone does
+## Models
 
-- **On-device AI:** local models on the phone GPU, with a cloud model for hard steps.
-- **Voice:** spoken requests in Hindi and English.
-- **Camera and sensors:** tools that built apps can use, and that the Prover tests on real hardware.
-- **Phone-to-phone links:** QR pairing, Wi-Fi Direct and Bluetooth, no server.
-- **Heat and battery readings:** work moves away from hot or low phones.
+- **Any OpenAI-compatible service.** Enter its address, a model name and a key. The key is stored encrypted on the phone. A spending limit stops calls when it is reached.
+- **On the phone.** Gemma 4 E2B or E4B through LiteRT-LM, chosen by the phone's memory. It works without internet after one download.
 
-## Documents
+Requests can be typed or spoken, in English or Hindi.
 
-| File | What it covers |
+## Try it
+
+1. Install the APK from [Releases](https://github.com/vj-io/toli/releases) on a 64-bit phone with Android 10 or newer. Android asks for permission to install from your browser.
+2. Open a finished example. Drag the slider, then tap "Test again": your phone runs every check, without a model or a key.
+3. To build your own app, choose a model in the app.
+4. To add a phone, tap "Add a phone" on the first one and scan its code with the other.
+
+## Build it
+
+JDK 17 and the Android SDK (platform 36) are enough.
+
+```
+./gradlew :core:test            # logic, on any computer
+./gradlew :app:assembleRelease  # the APK
+```
+
+Tests on a phone: `./gradlew :app:connectedDebugAndroidTest`.
+
+## Measured, not promised
+
+| Page | What is in it |
 |---|---|
-| `SUBMISSION.md` | Paste-ready answers for the Round 1 form |
-| `PRD.md` | Product requirements |
-| `ARCHITECTURE.md` | How it works, with diagrams and message formats |
-| `DEMO_AND_PITCH.md` | Live demo script, pitch and judge questions |
-| `BUILD_PLAN.md` | Plan for 16 to 20 December and the 30-hour finale |
-| `CLAIMS.md` | What we may claim, and what is still a hypothesis |
-| `SOURCES.md` | References |
+| [docs/bench/link.md](docs/bench/link.md) | Speed, delay and recovery of the link between two phones |
+| [bench/README.md](bench/README.md) | 20 app requests, the rules of the benchmark and its results |
+
+## Repository
+
+| Path | Content |
+|---|---|
+| `core/` | Job log, crew, link, prompts, checks. Plain Kotlin, tested without Android |
+| `app/` | Screens, Wi-Fi paths, test driver, on-phone model |
+| `docs/CONTRACTS.md` | Who does what, and the rules that hold everywhere |
+| `docs/ATTRIBUTION.md` | Libraries, fonts and models by others |
+| `docs/round1/` | The idea as it was submitted in Round 1 |
+
+Toli's code was written for this contest from 17 December 2026, with AI coding tools. Earlier commits hold only the Round 1 documents. The [Round 1 concept film](https://youtu.be/YTdntgObiXg) shows drawings, not the app.
