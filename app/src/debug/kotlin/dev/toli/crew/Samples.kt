@@ -216,6 +216,10 @@ object Samples {
         "pair_joining" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "Checking the key of the other phone")), pair),
         "pair_joining_code" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "If OnePlus 10T shows the same four digits, tap Yes on that phone.", "4827")), pair),
         "pair_confirm" to Sample(of(solo, pairing = PairingUi.Confirm("OnePlus 10T", "4827")), pair),
+        "pair_ask" to Sample(of(solo), pair),
+        "pair_linking" to Sample(of(solo, pairing = PairingUi.Starting), Opening(Over.PAIR, linking = "OnePlus 10T")),
+        "pair_linked" to Sample(of(leadOf2), Opening(Over.PAIR, before = listOf(A))),
+        "pair_linked_two" to Sample(of(leadOf2 + phone(R3, LONG_NAME, false, Role.STAGE)), Opening(Over.PAIR, before = listOf(A))),
         "pair_failed" to Sample(of(solo, pairing = PairingUi.Failed("The code is too old. Show a new one on the other phone.")), pair),
 
         "phones" to Sample(of(leadOf3), Opening(Over.PHONES)),

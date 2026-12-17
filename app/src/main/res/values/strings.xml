@@ -195,9 +195,13 @@
     <!-- Adding a phone -->
     <string name="join_title">Join a crew</string>
     <string name="pair_starting">Getting the code ready</string>
+    <string name="pair_ask">Show a code for the other phone, or scan the code it shows.</string>
     <string name="pair_how">On the other phone, open Toli, tap “Add a phone”, then “Scan a code”.</string>
     <string name="qr_label">QR code for joining this crew</string>
     <string name="joined">%1$s joined</string>
+    <string name="linked">Linked</string>
+    <string name="linked_with">Linked with %1$s</string>
+    <string name="add_another">Add another phone</string>
     <string name="join_other">Is the code on the other phone?</string>
     <string name="scan_code">Scan a code</string>
     <string name="scan_how">Point the camera at the code on the other phone.</string>

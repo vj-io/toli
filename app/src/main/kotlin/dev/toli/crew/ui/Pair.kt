@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,8 +31,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -43,17 +46,48 @@ import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import dev.toli.crew.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** What the screen shows: the state of the pairing, or what came of it, because the state goes back to Idle when a phone has linked. */
+private enum class Show { STATE, LINKED, LINKING, ASK }
+
+/**
+ * Adding a phone, or joining one. [linked] are the phones that came while this screen was open. [linking] has compared its
+ * digits and is on its way. [joiner] is true on the phone that joins.
+ */
 @Composable
-fun PairScreen(pairing: PairingUi, scanner: @Composable (Modifier) -> Unit, actions: CrewActions, onClose: () -> Unit) = Column(Modifier.fillMaxSize()) {
-    TopRow(onClose, label = stringResource(R.string.back), title = stringResource(if (pairing == PairingUi.Scanning || pairing is PairingUi.Joining) R.string.join_title else R.string.add_phone))
+fun PairScreen(
+    pairing: PairingUi, linked: List<String>, linking: String?, joiner: Boolean, scanner: @Composable (Modifier) -> Unit, actions: CrewActions,
+    onYes: (String) -> Unit, onAgain: () -> Unit, onClose: () -> Unit,
+) = Column(Modifier.fillMaxSize()) {
+    TopRow(onClose, label = stringResource(R.string.back), title = stringResource(if (pairing == PairingUi.Scanning || joiner) R.string.join_title else R.string.add_phone))
+    val busy = pairing == PairingUi.Scanning || pairing is PairingUi.Joining || pairing is PairingUi.Confirm || pairing is PairingUi.Failed
+    val now = still()
+    val late by produceState(now) { delay(400); value = true } // a code that was just asked for arrives first, so the question does not flash up
+    val show = when {
+        busy -> Show.STATE
+        linked.isNotEmpty() -> Show.LINKED
+        linking != null -> Show.LINKING
+        pairing == PairingUi.Idle && late -> Show.ASK
+        else -> Show.STATE
+    }
     val side = Modifier.padding(horizontal = Space.l)
     val wide = Modifier.fillMaxWidth()
     TwoPane(Modifier.weight(1f), Space.l, last = true, start = {
-        when (pairing) {
-            PairingUi.Idle, PairingUi.Starting -> Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.pair_starting), Type.strong) }
+        when (show) {
+            Show.LINKED -> Tile(side.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Face.FIXED, PaddingValues(Space.l)) {
+                Badge(stringResource(R.string.linked), Face.FIXED)
+                linked.forEach { Head(stringResource(if (joiner) R.string.linked_with else R.string.joined, it)) }
+            }
+            Show.LINKING -> Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.joining, linking.orEmpty()), Type.strong) }
+            Show.ASK -> Say(stringResource(R.string.pair_ask), Type.strong, side)
+            Show.STATE -> {}
+        }
+        if (show == Show.STATE) when (pairing) {
+            PairingUi.Idle -> {}
+            PairingUi.Starting -> Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.pair_starting), Type.strong) }
             is PairingUi.Showing -> Box(side.fillMaxWidth(), Alignment.Center) { QrCode(pairing.qr, Modifier.widthIn(max = 380.dp).fillMaxWidth().aspectRatio(1f)) }
             PairingUi.Scanning -> Box(side.fillMaxWidth().aspectRatio(1f).clip(Shapes.tile).background(Ink.ink).border(Edge.line, Ink.ink, Shapes.tile)) { scanner(Modifier.fillMaxSize()) }
             is PairingUi.Joining -> {
@@ -73,8 +107,17 @@ fun PairScreen(pairing: PairingUi, scanner: @Composable (Modifier) -> Unit, acti
         }
     }, end = {
         Column(side, Arrangement.spacedBy(Space.m)) {
-            when (pairing) {
-                PairingUi.Idle, PairingUi.Starting -> ScanButton(actions)
+            when (show) {
+                Show.LINKED -> {
+                    DeskButton(stringResource(R.string.done), onClose, wide, Look.MAIN)
+                    DeskButton(stringResource(R.string.add_another), onAgain, wide, icon = R.drawable.ic_plus)
+                }
+                Show.ASK -> { DeskButton(stringResource(R.string.show_new_code), onAgain, wide, Look.MAIN); ScanButton(actions) }
+                Show.LINKING, Show.STATE -> {}
+            }
+            if (show == Show.STATE) when (pairing) {
+                PairingUi.Idle -> {}
+                PairingUi.Starting -> ScanButton(actions)
                 is PairingUi.Showing -> {
                     Say(stringResource(R.string.pair_how), Type.strong)
                     pairing.joined.forEach { Line(Face.DONE) { Say(stringResource(R.string.joined, it), Type.strong) } }
@@ -86,10 +129,10 @@ fun PairScreen(pairing: PairingUi, scanner: @Composable (Modifier) -> Unit, acti
                 PairingUi.Scanning -> { Say(stringResource(R.string.scan_how), Type.strong); PasteLink(actions) }
                 is PairingUi.Joining -> {}
                 is PairingUi.Confirm -> {
-                    DeskButton(stringResource(R.string.yes_same), { actions.confirmPair(true) }, wide, Look.MAIN)
+                    DeskButton(stringResource(R.string.yes_same), { onYes(pairing.name); actions.confirmPair(true) }, wide, Look.MAIN)
                     DeskButton(stringResource(R.string.no_different), { actions.confirmPair(false) }, wide)
                 }
-                is PairingUi.Failed -> { DeskButton(stringResource(R.string.show_new_code), actions::hostCrew, wide, Look.MAIN); ScanButton(actions) }
+                is PairingUi.Failed -> { DeskButton(stringResource(R.string.show_new_code), onAgain, wide, Look.MAIN); ScanButton(actions) }
             }
         }
     })
