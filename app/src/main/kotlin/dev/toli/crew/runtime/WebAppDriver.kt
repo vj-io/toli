@@ -149,13 +149,13 @@ class WebAppDriver(context: Context) : AppDriver {
 
     private fun memory() = ActivityManager.MemoryInfo().also(app.getSystemService(ActivityManager::class.java)::getMemoryInfo)
 
-    /** For a page that Android stopped: what the phone recorded and measured. What is not known is left out. */
+    /** For a page that was stopped from outside: what the phone recorded and measured. What is not known is called so. */
     private suspend fun said(e: Broken): String {
         if (!e.bySystem) return e.said
-        val (why, page) = if (Build.VERSION.SDK_INT >= 30) record(e.at) else ". The phone gave no reason" to ""
+        val (why, page) = if (Build.VERSION.SDK_INT >= 30) record(e.at) else NO_RECORD
         val m = memory()
         val toli = withContext(Dispatchers.Default) { Debug.getPss() } / 1024
-        return "${e.said}$why. The whole browser process ended, not only the page. Memory: ${page}Toli $toli MB, phone ${m.availMem shr 20} MB free of ${m.totalMem shr 20} MB"
+        return "$why. The whole browser process ended, not only the page. Memory: app $page, Toli $toli MB, phone ${m.availMem shr 20} MB free of ${m.totalMem shr 20} MB"
     }
 
     /** The phone's own record of the end of the browser process: the reason, and the memory it last used. The record comes a moment after the end. */
@@ -169,20 +169,20 @@ class WebAppDriver(context: Context) : AppDriver {
                 if (found == null) delay(POLL)
             }
             found
+        } ?: return NO_RECORD
+        val why = when {
+            exit.reason == ApplicationExitInfo.REASON_LOW_MEMORY -> "Android stopped the app because the phone was short of memory"
+            exit.reason == ApplicationExitInfo.REASON_SIGNALED -> "The app was stopped with signal ${exit.status}"
+            "isolated not needed" in exit.description.orEmpty() -> "The browser stopped the app, not Android, and gave no reason" // the record after terminate(), read on Android 15
+            else -> "Android stopped the app, reason ${exit.reason} (${exit.description})"
         }
-        val why = when (exit?.reason) {
-            null -> ". The phone gave no reason"
-            ApplicationExitInfo.REASON_LOW_MEMORY -> " because the phone was short of memory"
-            ApplicationExitInfo.REASON_SIGNALED -> ". The phone recorded signal ${exit.status} and no reason"
-            else -> ". The phone recorded reason ${exit.reason}" + exit.description?.let { " ($it)" }.orEmpty()
-        }
-        val used = exit?.run { maxOf(rss, pss) } ?: 0
-        return why to if (used > 0) "app ${used / 1024} MB, " else ""
+        val used = maxOf(exit.rss, exit.pss)
+        return why to if (used > 0) "${used / 1024} MB" else "not measured by the phone"
     }
 
     override suspend fun run(check: Check): Outcome = onMain { (1..TRIES).firstNotNullOf { attempt(check, it) } }
 
-    /** Null when Android stopped the page and there is a try left. */
+    /** Null when the page was stopped from outside and there is a try left. */
     private suspend fun attempt(check: Check, n: Int): Outcome? {
         val bundle = checkNotNull(this.bundle) { "Load an app first." }
         val start = SystemClock.elapsedRealtime()
@@ -522,7 +522,7 @@ class WebAppDriver(context: Context) : AppDriver {
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     dead.complete(
                         if (stuck) Broken(FROZE) else if (detail.didCrash()) Broken("The app crashed")
-                        else Broken("Android stopped the app", bySystem = true)
+                        else Broken(STOPPED, bySystem = true)
                     )
                     if (!turn.isLocked) main.post { if (page === this@Page) discard(this@Page) } // nobody is testing, so nobody else will clean up
                     return true
@@ -600,6 +600,8 @@ class WebAppDriver(context: Context) : AppDriver {
         const val ROOM_LIMIT = 5_000L
         const val RECORD_LIMIT = 1_000L
         const val OPENS = "The app opens"
+        const val STOPPED = "The app was stopped from outside"
+        val NO_RECORD = "$STOPPED and the phone recorded no reason" to "not measured by the phone"
         const val FROZE = "The app froze and did not answer for ${HANG_LIMIT / 1000} seconds"
         const val NEVER_OPENED = "The app did not finish opening in ${LOAD_LIMIT / 1000} seconds"
     }

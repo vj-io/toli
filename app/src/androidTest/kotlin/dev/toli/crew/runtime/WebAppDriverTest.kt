@@ -149,7 +149,7 @@ class WebAppDriverTest {
         val r = run(fixture("greedy.html"), Tap("go"), ExpectVisible("go")).result
         note("greedy: $r")
         assertFalse(r.pass)
-        assertTrue(r.got, listOf("The app crashed", "Android stopped the app", "The app froze and did not answer for 4 seconds").any(r.got!!::startsWith))
+        assertTrue(r.got, r.got == "The app crashed" || r.got == "The app froze and did not answer for 4 seconds" || "The whole browser process ended" in r.got!!)
         stillWorks()
     }
 
@@ -186,7 +186,7 @@ class WebAppDriverTest {
         val r = bad.await().result
         note("stopped: $r")
         assertEquals(listOf(false, 0, "The app keeps running"), listOf(r.pass, r.failedStep, r.expected))
-        val said = Regex("Android stopped the app.+ The whole browser process ended, not only the page\\. Memory: (app \\d+ MB, )?Toli (\\d+) MB, phone (\\d+) MB free of (\\d+) MB\\. This happened 3 times in a row").matchEntire(r.got!!)
+        val said = Regex("The browser stopped the app, not Android, and gave no reason\\. The whole browser process ended, not only the page\\. Memory: app (\\d+ MB|not measured by the phone), Toli (\\d+) MB, phone (\\d+) MB free of (\\d+) MB\\. This happened 3 times in a row").matchEntire(r.got!!)
         assertTrue(r.got, said != null && said.groupValues[2].toInt() > 20 && said.groupValues[3].toInt() in 1 until said.groupValues[4].toInt())
         stillWorks()
     }
