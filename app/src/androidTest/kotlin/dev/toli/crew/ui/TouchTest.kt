@@ -117,6 +117,7 @@ class TouchTest : OnScreen() {
             assertEquals(25.0, store.spendCapUsd, 0.0)
             expect()
             store.brain = Brain.CLOUD; store.baseUrl = "https://models.example/v1"; store.modelName = "m1"
+            Thread.sleep(450) // a second, separate tap: buttons take one tap in 400 ms
             type("7.5", s(R.string.spend_limit)); press(s(R.string.spend_limit_save))
             assertEquals(7.5, store.spendCapUsd, 0.0)
             expect("setCloudModel(https://models.example/v1, m1, )")
