@@ -61,6 +61,7 @@ Tests on a phone: `./gradlew :app:connectedDebugAndroidTest`.
 | Page | What is in it |
 |---|---|
 | [docs/bench/link.md](docs/bench/link.md) | Speed, delay and recovery of the link between two phones |
+| [docs/bench/model.md](docs/bench/model.md) | Speed and memory of the models that run on the phone |
 | [bench/README.md](bench/README.md) | 20 app requests, the rules of the benchmark and its results |
 
 ## Repository
