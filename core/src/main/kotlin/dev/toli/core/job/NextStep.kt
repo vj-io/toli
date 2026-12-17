@@ -27,6 +27,7 @@ sealed interface Next {
 }
 
 const val NO_MODEL = "No phone here has a model. Add one, or bring a phone that has one."
+const val NO_SCREEN = "Open Toli on the phone that tests, so that it can test the app."
 const val OUT_OF_BUDGET = "The limit for model use on one request was reached."
 
 /** The Lead's next move. Pure: the same log, crew and spending always give the same answer, on every phone. */
@@ -56,6 +57,7 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
     val version = view.current!!
     if (view.isProven(version)) return Next.Finish(version)
     if (view.proofOf(version) == null) {
+        if (crew.phones[crew.holder(Role.PROVER)]?.foreground == false) return Next.Wait(NO_SCREEN)
         val smoke = !view.repaired && view.races.isEmpty() && !broke && crew.phones[crew.lead]?.brain != null
         return Next.Prove(version, crew.holder(Role.PROVER), crew.holder(Role.STAGE).takeIf { smoke })
     }

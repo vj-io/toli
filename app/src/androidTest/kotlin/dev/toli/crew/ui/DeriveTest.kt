@@ -73,6 +73,11 @@ class DeriveTest {
         assertTrue("both phones passed it", isProved(two))
         assertTrue("one of two phones failed it", !isProved(two.copy(proofs = two.proofs.dropLast(1) + two.proofs.last().let { p -> p.copy(results = p.results.mapIndexed { i, r -> if (i == 0) r.copy(pass = false) else r }) })))
         assertTrue("a proof of another version", !isProved(job("card_proven").copy(version = "another")))
+        val (byO, byA) = finalProofs(two)
+        val failedOnce = byO.copy(results = byO.results.map { it.copy(pass = false) })
+        assertTrue("a phone failed it, then a later test run passed it", isProved(two.copy(proofs = two.proofs + failedOnce + byA)))
+        assertEquals("the failure it passed again is not on the card", listOf(A), finalProofs(two.copy(proofs = two.proofs + failedOnce + byA)).map { it.by })
+        assertTrue("the newest test run failed", !isProved(two.copy(proofs = two.proofs + byA + failedOnce)))
     }
 
     @Test fun aBrokenLogIsFound() {

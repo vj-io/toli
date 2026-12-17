@@ -17,9 +17,11 @@ import dev.toli.core.job.Limits
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.LogStore
 import dev.toli.core.job.MAX_BUNDLE_BYTES
+import dev.toli.core.job.MAX_CHECKS
 import dev.toli.core.job.MAX_REQUEST
 import dev.toli.core.job.MAX_TERM
 import dev.toli.core.job.NO_MODEL
+import dev.toli.core.job.NO_SCREEN
 import dev.toli.core.job.Next
 import dev.toli.core.job.Proof
 import dev.toli.core.job.Race
@@ -45,6 +47,7 @@ import dev.toli.core.model.ModelDelta
 import dev.toli.core.model.ModelError
 import dev.toli.core.model.ModelRequest
 import dev.toli.core.prove.AppDriver
+import dev.toli.core.prove.NoScreen
 import dev.toli.core.prove.prove
 import dev.toli.core.ToliJson
 import dev.toli.core.sha256
@@ -145,6 +148,8 @@ class CrewEngine(
     private val tries = HashMap<String, Int>()
     private val shunned = HashSet<NodeId>()
     private val waiting = HashMap<String, String>()
+    /** Why this phone could not store a wish, by job. Shown as waiting until an entry of that job is stored. A wish the log refuses is not kept here. */
+    private val unstored = HashMap<String, String>()
 
     // Working
     private val running = HashMap<String, Pair<NodeId, Job>>()
@@ -248,8 +253,9 @@ class CrewEngine(
             is JobEvent.Disputed -> {}
             else -> return
         }
-        if (attempt { append(wish.job, event, wish.at) }.isFailure) return
+        if (attempt { append(wish.job, event, wish.at) }.onFailure { if (it !is Refused) { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() } }.isFailure) return
         paused -= wish.job
+        if (event is JobEvent.Disputed && views.getValue(wish.job).done != null) again += wish.job // The finished app is tested on what is left.
         interrupt(wish.job)
     }
 
@@ -305,7 +311,7 @@ class CrewEngine(
         val last = view.log.lastOrNull()
         if (last != null && last.node != self && last.term >= term) raise(last.term + 1) else if (last != null && last.term > term) raise(last.term)
         val entry = LogEntry(job, view.log.size, term, at, self, last?.hash ?: genesis(job), event)
-        view.refuses(entry)?.let { throw IllegalStateException(it) }
+        view.refuses(entry)?.let { throw Refused(it) }
         try { store.append(job, listOf(entry)) } catch (e: Exception) { // Full storage, for example. Leave no half-recorded step behind.
             attempt { store.truncate(job, entry.seq) }
             throw e
@@ -313,6 +319,7 @@ class CrewEngine(
         views[job] = view + entry
         if (event is JobEvent.Proved) partial -= event.proof.version
         tries -= job
+        unstored -= job
         shunned.clear()
         sessions().forEach { sendLog(it, listOf(entry)) }
         publish()
@@ -576,6 +583,7 @@ class CrewEngine(
             waiting.clear()
             again.removeAll { views[it]?.over != true }
             var todo: Pair<JobView, Next>? = again.firstOrNull()?.let { views.getValue(it) }?.let { it to Next.Prove(it.current!!, crew.holder(Role.PROVER), null) }
+            if (todo != null && crew.phones[crew.holder(Role.PROVER)]?.foreground == false) { waiting[todo.first.id] = NO_SCREEN; todo = null }
             for (v in views.values.filterNot { it.over }.sortedBy { v -> v.log.last { it.event is JobEvent.Pinned }.at }) {
                 val next = paused[v.id]?.let { Next.Wait(it) } ?: nextStep(v, crew, limits, spentOn(v))
                 if (next is Next.Wait) waiting[v.id] = next.why else if (todo == null) todo = v to next
@@ -596,9 +604,10 @@ class CrewEngine(
 
     private suspend fun failed(job: String, e: Throwable) {
         if (views[job]?.over != false && job !in again) return
-        val node = (e as? PeerGone)?.node ?: (e as? WorkerFailed)?.node
+        val node = (e as? PeerGone)?.node ?: (e as? WorkerFailed)?.node ?: (e as? NoScreen)?.node
         if (node != null && node != self) shunned += node // This step runs here next time.
         if (e is PeerGone) return
+        if (e is NoScreen) return delay(1_000) // Nothing is wrong with the app.
         val count = (tries[job] ?: 0) + 1
         tries[job] = count
         when {
@@ -632,6 +641,8 @@ class CrewEngine(
         var number = view.log.mapNotNull { it.event as? JobEvent.ChecksReady }.flatMap { it.checks }.maxOfOrNull { it.id.drop(1).toIntOrNull() ?: 0 } ?: 0
         val fresh = reply.checks.filter { c -> view.checks.none { it.id == c.id } && usable(c, ui) }.map { it.copy(id = "c${++number}", source = "request") }
         if (fresh.isEmpty()) throw WorkerFailed(by, "The checks cannot be used.")
+        val count = kept.size + fresh.size
+        if (count > MAX_CHECKS) return append(view.id, JobEvent.Stopped("This app would have $count checks, and $MAX_CHECKS is the most. Mark some checks as wrong, or start a new app."))
         for (old in view.live - kept.toSet()) append(view.id, JobEvent.Disputed(old.id, "The new request replaces it.", by))
         append(view.id, JobEvent.ChecksReady(by, ui, kept + fresh, reply.model.take(200), reply.ms))
     }
@@ -694,6 +705,7 @@ class CrewEngine(
     private suspend fun proof(node: NodeId, view: JobView, version: Hash, checks: List<Check>): Proof {
         val ask = CrewMsg.Prove(newId(), view.id, version, views.getValue(view.id).versions.getValue(version), checks)
         val (reply, shot) = testing(version, node, checks) { call(node, ask, PROVE_MS) }
+        if ((reply as? CrewMsg.ProofMade)?.error == NoScreen.WORDS) throw NoScreen(node)
         val proof = (reply as? CrewMsg.ProofMade)?.proof ?: throw WorkerFailed(node, (reply as? CrewMsg.ProofMade)?.error ?: "no proof")
         if (proof.by != node || proof.version != version || proof.results.map { it.checkId } != checks.map { it.id }) throw WorkerFailed(node, "The proof is for something else.")
         proof.shot?.let { if (shot != null) keepBlob(shot, it) }
@@ -962,7 +974,7 @@ class CrewEngine(
         _state.value = EngineState(
             self, lead, term,
             nodes.map { PhoneState(it, nameOf(it), roles[it].orEmpty(), statuses[it], known[it], doing(it, crew, next, open)) },
-            members, views.toMap(), waiting.toMap(), code, showing, partial.toMap(),
+            members, views.toMap(), waiting + unstored, code, showing, partial.toMap(),
         )
     }
 
@@ -978,9 +990,11 @@ class CrewEngine(
     }
 
     private class WorkerFailed(val node: NodeId, message: String) : Exception(message)
+    /** The log does not take this entry. */
+    private class Refused(why: String) : IllegalStateException(why)
 
     private fun plain(e: Throwable): String = when (e) {
-        is ModelError, is AgentFailure, is WorkerFailed -> e.message.orEmpty()
+        is ModelError, is AgentFailure, is WorkerFailed, is NoScreen -> e.message.orEmpty()
         else -> "Something went wrong: ${e.message ?: e.javaClass.simpleName}"
     }.take(300)
 
