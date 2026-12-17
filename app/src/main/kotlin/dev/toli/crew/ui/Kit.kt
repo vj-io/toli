@@ -31,10 +31,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.text.BasicTextField
@@ -55,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +69,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PointMode
@@ -78,6 +83,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -101,6 +107,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.stringResource
 import dev.toli.crew.R
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
@@ -431,21 +438,28 @@ fun Question(title: String, about: String, yes: String, no: String, danger: Bool
 fun LabelledField(
     value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String = "", lines: Int = 1,
     secret: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions.Default, help: String? = null, trailing: (@Composable () -> Unit)? = null,
-) = Column(modifier.fillMaxWidth(), Arrangement.spacedBy(Space.xs)) {
+) {
     var focused by remember { mutableStateOf(false) }
-    Say(label, Type.label, Modifier.clearAndSetSemantics {})
-    Row(
-        Modifier.fillMaxWidth().background(Ink.tile, Shapes.button).border(BorderStroke(if (focused) Edge.heavy else Edge.line, Ink.ink), Shapes.button).heightIn(min = 52.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicTextField(
-            value, onChange, Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label }.padding(horizontal = Space.m, vertical = 14.dp),
-            textStyle = Type.body, cursorBrush = SolidColor(Ink.ink), singleLine = lines == 1, minLines = lines, keyboardOptions = keyboard,
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        ) { field -> Hinted(value.isEmpty(), hint, field) }
-        trailing?.invoke()
+    val bring = remember { BringIntoViewRequester() }
+    val keyboardInset = WindowInsets.ime
+    val density = LocalDensity.current
+    // Without this only the line with the cursor stays clear of the keyboard. 96 dp fit above a keyboard on a phone that lies on its side.
+    LaunchedEffect(focused) { if (focused) snapshotFlow { keyboardInset.getBottom(density) }.collectLatest { bring.bringIntoView(with(density) { Rect(0f, 0f, 1f, 96.dp.toPx()) }) } }
+    Column(modifier.fillMaxWidth().bringIntoViewRequester(bring), Arrangement.spacedBy(Space.xs)) {
+        Say(label, Type.label, Modifier.clearAndSetSemantics {})
+        Row(
+            Modifier.fillMaxWidth().background(Ink.tile, Shapes.button).border(BorderStroke(if (focused) Edge.heavy else Edge.line, Ink.ink), Shapes.button).heightIn(min = 52.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value, onChange, Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label }.padding(horizontal = Space.m, vertical = 14.dp),
+                textStyle = Type.body, cursorBrush = SolidColor(Ink.ink), singleLine = lines == 1, minLines = lines, keyboardOptions = keyboard,
+                visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+            ) { field -> Hinted(value.isEmpty(), hint, field) }
+            trailing?.invoke()
+        }
+        if (help != null) Say(help, Type.small)
     }
-    if (help != null) Say(help, Type.small)
 }
 
 @Composable

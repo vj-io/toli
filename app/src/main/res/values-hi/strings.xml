@@ -210,6 +210,7 @@
     <string name="link">दूसरे फ़ोन का लिंक</string>
     <string name="join">जुड़ें</string>
     <string name="joining">%1$s से जुड़ रहे हैं</string>
+    <string name="is_joining">%1$s जुड़ रहा है</string>
     <string name="confirm_with">यह फ़ोन और %1$s, दोनों देखें।</string>
     <string name="confirm_question">दोनों फ़ोन पर एक ही नंबर है?</string>
     <string name="yes_same">हाँ, एक ही है</string>

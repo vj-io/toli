@@ -4,14 +4,11 @@ import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import dev.toli.crew.Samples
 import org.junit.Assert.assertEquals
@@ -27,15 +24,16 @@ class StatesTest(private val lang: String, private val font: Float, private val 
         open("list", lang, font, width = if (form == "normal") 0 else 360, land = form == "lying")
         if (form == "lying") turn(true)
         var clickable = 0
+        var read = 0
         val bad = Samples.all.keys.flatMap { name ->
             here { screen = name }
             rule.waitForIdle()
             val (n, faults) = faults()
-            clickable += n
+            clickable += n; read += texts
             assertTrue("$name has nothing to touch", n > 0)
             faults.distinct().map { "$name: $it" }
         }
-        Log.i("ToliTest", "$lang $font $form: ${Samples.all.size} screens, $clickable clickable parts, ${bad.size} faults")
+        Log.i("ToliTest", "$lang $font $form: ${Samples.all.size} screens, $clickable clickable parts, $read texts, ${bad.size} faults")
         bad.forEach { Log.w("ToliTest", "$lang $font $form $it") }
         assertEquals(emptyList<String>(), bad)
     }
@@ -57,9 +55,8 @@ class FaultsTest : OnScreen() {
 
     @Test fun onlyTextThatIsCutIsFound() {
         open("list")
-        draw { Column { Box(Modifier.size(120.dp, 24.dp)) { Text("These words need more than one line here") }; Box(Modifier.width(300.dp)) { Text("These fit") } } }
-        val n = rule.onAllNodes(hasText("These words", substring = true)).onFirst().fetchSemanticsNode()
-        val r = mutableListOf<TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.first()
-        assertEquals("${n.size} ${r.size} lines ${r.lineCount} height ${r.multiParagraph.height} overflow ${r.hasVisualOverflow}", listOf("cut text: These words need more than one line here"), faults().second)
+        draw { Column { Box(Modifier.size(120.dp, 24.dp)) { Text("These words need more than one line here") }; Box(Modifier.width(300.dp).clickable {}) { Column { Text("These fit"); Box(Modifier.height(10.dp)) { Text("Too low") } } } } }
+        assertEquals(listOf("cut text: These words need more than one line here", "cut text: Too low"), faults().second.filter { it.startsWith("cut") })
+        assertEquals("all were measured", 3, texts)
     }
 }
