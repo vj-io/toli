@@ -53,9 +53,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,24 +69,41 @@ import kotlin.math.roundToInt
 
 /**
  * The end of a job: the evidence card, and below it a slider that runs back through the log. While it is dragged the board
- * shows the job as it was at that step. [celebrate] is true when the proof just came in.
+ * shows the job as it was at that step. While the app is tested again, the live app takes the place of the card.
+ * [celebrate] is true when the proof just came in.
  */
 @Composable
 fun FinishedScreen(
-    job: JobUi, crew: Crew, name: (NodeId) -> String, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions,
+    job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, name: (NodeId) -> String, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions,
     onChange: () -> Unit, onPhone: (NodeId) -> Unit, onModel: () -> Unit, onLog: () -> Unit,
 ) = Box {
-    WithDetail(job, null, shot, actions) { open, bounds ->
+    WithDetail(job, crew.step, shot, actions) { open, bounds ->
         Column(Modifier.fillMaxSize()) {
             TopRow(actions::closeJob, label = stringResource(R.string.back)) { Overflow(onLog) }
             Box(Modifier.weight(1f)) {
-                if (job.replay == null) EvidenceCard(job, celebrate, shot, actions, open, bounds, onChange)
-                else Board(job, { "" }, crew, open, bounds, onPhone, onModel)
+                when {
+                    job.replay != null -> Board(job, { "" }, crew, open, bounds, onPhone, onModel)
+                    job.testingAgain -> TestingAgain(job, crew, stage, open, bounds)
+                    else -> EvidenceCard(job, celebrate, shot, actions, open, bounds, onChange)
+                }
             }
-            Scrubber(job, name, actions)
+            if (!job.testingAgain) Scrubber(job, name, actions)
         }
     }
     if (celebrate) Confetti()
+}
+
+/** The checks of a finished app run once more: the app itself where it is being tested, and its tiles as they turn over. */
+@Composable
+private fun TestingAgain(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, open: (String) -> Unit, bounds: @Composable (String) -> Modifier) {
+    val by = job.checks.firstNotNullOfOrNull { it.by }
+    val here = by == null || by == crew.phones.firstOrNull { it.isSelf }?.name
+    val side = Modifier.padding(horizontal = Space.l)
+    TwoPane(last = true, start = {
+        HeaderTile(job, side, Phase.PROVE)
+        if (here) Box(side.fillMaxWidth().height(380.dp).border(Edge.line, Ink.ink, Shapes.tile).padding(Edge.line).clip(Shapes.tile)) { stage(Modifier.fillMaxSize()) }
+        else Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.who_does, by, stringResource(R.string.doing_prove)), Type.strong) }
+    }, end = { CheckTiles(job, job.checks, crew.step, false, open, bounds, side) })
 }
 
 @Composable
@@ -163,13 +180,19 @@ private fun Witnesses(proofs: List<Proof>, shot: suspend (Hash) -> ImageBitmap?)
 @Composable
 private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChange: () -> Unit, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(Space.s)) {
     val wide = Modifier.fillMaxWidth()
+    @Composable fun Open(m: Modifier) = DeskButton(stringResource(R.string.open_app), { actions.runApp(job.id) }, m, Look.MAIN, R.drawable.ic_play)
+    @Composable fun TestAgain(m: Modifier) = DeskButton(stringResource(R.string.test_again), actions::proveAgain, m, icon = R.drawable.ic_check)
     if (good) {
-        DeskButton(stringResource(R.string.open_app), { actions.runApp(job.id) }, wide, Look.MAIN, R.drawable.ic_play)
+        if (LocalDensity.current.fontScale > 1.15f) { Open(wide); TestAgain(wide) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) { Open(Modifier.weight(1f)); TestAgain(Modifier.weight(1f)) }
         DeskButton(stringResource(R.string.add_to_home), { actions.pinApp(job.id) }, wide, icon = R.drawable.ic_pin)
         DeskButton(stringResource(R.string.share), { actions.shareApp(job.id) }, wide, icon = R.drawable.ic_share)
     } else {
         DeskButton(stringResource(R.string.try_again), actions::retryJob, wide, Look.MAIN, R.drawable.ic_again)
-        if (job.version != null) DeskButton(stringResource(R.string.open_unproved), { actions.runApp(job.id) }, wide, icon = R.drawable.ic_play)
+        if (job.version != null) {
+            DeskButton(stringResource(R.string.open_unproved), { actions.runApp(job.id) }, wide, icon = R.drawable.ic_play)
+            if (job.checks.isNotEmpty()) TestAgain(wide)
+        }
     }
     DeskButton(stringResource(R.string.change_app), onChange, wide, icon = R.drawable.ic_edit)
 }

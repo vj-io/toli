@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.toli.core.NodeId
+import dev.toli.core.crew.Doing
 import dev.toli.core.crew.NodeStatus
 import dev.toli.core.crew.Role
 import dev.toli.core.job.JobEvent
@@ -22,18 +23,31 @@ import dev.toli.crew.R
 fun doing(phone: PhoneUi, phase: Phase?, working: Boolean, crew: Int): String = stringResource(
     when {
         phone.away -> R.string.doing_away
-        working -> when (phase) {
+        working -> told(phone)?.let(::toldWord) ?: when (phase) {
             Phase.CHECKS -> R.string.doing_checks
             Phase.PLAN -> R.string.doing_plan
             Phase.PROVE -> R.string.doing_prove
             Phase.FIX -> R.string.doing_fix
             else -> R.string.doing_code
         }
+        told(phone) == Doing.SHOW -> R.string.doing_show
         phase != null && !phase.ended -> R.string.doing_wait
         crew == 1 -> R.string.doing_all
         else -> phone.roles.firstOrNull()?.let(::roleWord) ?: R.string.doing_ready
     }
 )
+
+@StringRes
+fun toldWord(d: Doing) = when (d) {
+    Doing.READY -> R.string.doing_ready
+    Doing.CHECKS -> R.string.doing_checks
+    Doing.CODE -> R.string.doing_code
+    Doing.SHOW -> R.string.doing_show
+    Doing.TEST -> R.string.doing_prove
+    Doing.FIX -> R.string.doing_fix
+    Doing.WAIT -> R.string.doing_wait
+    Doing.AWAY -> R.string.doing_away
+}
 
 @StringRes
 fun roleWord(role: Role) = when (role) {

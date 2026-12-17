@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
@@ -55,14 +56,13 @@ fun PairScreen(pairing: PairingUi, scanner: @Composable (Modifier) -> Unit, acti
             PairingUi.Idle, PairingUi.Starting -> Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.pair_starting), Type.strong) }
             is PairingUi.Showing -> Box(side.fillMaxWidth(), Alignment.Center) { QrCode(pairing.qr, Modifier.widthIn(max = 380.dp).fillMaxWidth().aspectRatio(1f)) }
             PairingUi.Scanning -> Box(side.fillMaxWidth().aspectRatio(1f).clip(Shapes.tile).background(Ink.ink).border(Edge.line, Ink.ink, Shapes.tile)) { scanner(Modifier.fillMaxSize()) }
-            is PairingUi.Joining -> Tile(side.fillMaxWidth(), Face.WORK) { Head(stringResource(R.string.joining, pairing.host)); Say(pairing.step) }
+            is PairingUi.Joining -> {
+                pairing.code?.let { Digits(it, side) }
+                Tile(side.fillMaxWidth(), Face.WORK) { Head(stringResource(R.string.joining, pairing.host)); Say(pairing.step) }
+            }
             is PairingUi.Confirm -> {
                 Say(stringResource(R.string.confirm_with, pairing.name), modifier = side)
-                // Read out digit by digit, because the other person has to hear and compare it.
-                val spoken = pairing.code.toList().joinToString(" ")
-                Row(side.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }, Arrangement.spacedBy(Space.s)) {
-                    pairing.code.forEach { Tile(Modifier.weight(1f)) { Say("$it", Type.number.copy(fontSize = 60.sp, lineHeight = 64.sp), wide, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center) } }
-                }
+                Digits(pairing.code, side)
                 Head(stringResource(R.string.confirm_question), side)
             }
             is PairingUi.Failed -> Tile(side.fillMaxWidth()) {
@@ -93,6 +93,12 @@ fun PairScreen(pairing: PairingUi, scanner: @Composable (Modifier) -> Unit, acti
             }
         }
     })
+}
+
+/** Read out digit by digit, because the other person has to hear and compare them. */
+@Composable
+private fun Digits(code: String, modifier: Modifier) = Row(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = code.toList().joinToString(" ") }, Arrangement.spacedBy(Space.s)) {
+    code.forEach { Tile(Modifier.weight(1f)) { Say("$it", Type.number.copy(fontSize = 60.sp, lineHeight = 64.sp), Modifier.fillMaxWidth(), maxLines = 1, align = TextAlign.Center) } }
 }
 
 @Composable

@@ -42,12 +42,13 @@ fun StageScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, o
         Row(Modifier.fillMaxWidth().background(Ink.ink).clearOfBar().heightIn(min = Space.touch).padding(start = Space.l), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             job.version?.let { Say(short(it), Type.label) }
             val words = when {
+                job.why != null && !job.phase.ended -> job.why
                 job.phase.ended -> stringResource(if (isProved(job)) R.string.proved else R.string.not_proved)
                 who != null -> stringResource(R.string.who_does, if (who.isSelf) stringResource(R.string.this_phone) else who.name, doing(who, job.phase, true, crew.phones.size))
                 else -> stringResource(phaseWord(job.phase))
             }
             Box(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
-                if (job.phase.ended) Badge(words, if (isProved(job)) Face.FIXED else Face.PROBLEM) else Say(words, Type.small.copy(color = Ink.ink), maxLines = 1)
+                if (job.phase.ended) Badge(words, if (isProved(job)) Face.FIXED else Face.PROBLEM) else Say(words, Type.small.copy(color = Ink.ink), maxLines = 2)
             }
             Box(Modifier.heightIn(min = Space.touch).tap(null, androidx.compose.ui.semantics.Role.Button, onClick = onLeave).padding(horizontal = Space.l), Alignment.Center) { Say(stringResource(R.string.leave), Type.button) }
         }

@@ -182,6 +182,8 @@ object Samples {
         "job_solo" to Sample(of(solo, job = job(Phase.BUILD))),
         "job_solo_loading" to Sample(of(solo, brain = BrainUi.Loading("Gemma 4 E2B"), job = job(Phase.CHECKS, emptyList(), title = ""))),
         "job_no_model" to Sample(of(solo, brain = BrainUi.Failed("The cloud model has no credit left."), job = job(Phase.BUILD))),
+        "job_waiting" to Sample(of(leadOf2.map { it.copy(doing = if (it.isSelf) "Waiting" else "Showing the app") }, job = job(Phase.FIX, failed, v1, round = 1, proofs = listOf(bad), why = "No phone in the crew has a model."))),
+        "job_lane_testing" to Sample(of(leadOf2.map { it.copy(doing = "Trying a fix") }, job = job(Phase.FIX, failed, v1, round = 1, lanes = listOf(lanes2[0].copy(state = "Testing the fix", passed = 2, of = 6), lanes2[1].copy(state = "Not fixed yet")), proofs = listOf(bad)))),
         "job_long" to Sample(of(listOf(leadOf2[0].copy(name = LONG_NAME), leadOf2[1].copy(name = LONG_NAME)), job = job(Phase.FIX, failed, v1, request = REQUEST_LONG, round = 1, lanes = lanes2.map { it.copy(phone = LONG_NAME) }, proofs = listOf(bad)))),
         "job_follow" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.CHECKS, emptyList(), title = ""))),
 
@@ -201,6 +203,9 @@ object Samples {
         "card_stopped_early" to Sample(of(solo, job = job(Phase.STOPPED, emptyList(), plan = emptyList(), title = "", why = "You stopped it."))),
         "card_celebrate" to Sample(of(solo, job = soloDone), Opening(celebrate = true)),
         "card_replay" to Sample(of(leadOf2, job = asOf(soloDone, 5))),
+        "card_again" to Sample(of(solo, job = soloDone.copy(checks = rows(2, 2, by = "Galaxy A17"))), step = 1),
+        "card_again_other" to Sample(of(leadOf2, job = soloDone.copy(checks = rows(2, 2))), step = 1),
+        "card_again_failed" to Sample(of(solo, job = soloDone.copy(checks = rows(6, fail = "c3", by = "Galaxy A17"), proofs = soloDone.proofs + proof(v3, A, "Galaxy A17", true)))),
         "card_long" to Sample(of(leadOf2, job = soloDone.copy(request = REQUEST_LONG, title = "Hostel expense splitter for four room-mates", proofs = listOf(bad, proof(v3, O, LONG_NAME), proof(v3, A, "Galaxy A17"))))),
 
         "pair_starting" to Sample(of(solo, pairing = PairingUi.Starting), pair),
@@ -208,6 +213,7 @@ object Samples {
         "pair_joined" to Sample(of(leadOf3, pairing = PairingUi.Showing(QR, "", listOf("OnePlus 10T", LONG_NAME))), pair),
         "pair_scan" to Sample(of(solo, pairing = PairingUi.Scanning), pair),
         "pair_joining" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "Checking the key of the other phone")), pair),
+        "pair_joining_code" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "If OnePlus 10T shows the same four digits, tap Yes on that phone.", "4827")), pair),
         "pair_confirm" to Sample(of(solo, pairing = PairingUi.Confirm("OnePlus 10T", "4827")), pair),
         "pair_failed" to Sample(of(solo, pairing = PairingUi.Failed("The code is too old. Show a new one on the other phone.")), pair),
 

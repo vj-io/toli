@@ -57,6 +57,7 @@
     <string name="doing_code">कोड लिख रहा है</string>
     <string name="doing_prove">टेस्ट कर रहा है</string>
     <string name="doing_fix">सुधार रहा है</string>
+    <string name="doing_show">ऐप दिखा रहा है</string>
     <string name="role_lead">कोड लिखता है</string>
     <string name="role_stage">ऐप दिखाता है</string>
     <string name="role_prover">टेस्ट करता है</string>
@@ -181,6 +182,7 @@
     <string name="replay_step">%2$d में से कदम %1$d</string>
     <string name="replay_now">अभी पर लौटें</string>
     <string name="open_app">ऐप खोलें</string>
+    <string name="test_again">फिर से जाँचें</string>
     <string name="open_unproved">फिर भी खोलें</string>
     <string name="add_to_home">होम स्क्रीन पर जोड़ें</string>
     <string name="share">शेयर करें</string>

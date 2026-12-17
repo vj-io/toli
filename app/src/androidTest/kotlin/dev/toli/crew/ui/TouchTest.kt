@@ -1,11 +1,15 @@
 package dev.toli.crew.ui
 
 import android.animation.ValueAnimator
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -19,6 +23,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import dev.toli.core.job.CheckResult
 import dev.toli.crew.R
 import dev.toli.crew.Samples
@@ -186,6 +191,35 @@ class TouchTest : OnScreen() {
         assertEquals(1, shown(hasText("Expenses are still there after a restart") and hasText(s(R.string.proved))))
     }
 
+    /** The panes change places while tiles are turning over and sliding to new rows. */
+    private fun turning(width: (Boolean) -> Unit) {
+        val order = listOf(true to 3, false to 3, true to 4, false to 5, true to 5, false to 1, true to 2, false to 6)
+        order.forEachIndexed { n, (wide, upTo) ->
+            state = proving.job { copy(phase = if (n % 3 == 2) Phase.FIX else Phase.PROVE, checks = checks.mapIndexed { i, r -> r.copy(running = i == upTo, result = if (i < upTo) CheckResult(r.check.id, (i + n) % 4 != 0) else null) }) }
+            width(wide)
+        }
+    }
+
+    @Test fun theBoardCanTurnWhileItsTilesMove() {
+        var wide by mutableStateOf(false)
+        open("list", still = false)
+        state = proving
+        draw { CompositionLocalProvider(LocalStill provides false) { Box(Modifier.requiredWidth(if (wide) 760.dp else 380.dp)) { ToliApp(state, actions(), {}) } } }
+        rule.mainClock.autoAdvance = false
+        listOf(0L, 16L, 48L, 130L, 400L).forEach { pause ->
+            turning { wide = it; rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeBy(pause) }
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals("every check is there once", List(6) { 1 }, proving.job!!.checks.map { shown(it.check.title) })
+    }
+
+    @Test fun thePhoneCanTurnWhileTilesMove() {
+        watch(proving, still = false)
+        turning { turn(it) }
+        assertEquals("every check is there once", List(6) { 1 }, proving.job!!.checks.map { shown(it.check.title) })
+    }
+
     @Test fun theBurstBelongsToTheMomentOfTheProof() {
         assumeTrue("animations are off on this phone", ValueAnimator.areAnimatorsEnabled())
         watch(done.job { copy(phase = Phase.PROVE) }, still = false)
@@ -209,20 +243,40 @@ class TouchTest : OnScreen() {
         assertEquals("not for a job that was stopped", 0, burst())
     }
 
-    @Test fun withoutAnimationsNothingWaits() {
-        watch(done.job { copy(phase = Phase.PROVE, checks = checks.map { it.copy(result = null) }) }.copy(phones = proving.phones), still = true)
-        rule.mainClock.autoAdvance = false
-        state = state.job { copy(checks = done.job!!.checks) }
-        rule.mainClock.advanceTimeBy(64)
-        assertEquals("tiles", 6, shown(hasClickAction() and hasText(s(R.string.proved))))
+    /** How long the screen keeps moving after a change, on the clock of the animations. */
+    private fun moving(change: () -> Unit): Long { val from = rule.mainClock.currentTime; change(); rule.waitForIdle(); return rule.mainClock.currentTime - from }
+
+    private fun changes(still: Boolean): List<Long> {
+        watch(done.job { copy(phase = Phase.PROVE, checks = checks.map { it.copy(result = null) }) }.copy(phones = proving.phones), still)
+        return listOf(
+            moving { state = state.job { copy(checks = done.job!!.checks) } },
+            moving { state = done }.also { assertEquals("card", 1, shown(s(R.string.open_app))) },
+            moving { press("The total is right") }.also { assertEquals("detail", 1, shown(s(R.string.check_wrong))) },
+            moving { back() }.also { assertEquals("card again", 1, shown(s(R.string.open_app))) },
+        )
+    }
+    @Test fun withoutAnimationsNothingWaits() = changes(still = true).let { assertTrue("$it ms", it.all { ms -> ms <= 100 }) }
+    @Test fun withAnimationsThingsMove() {
+        assumeTrue("animations are off on this phone", ValueAnimator.areAnimatorsEnabled())
+        changes(still = false).let { assertTrue("$it ms", it.all { ms -> ms >= Motion.flip }) }
+    }
+
+    @Test fun testingAgainShowsTheLiveAppAndThenTheCard() {
+        open("list")
         state = done
-        rule.mainClock.advanceTimeBy(64)
-        assertEquals("card", 1, shown(s(R.string.open_app)))
-        assertEquals("no burst", 0, shown(hasTestTag("confetti")))
-        find(hasClickAction() and hasText("The total is right")).performSemanticsAction(SemanticsActions.OnClick)
-        rule.mainClock.advanceTimeBy(64)
-        assertEquals("detail", 1, shown(s(R.string.check_wrong)))
-        assertEquals("the board is gone, not fading", 0, shown(s(R.string.open_app)))
+        var placed = 0
+        draw { CompositionLocalProvider(LocalStill provides true) { ToliApp(state, actions(), { placed++; Box(it.testTag("live app")) }) } }
+        assertEquals("no live app on the card", 0, shown(hasTestTag("live app")))
+        fun run(n: Int) = done.job { copy(checks = checks.mapIndexed { i, r -> r.copy(running = i == n, result = r.result.takeIf { i < n }) }) }
+        state = run(2); rule.waitForIdle()
+        assertEquals("live app", 1, shown(hasTestTag("live app")))
+        assertEquals("two are done", 1, shown(count(R.plurals.proved_of, 6, 2, 6)))
+        assertEquals("no slider meanwhile", 0, shown(hasContentDescription(s(R.string.replay))))
+        state = run(4); rule.waitForIdle()
+        assertEquals("four are done", 1, shown(count(R.plurals.proved_of, 6, 4, 6)))
+        assertEquals("the page is the same one all the time", 1, placed)
+        state = done; rule.waitForIdle()
+        assertEquals("back to the card", 1, shown(s(R.string.open_app)))
     }
 
     @Test fun aRefusedRequestIsNotLost() {
@@ -241,6 +295,6 @@ class TouchTest : OnScreen() {
         state = state.copy(pairing = PairingUi.Confirm("Redmi Note 13", "4827")); rule.waitForIdle()
         assertEquals(1, shown(s(R.string.confirm_question)))
         back()
-        expect("confirmPair(false)") // leaving is a no
+        expect("cancelPairing()") // leaving is a no
     }
 }

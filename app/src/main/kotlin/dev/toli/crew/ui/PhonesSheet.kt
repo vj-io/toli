@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.toli.core.NodeId
+import dev.toli.core.crew.Doing
 import dev.toli.crew.R
 
 /** Every phone of the crew in full, the one that was tapped first. */
@@ -22,7 +23,7 @@ fun PhonesSheet(phones: List<PhoneUi>, first: NodeId?, onAdd: () -> Unit, onLeav
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
             Say(if (p.isSelf) stringResource(R.string.name_this_phone, p.name) else p.name, Type.strong)
             if (p.roles.isNotEmpty()) Say(p.roles.map { stringResource(roleWord(it)) }.joinToString(". "))
-            if (p.doing.isNotEmpty()) Say(p.doing)
+            (told(p)?.takeIf { it != Doing.READY && it != Doing.AWAY }?.let { stringResource(toldWord(it)) } ?: p.doing.takeIf { told(p) == null && it.isNotEmpty() })?.let { Say(it) }
             if (!p.isSelf) Say(linkWords(p) + if (p.moves > 0) ". " + pluralStringResource(R.plurals.path_moves, p.moves, p.moves) else "", Type.small)
             p.status?.let { Say(powerWords(it), Type.small) }
         }

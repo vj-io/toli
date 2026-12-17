@@ -122,10 +122,11 @@ private fun Screens(
         wasPairing = pairingNow
     }
     val addPhone = { over = Over.PAIR; actions.hostCrew() }
-    val closePair = { if (s.pairing is PairingUi.Confirm) actions.confirmPair(false); close() }
+    val closePair = { actions.cancelPairing(); close() }
 
     val working = remember(s.phones, s.lead, s.brain, job) { workers(s) }
-    val crew = Crew(s.phones, s.lead, s.leads, s.brain, s.stuck, working, runningStep, sent)
+    // Dragged back to an earlier step, the phones show what they did then, not what they do now.
+    val crew = Crew(if (job?.replay == null) s.phones else s.phones.map { it.copy(doing = "") }, s.lead, s.leads, s.brain, s.stuck, working, runningStep, sent)
     val unknown = stringResource(R.string.a_phone)
     val names = remember(s.phones, job?.log) { names(s) }
     val name = { node: NodeId -> names[node] ?: "$unknown ${node.take(4)}" }
@@ -143,7 +144,7 @@ private fun Screens(
         else -> when (screenFor(s)) {
             Screen.STAGE -> StageScreen(job, crew, stage, leave)
             Screen.PROVER -> ProverScreen(job, crew, stage, actions, openLog, leave, stop)
-            Screen.FINISHED -> FinishedScreen(job, crew, name, celebrate, shot, actions, { change = ""; over = Over.CHANGE }, openPhone, openModel, openLog)
+            Screen.FINISHED -> FinishedScreen(job, crew, stage, name, celebrate, shot, actions, { change = ""; over = Over.CHANGE }, openPhone, openModel, openLog)
             Screen.HOME, Screen.BOARD -> BoardScreen(job, writing, crew, shot, actions, openPhone, openModel, openLog, leave, stop)
         }
     }

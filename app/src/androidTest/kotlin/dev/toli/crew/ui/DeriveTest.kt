@@ -33,6 +33,8 @@ class DeriveTest {
         assertEquals("one phone does everything", listOf(A), workers(state("prover_solo")))
         assertEquals("nobody writes without a model", emptyList<String>(), workers(state("job_no_model")))
         assertEquals("a phone that cannot be reached does not work", emptyList<String>(), workers(state("phones_away")))
+        assertEquals("what the engine tells comes first", listOf(A, O), workers(state("job_lane_testing")))
+        assertEquals("showing and waiting are not work", emptyList<String>(), workers(state("job_waiting")))
         assertEquals("a phone alone is the tester while it tests", Role.PROVER, roleNow(listOf(Role.LEAD, Role.STAGE, Role.PROVER), Phase.PROVE))
     }
 
@@ -51,6 +53,7 @@ class DeriveTest {
         assertEquals("only proofs of the final version count", listOf(O, A), finalProofs(job("card_two")).map { it.by })
         assertTrue(isProved(job("card_proven")))
         assertTrue("done without a proof", !isProved(job("card_proven").copy(proofs = emptyList())))
+        assertTrue("a later test of the same version that failed", !isProved(job("card_again_failed")))
         assertTrue("a proof of another version", !isProved(job("card_proven").copy(version = "another")))
     }
 
