@@ -58,6 +58,8 @@ class LinkService : Service() {
             return START_NOT_STICKY
         }
         hold(working)
+        // Without a crew and a job there is nothing to keep alive. It ends here, after startForeground: stopService before that crashes the app.
+        if (crew.isEmpty() && !working) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(startId); return START_NOT_STICKY }
         if (intent == null) onRestart()
         return START_STICKY
     }

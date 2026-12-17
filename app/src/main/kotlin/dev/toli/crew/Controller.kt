@@ -121,7 +121,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
             engine.state.map { e -> e.phones.drop(1).joinToString { it.name } to e.jobs.values.any { !it.over && it.id !in e.waiting } }
                 .distinctUntilChanged().collect { (names, working) ->
                     if (names.isNotEmpty() || working) { alone = names.isEmpty(); runCatching { LinkService.show(app, names, working) } }
-                    else if (alone) { alone = false; LinkService.stop(app) }
+                    else if (alone) { alone = false; endService() }
                 }
         }
         resumeCrew()
@@ -217,9 +217,12 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         scope.launch {
             delay(500) // The goodbye needs the link.
             connector.leave()
-            LinkService.stop(app)
+            endService()
         }
     }
+
+    /** Every start of LinkService must reach startForeground, so the service is asked to end itself. stopService only when Android refuses that start. */
+    private fun endService() { runCatching { LinkService.show(app, "", false) }.onFailure { LinkService.stop(app) } }
 
     fun resumeCrew() { scope.launch { runCatching { connector.resume() } } }
 

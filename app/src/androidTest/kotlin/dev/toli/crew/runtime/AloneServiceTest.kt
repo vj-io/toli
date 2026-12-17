@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.toli.crew.Toli
 import dev.toli.crew.link.LinkService
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,14 +24,21 @@ class AloneServiceTest {
         while (!ok()) { assertTrue("Timed out: $what", SystemClock.elapsedRealtime() < end); SystemClock.sleep(50) }
     }
 
+    /** The controller ends a job alone with show("", false). A crash for a start that never reached the foreground comes within the pause. */
     @Test fun aJobAloneHoldsTheServiceUntilItEnds(): Unit = launchRun("alone", "Alone", page("<p>x</p>")).use {
         LinkService.show(context, "", true)
         until("in the foreground") { foreground() == true }
-        LinkService.stop(context)
+        LinkService.show(context, "", false)
         until("gone") { foreground() == null }
-        // A job that ends at once: the service is stopped right after it was asked to start.
-        repeat(5) { LinkService.show(context, "", true); LinkService.stop(context) }
-        SystemClock.sleep(3_000) // a crash for a service that never reached the foreground comes within this time
+        repeat(5) { LinkService.show(context, "", true); LinkService.show(context, "", false) } // a job that ends at once
+        SystemClock.sleep(3_000)
         until("gone after the quick ones") { foreground() == null }
+    }
+
+    @Test fun leavingRightAfterACrewFormedIsNoCrash(): Unit = launchRun("leave", "Leave", page("<p>x</p>")).use {
+        val controller = (context.applicationContext as Toli).controller
+        repeat(3) { LinkService.show(context, "Phone B", false); controller.leaveCrew() }
+        SystemClock.sleep(3_000)
+        until("gone") { foreground() == null }
     }
 }
