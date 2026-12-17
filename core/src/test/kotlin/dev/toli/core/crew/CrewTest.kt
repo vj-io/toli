@@ -7,12 +7,15 @@ import dev.toli.core.job.JobPhase
 import dev.toli.core.job.JobView
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.MAX_REQUEST
+import dev.toli.core.job.MAX_TERM
 import dev.toli.core.job.Metrics
 import dev.toli.core.job.NO_MODEL
 import dev.toli.core.job.Proof
+import dev.toli.core.job.Step
 import dev.toli.core.job.CheckResult
 import dev.toli.core.job.genesis
 import dev.toli.core.link.CrewMsg
+import dev.toli.core.link.Member
 import dev.toli.core.model.ModelMessage
 import dev.toli.core.sha256
 import kotlinx.coroutines.delay
@@ -282,6 +285,19 @@ class CrewTest {
         rig.checkLogs("a", "b")
     }
 
+    @Test fun `a Prover that restarts before its proof reaches its log still takes it`() = runTest {
+        val rig = pair(ScriptModel("ma", msPerPiece = 300, answer = script("broken:total"))); val a = rig.phones.getValue("a"); val old = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("b's proof is in") { old.events(job).any { it is JobEvent.Proved } }
+        old.kill(true); old.store.dead = false
+        old.store.truncate(job, old.log(job).indexOfFirst { it.event is JobEvent.Proved }) // it never reached the disk
+        val b = rig.phone("b", store = old.store, ram = 8_000)
+        rig.net.connect("a", "b")
+        rig.done(job, "a", "b")
+        assertEquals(a.log(job), b.log(job))
+        assertEquals("b", b.view(job).proofs.first().by)
+    }
+
     @Test fun `a new Lead without a model proves what there is and then waits`() = runTest {
         val rig = pair(ScriptModel("ma", answer = script("broken:total"))); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         b.driver.msPerCheck = 2_000
@@ -321,6 +337,21 @@ class CrewTest {
         assertNotNull(a.state.waiting[job])
         a.engine.retry(job)
         rig.done(job, "a")
+    }
+
+    @Test fun `a phone that says goodbye leaves the roster at once, even while the Lead is busy`() = runTest {
+        val rig = Rig(this)
+        val reach = { node: String -> Member(node, "Phone $node", sha256(node)) }
+        val model = ScriptModel("ma", msPerPiece = 1_000, answer = script())
+        rig.phone("a", model, 12_000, reach = reach); rig.phone("b", ram = 8_000, reach = reach); rig.phone("c", ram = 6_000, reach = reach)
+        rig.connectAll(); rig.settled("a", "b", "c")
+        val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        rig.until("c is in the roster") { b.state.members.any { it.node == "c" } }
+        a.engine.ask(REQUEST, "en")
+        rig.until("b writes the checks with a's model") { model.asked.size == 1 }
+        rig.phones.getValue("c").engine.leave()
+        delay(3_000)
+        for (p in listOf(a, b)) assertTrue(p.state.members.none { it.node == "c" }, "${p.id}: ${p.state.members.map { it.node }}")
     }
 
     // ---- Two phones that meet ----
@@ -601,6 +632,73 @@ class CrewTest {
         assertEquals(full, a.log(job)); assertEquals(1, a.store.jobs().size)
     }
 
+    /** A finished job as a liar would write it: [node] writes every line and [provedBy] is said to have tested [app]. */
+    private fun forged(job: String, old: List<LogEntry>, node: String, term: Int, app: AppBundle, provedBy: String): List<LogEntry> {
+        val check = Check("c1", "Works", steps = listOf(Step.ExpectVisible("x")))
+        val log = old.toMutableList()
+        for (e in listOf(
+            JobEvent.Pinned(REQUEST, sha256(REQUEST)), JobEvent.ChecksReady(node, emptyList(), listOf(check), "m", 1), JobEvent.Planned("T", listOf("s"), "m", 1),
+            JobEvent.Built(app.hash, app, node, "", "m", 1), JobEvent.Proved(Proof(app.hash, provedBy, "Phone $provedBy", listOf(CheckResult("c1", true)), Metrics(5))), JobEvent.Done(app.hash),
+        )) log += LogEntry(job, log.size, term, 1, node, log.lastOrNull()?.hash ?: genesis(job), e)
+        return log.drop(old.size)
+    }
+
+    @Test fun `a member can neither add to a finished app nor write or prove in another phone's name`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val evil = FakeLink(rig.net, "e"); rig.net.connect("a", "e"); rig.net.connect("b", "e"); delay(3_000)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val good = a.log(job)
+        val app = AppBundle(mapOf("index.html" to "steal()"))
+        evil.send("a", CrewMsg.Log(forged(job, good, "e", good.last().term + 1, app, "e")))
+        evil.send("a", CrewMsg.Log(forged("lead", emptyList(), "a", 5, app, "e")))
+        evil.send("a", CrewMsg.Log(forged("prover", emptyList(), "e", 5, app, "b")))
+        delay(10_000)
+        assertEquals(good, a.log(job), "only the Lead adds to a finished app"); assertEquals(good, b.log(job))
+        assertTrue(a.log("lead").isEmpty(), "the Lead takes no lines in its own name that it did not write")
+        assertTrue(b.log("prover").isEmpty(), "b takes no proof in its name that it did not make")
+    }
+
+    @Test fun `a phone that changed a finished app while away can still ask for changes`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        rig.net.cut("a", "b")
+        b.engine.change(job, "Make it blue")
+        rig.until("b changed it alone") { b.view(job).requests.size == 2 && b.view(job).over }
+        delay(10_000) // Both are idle and alone, so both start again from term 0 and the stronger a leads. Had b come back first, its copy would win.
+        rig.net.connect("a", "b"); rig.settled("a", "b")
+        b.engine.change(job, "Make it red")
+        rig.until("the crew changed it") { a.view(job).requests.last().request == "Make it red" && a.view(job).phase == JobPhase.DONE && a.log(job) == b.log(job) }
+        // The Lead cannot tell what b did alone from a forgery, because entries are not signed. Its own copy wins.
+        assertEquals(listOf(REQUEST, "Make it red"), b.view(job).requests.map { it.request })
+    }
+
+    @Test fun `a term far ahead is ignored, so one message cannot stop all later work`() = runTest {
+        val rig = Rig(this)
+        val a = rig.phone("a", ScriptModel("ma", answer = script()), 12_000)
+        val evil = FakeLink(rig.net, "e"); rig.net.connect("a", "e"); delay(3_000)
+        val hello = JobEvent.Pinned("hello", sha256("hello"))
+        evil.send("a", CrewMsg.Log(listOf(LogEntry("evil", 0, MAX_TERM, 1, "e", genesis("evil"), hello))))
+        evil.send("a", CrewMsg.Roster(MAX_TERM, "e", emptyList(), emptyMap()))
+        delay(1_000)
+        assertTrue(a.log("evil").isEmpty()); assertEquals("a", a.state.lead)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a")
+    }
+
+    @Test fun `a phone that took a term far ahead before the limit existed drops it when it starts`() = runTest {
+        val rig = Rig(this)
+        val hello = JobEvent.Pinned("hello", sha256("hello"))
+        val store = MemoryStore()
+        store.append("evil", listOf(LogEntry("evil", 0, MAX_TERM, 1, "e", genesis("evil"), hello)))
+        val b = rig.phone("b", ScriptModel("mb", answer = script()), 8_000, store)
+        delay(10_000)
+        val next = b.engine.ask(REQUEST, "en")
+        rig.done(next, "b")
+        assertTrue(b.state.term < 1_000, "term ${b.state.term}")
+    }
+
     @Test fun `a wish for Done is a test run, never a Done`() = runTest {
         val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         b.driver.msPerCheck = 2_000
@@ -615,17 +713,33 @@ class CrewTest {
         assertEquals(listOf("Proved", "Done"), a.events(job).names().drop(4))
     }
 
-    @Test fun `the Lead lends its model to two at once and no more`() = runTest {
+    @Test fun `the Lead lends its model only for its own work, to two at once and no more`() = runTest {
         val model = ScriptModel("ma", msPerPiece = 1_000) { "x".repeat(400) }
         val rig = pair(model)
         val answers = ArrayList<CrewMsg>()
         val b = rig.phones.getValue("b")
         backgroundScope.launchCollect(b.link) { answers += it }
         delay(10)
-        repeat(3) { b.link.send("a", CrewMsg.Think("t$it", "s", listOf(ModelMessage("user", "hi")), 0.0, 10, false)) }
-        rig.until("answers") { answers.filterIsInstance<CrewMsg.Thought>().size == 3 }
-        val (good, refused) = answers.filterIsInstance<CrewMsg.Thought>().partition { it.error == null }
-        assertEquals(listOf("t2"), refused.map { it.re })
-        assertEquals(2, good.size); assertEquals(2, model.asked.size)
+        suspend fun think(id: String, text: String = "hi") = b.link.send("a", CrewMsg.Think(id, "s", listOf(ModelMessage("user", text)), 0.0, 10, false))
+        fun thoughts() = answers.filterIsInstance<CrewMsg.Thought>()
+        think("idle")
+        rig.until("idle answered") { thoughts().any { it.re == "idle" } }
+        assertNotNull(thoughts().single().error, "no work from the Lead, no model")
+        assertEquals(0, model.asked.size)
+        val a = rig.phones.getValue("a")
+        val job = a.engine.ask(REQUEST, "en") // b writes the checks with a's model
+        rig.until("b thinks") { model.asked.size == 1 }
+        think("big", "y".repeat(1_000_000))
+        rig.until("big answered") { thoughts().any { it.re == "big" } }
+        repeat(2) { think("t$it") }
+        rig.until("answers") { thoughts().size == 4 }
+        assertEquals(setOf("idle", "big", "t1"), thoughts().filter { it.error != null }.map { it.re }.toSet(), "b's own question holds one of the two places")
+        assertEquals(listOf("t0"), thoughts().filter { it.error == null }.map { it.re })
+        assertTrue(model.asked.none { it.messages.any { m -> m.text.length > 100_000 } })
+        a.engine.stop(job)
+        rig.until("stopped") { a.view(job).over }
+        think("late")
+        rig.until("late answered") { thoughts().any { it.re == "late" } }
+        assertNotNull(thoughts().single { it.re == "late" }.error, "the work is over, and so is the loan")
     }
 }

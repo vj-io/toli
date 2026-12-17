@@ -102,7 +102,12 @@ fun readChecks(reply: String, known: List<UiId> = emptyList()): ReadChecks {
         else Check("c${i + 1}", title.ifEmpty { name }, raw.text("why", "quote", "reason").orEmpty().trim().take(300), steps)
     }
     val drop = (obj.field("drop") as? JsonArray).orEmpty().mapNotNullTo(HashSet()) { it.plain() }
-    return ReadChecks(ui.values.toList(), checks, drop, dropped)
+    // What the steps do with an element says its kind better than a small model does: it called a field that is typed into "text".
+    val steps = checks.flatMap { it.steps }
+    val typed = steps.mapNotNullTo(HashSet()) { (it as? Step.Type)?.target?.substringBefore('#') }
+    val chosen = steps.mapNotNullTo(HashSet()) { (it as? Step.Select)?.target?.substringBefore('#') }
+    val kinds = ui.values.map { u -> when { u.id in typed && u.kind !in setOf("input", "number", "date") -> u.copy(kind = "input"); u.id in chosen -> u.copy(kind = "select"); else -> u } }
+    return ReadChecks(kinds, checks, drop, dropped)
 }
 
 val Step.expects: Boolean get() = this is Step.ExpectText || this is Step.ExpectNumber || this is Step.ExpectVisible || this is Step.ExpectHidden || this is Step.ExpectCount
@@ -121,7 +126,7 @@ private fun readStep(raw: JsonElement, resolve: (String) -> String?): ReadStep {
     val action = !kind.startsWith("expect") && kind != "wait"
 
     if (kind == "reload") return ReadStep(Step.Reload)
-    fun number(vararg names: String) = o.field(*names).plain()?.let { calculate(it) ?: calculate(it.filter { c -> c.isDigit() || c in "+-*/(). ," }) }
+    fun number(vararg names: String) = o.field(*names).plain()?.let(::expected)
     if (kind == "wait") return ReadStep(Step.Wait((number("ms", "time", "wait") ?: 300.0).toInt().coerceIn(0, 5_000)))
 
     val asked = (o.text("target", "id", "testid", "data-testid", "element", "selector") ?: short?.let { o[it].plain() })
@@ -140,6 +145,16 @@ private fun readStep(raw: JsonElement, resolve: (String) -> String?): ReadStep {
         else -> number("count", "value")?.takeIf { it in 0.0..500.0 }?.let { Step.ExpectCount(target, it.toInt()) }
     }
     return if (step != null) ReadStep(step) else ReadStep(null, "$kind for \"$target\" has no usable value", action)
+}
+
+/**
+ * An expected number as a model writes it: "1530", "240/16*102", "₹ 1,530", "900/3 = 300", "५००". Anything else (a percent sign, words, units)
+ * gives null and the step is dropped: guessing there turned "900/3 = 300" into 0.27 and "200+18%" into 218.
+ */
+internal fun expected(raw: String): Double? {
+    val text = raw.map { if (it in '०'..'९') '0' + (it - '०') else it }.joinToString("").replace('×', '*').replace(Regex("""(?<=\d)\s*x\s*(?=\d)"""), "*")
+        .replace(Regex("""(?<=\d),(?=\d{2,3}\b)"""), "").trim().removePrefix("₹").replace(Regex("""^(?i)(rs\.?|inr)\s*"""), "").trim()
+    return calculate(text) ?: text.split('=').takeIf { it.size == 2 }?.firstNotNullOfOrNull { calculate(it.trim()) }
 }
 
 private fun kindOf(word: String): String? = word.lowercase().filter { it.isLetter() }.let { synonyms[it] ?: it }.takeIf { it in kinds }
