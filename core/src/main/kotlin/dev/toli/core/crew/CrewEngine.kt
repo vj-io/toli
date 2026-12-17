@@ -16,6 +16,7 @@ import dev.toli.core.job.Lane
 import dev.toli.core.job.Limits
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.LogStore
+import dev.toli.core.job.MAX_BUNDLE_BYTES
 import dev.toli.core.job.MAX_REQUEST
 import dev.toli.core.job.MAX_TERM
 import dev.toli.core.job.NO_MODEL
@@ -45,6 +46,7 @@ import dev.toli.core.model.ModelError
 import dev.toli.core.model.ModelRequest
 import dev.toli.core.prove.AppDriver
 import dev.toli.core.prove.prove
+import dev.toli.core.ToliJson
 import dev.toli.core.sha256
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -115,6 +117,8 @@ class CrewEngine(
     private val pending = ArrayList<LogEntry>()
     /** Jobs whose entries other phones have received from here. */
     private val told = HashSet<String>()
+    /** Proofs this phone made since it started. Each also leaves a [mark] in the store, for after a restart. */
+    private val made = HashSet<Proof>()
     /** Finished jobs to test once more. */
     private val again = LinkedHashSet<String>()
 
@@ -145,6 +149,8 @@ class CrewEngine(
     // Working
     private val running = HashMap<String, Pair<NodeId, Job>>()
     private var lent = 0
+    /** Open requests from this Lead that another phone may answer with the Lead's model, per phone. Only these phones may borrow it. */
+    private val lending = HashMap<NodeId, Int>()
     private val screen = Mutex()
     private var showJob: Job? = null
     private var showing: Shown? = null
@@ -229,7 +235,8 @@ class CrewEngine(
     private fun grant(from: NodeId, wish: LogEntry) {
         val event = wish.event
         val view = views[wish.job]
-        if (if (view == null) wish.prev.isNotEmpty() else wish.prev.isNotEmpty() && view.log.none { it.hash == wish.prev }) { // The app is from before we met. Its log comes first; the wish is sent again.
+        // The app is from before we met. Its log comes first; the wish is sent again. A finished job takes no entries from other phones (see merge), so there the wish applies to this copy.
+        if (if (view == null) wish.prev.isNotEmpty() else !view.over && wish.prev.isNotEmpty() && view.log.none { it.hash == wish.prev }) {
             post(from, CrewMsg.LogWant(wish.job, view?.log?.size ?: 0))
             return
         }
@@ -276,7 +283,8 @@ class CrewEngine(
         for (job in store.jobs()) {
             var view = JobView(job)
             for (e in attempt { store.read(job) }.getOrElse { emptyList() }) {
-                if (view.refuses(e) != null) { if (e.seq > 0) attempt { store.truncate(job, view.log.size) }; break }
+                // A term this high can only come from a phone that tried to use up the range (see MAX_JUMP). The job ends before it.
+                if (view.refuses(e) != null || e.term > MAX_TERM - MAX_JUMP) { if (e.seq > 0) attempt { store.truncate(job, view.log.size) }; break }
                 view += e
             }
             if (view.log.isNotEmpty()) views[job] = view
@@ -331,6 +339,11 @@ class CrewEngine(
         val fresh = entries.dropWhile { mine.getOrNull(it.seq)?.hash == it.hash }
         val at = fresh.firstOrNull()?.seq ?: return false
         if (at < mine.size && !mayTruncate) return false
+        if (fresh.any { it.term > term + MAX_JUMP }) return false
+        // Entries are not signed, so this is what a phone can still check: only the Lead adds to a finished job (the others send
+        // wishes), and nothing in this phone's name goes in that this phone did not write or prove.
+        if (from != lead && views[job]?.over == true) return false
+        if (fresh.any { it.node == self || (it.event as? JobEvent.Proved)?.proof?.let { p -> p.by == self && !madeHere(p) } == true }) return false
         if (at > 0 && fresh[0].prev != mine.getOrNull(at - 1)?.hash) { // We parted earlier than this.
             if (first > 0 && mayTruncate) post(from, CrewMsg.LogWant(job, 0))
             return false
@@ -441,6 +454,7 @@ class CrewEngine(
             is CrewMsg.Roster -> receiveRoster(m.from, msg)
             is CrewMsg.Leave -> {
                 left += m.from
+                members = members.filterNot { it.node == m.from } // A roster that still named it would make every phone trust it again.
                 running.values.filter { it.first == m.from }.forEach { it.second.cancel() }
                 if (lead == m.from) elect("${nameOf(m.from)} left")
                 wake.trySend(Unit)
@@ -457,7 +471,7 @@ class CrewEngine(
 
     /** A Lead speaks for itself, or names its successor. Anything else is not a roster. */
     private fun receiveRoster(from: NodeId, m: CrewMsg.Roster) {
-        if (m.term !in term..MAX_TERM || (m.lead != from && from != lead)) return
+        if (m.term !in term..minOf(term + MAX_JUMP, MAX_TERM) || (m.lead != from && from != lead)) return
         when {
             m.lead == lead && lead != self -> { election?.cancel(); term = m.term; roles = m.roles; members = m.members; renewLease() }
             m.term > term -> if (m.lead == self) { roles = m.roles; takeLead(m.term, sync = true) } else follow(m)
@@ -794,7 +808,9 @@ class CrewEngine(
     private suspend fun call(to: NodeId, req: CrewMsg.Request, timeoutMs: Long): Pair<CrewMsg.Reply, ByteArray?> {
         if (to == self) return serve(self, req)
         if (!present(to)) throw PeerGone(to)
-        return supervisorScope {
+        val lends = req is CrewMsg.WriteChecks || req is CrewMsg.TryFix
+        if (lends) lending[to] = (lending[to] ?: 0) + 1
+        try { return supervisorScope {
             val asked = async { flush(to); link.ask(to, req, null, timeoutMs) }
             val watch = launch { while (present(to)) delay(beatMs); asked.cancel() }
             val answer = attempt(alsoCancelled = true) { asked.await() } // The link tells the other phone when we stop waiting.
@@ -802,7 +818,7 @@ class CrewEngine(
             currentCoroutineContext().ensureActive()
             val got = answer.getOrElse { throw PeerGone(to) } // Gone, silent or too slow. Either way this step goes to another phone.
             (got.msg as? CrewMsg.Reply ?: throw WorkerFailed(to, "an unexpected answer")) to got.blob
-        }
+        } } finally { if (lends) lending.compute(to) { _, n -> n?.minus(1)?.takeIf { it > 0 } } }
     }
 
     private fun work(from: NodeId, req: CrewMsg.Request) {
@@ -855,6 +871,8 @@ class CrewEngine(
                         }
                     }
                 }
+                made += proof
+                attempt { store.putBlob(mark(proof)) } // before the Lead can log it, so that a restart in between does not disown it
                 CrewMsg.ProofMade(req.id, proof) to proof.shot?.let(store::blob)
             }
             is CrewMsg.TryFix -> {
@@ -869,6 +887,8 @@ class CrewEngine(
                 }
             }
             is CrewMsg.Think -> {
+                if (from !in lending) throw AgentFailure("This phone has no work from the Lead that needs a model.")
+                if (req.system.length + req.messages.sumOf { it.text.length } > MAX_THINK) throw AgentFailure("The question is too long.")
                 if (lent >= MAX_LENT) throw AgentFailure("The Lead's model is busy.")
                 val model = myModel() ?: throw AgentFailure(NO_MODEL)
                 lent++
@@ -911,7 +931,12 @@ class CrewEngine(
         publish()
     }
 
-    private fun keepBlob(bytes: ByteArray, hash: Hash): Boolean = bytes.size <= MAX_BLOB && sha256(bytes) == hash && attempt { store.putBlob(bytes) }.isSuccess
+    private fun keepBlob(bytes: ByteArray, hash: Hash): Boolean =
+        bytes.size <= MAX_BLOB && bytes.decodeToString(0, minOf(bytes.size, MADE.length)) != MADE && sha256(bytes) == hash && attempt { store.putBlob(bytes) }.isSuccess
+
+    /** A blob that says this phone made [proof]. [keepBlob] takes none from another phone, so only this phone can leave one. */
+    private fun mark(proof: Proof) = (MADE + sha256(ToliJson.encodeToString(Proof.serializer(), proof))).encodeToByteArray()
+    private fun madeHere(proof: Proof) = proof in made || store.blob(sha256(mark(proof))) != null
 
     // ---- Plumbing ----
 
@@ -966,8 +991,17 @@ class CrewEngine(
         const val WISH_MS = 60_000L
         const val MAX_TRIES = 3
         const val MAX_LENT = 2
+        /** Characters in one borrowed question. The largest app, a reply about as long and the instructions fit with room to spare. */
+        const val MAX_THINK = 4 * MAX_BUNDLE_BYTES
         const val MAX_BLOB = 4_000_000
         const val MAX_PART = 1_000_000
+        const val MADE = "toli-made-proof:"
+        /**
+         * How far above this phone's term a received entry or roster may be. Honest terms grow by one per election or new request,
+         * and the Lead starts again from 0 when it is alone and idle. Without a limit, one message with the highest term made
+         * every later entry too old for the gate, for good, because the term is kept in the log.
+         */
+        const val MAX_JUMP = 1_000
     }
 }
 

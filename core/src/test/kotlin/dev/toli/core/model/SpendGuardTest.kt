@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Plays a script. Throws after the script like the real client does when the connection drops. */
 internal class Scripted(override val name: String = "m", private val script: List<ModelDelta>, private val failAfter: Boolean = false, private val hang: Boolean = false) : ModelClient {
@@ -115,6 +116,14 @@ class SpendGuardTest {
         assertEquals(120.0, SpendGuard(Scripted(script = emptyList()), 1e9, f).status().usd, 1e-6)
         assertFailsWith<ModelError> { run(SpendGuard(Scripted(script = emptyList(), failAfter = true), 1e9, f, prices)) }
         assertEquals(120.0, SpendGuard(Scripted(script = emptyList()), 1e9, f).status().usd, 1e-6)
+    }
+
+    @Test fun `cancelling before any text charges the input`() {
+        val f = file()
+        val prices = { mapOf("m" to Price(1_000_000.0, 0.0)) }
+        val g = SpendGuard(Scripted(script = emptyList(), hang = true), 1e9, f, prices)
+        runBlocking { withTimeoutOrNull(100) { g.stream(REQ).collect {} } } // a peer that cancels at once must not make calls free
+        assertEquals(20.0, g.status().usd, 1e-6)
     }
 
     @Test fun `cancelling after text still charges`() {

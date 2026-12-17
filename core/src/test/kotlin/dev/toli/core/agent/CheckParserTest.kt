@@ -85,4 +85,16 @@ class CheckParserTest {
         assertEquals(856.8, second("""{"answers":[{"n":1,"calc":"840*1.02","value":856.8}]}""")!!, 1e-9)
         assertEquals(null, second("""{"answers":[{"n":1,"calc":"840*2","value":3}]}"""))
     }
+
+    @Test fun `the steps decide the kind of an element`() {
+        val read = readChecks("""{"ui":[{"id":"task-input","kind":"text","purpose":"a new task"},{"id":"when","kind":"text","purpose":"day"},{"id":"left","kind":"text","purpose":"tasks left"}],
+            "checks":[{"title":"t","why":"w","steps":[{"t":"type","target":"task-input","text":"Milk"},{"t":"select","target":"when","value":"Monday"},{"t":"expectNumber","target":"left","value":1}]}]}""")
+        assertEquals(listOf("input", "select", "text"), read.ui.map { it.kind })
+    }
+
+    @Test fun `an expected number is read exactly or not at all`() {
+        mapOf("1530" to 1530.0, "240/16*102" to 1530.0, "₹ 1,530" to 1530.0, "Rs. 500" to 500.0, "900/3 = 300" to 300.0, "240/16 x 102" to 1530.0, "५००" to 500.0, "1,00,000" to 100000.0)
+            .forEach { (text, value) -> assertEquals(value, expected(text)!!, 1e-9, text) }
+        listOf("200*18%", "200+18%", "2 hours 30 minutes", "about 300", "").forEach { assertEquals(null, expected(it), it) }
+    }
 }
