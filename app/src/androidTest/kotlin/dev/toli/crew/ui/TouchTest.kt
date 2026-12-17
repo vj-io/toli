@@ -156,6 +156,13 @@ class TouchTest : OnScreen() {
     @Test fun theReasonStaysTyped() = staysTyped("check_problem", R.string.check_wrong, null)
     @Test fun theModelStaysTypedButNotItsKey() = staysTyped("model_new", R.string.model_cloud_open, R.string.cloud_model, R.string.cloud_key)
 
+    @Test fun aShortPageStartsAtTheTop() {
+        open("pair_joining_code")
+        val top = { find(hasContentDescription("4 8 2 7")).fetchSemanticsNode().run { positionInRoot.y / layoutInfo.density.density } }
+        assertTrue("upright: ${top()} dp", top() < 160)
+        turn(true); assertTrue("lying: ${top()} dp", top() < 160)
+    }
+
     // ---- The crew ----
 
     @Test fun aPhoneTileOpensItsSheetWithThatPhoneFirst() {

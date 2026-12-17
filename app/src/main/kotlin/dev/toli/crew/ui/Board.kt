@@ -138,7 +138,7 @@ fun TwoPane(modifier: Modifier = Modifier, gap: Dp = Space.m, last: Boolean = fa
         } else {
             val (one, two) = halves.map { it.measure(Constraints(minWidth = c.maxWidth, maxWidth = c.maxWidth)) }
             val top = if (one.height == 0 || two.height == 0) one.height else one.height + gap.roundToPx()
-            layout(c.maxWidth, top + two.height) { one.place(0, 0); two.place(0, top) }
+            layout(c.maxWidth, maxOf(top + two.height, c.minHeight)) { one.place(0, 0); two.place(0, top) }
         }
     }
 }
