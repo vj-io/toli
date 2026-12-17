@@ -95,15 +95,12 @@ class PairingTest {
         joiner.until(host) { it?.path == PathKind.LAN }
     }
 
-    @Test fun `a wrong proof gets no answer and five of them withdraw the ticket`() = strangers(say = true) { host, joiner, asked ->
+    @Test fun `wrong proofs get no answer and cannot use up the ticket`() = strangers(say = true) { host, joiner, asked ->
         val ticket = host.ticket()
         host.engine.offer(ticket)
-        repeat(4) { assertFailsWith<IOException> { joiner.dial(host, ticket = ticket.copy(token = newToken())) } }
-        Phone("Fifth try is right").use { it.dial(host, ticket = ticket) }
-        val next = host.ticket()
-        host.engine.offer(next)
-        repeat(5) { assertFailsWith<IOException> { joiner.dial(host, ticket = next.copy(token = newToken())) } }
-        assertFailsWith<IOException> { joiner.dial(host, ticket = next) }
+        Phone("Stranger").use { stranger -> repeat(20) { assertFailsWith<IOException> { stranger.dial(host, ticket = ticket.copy(token = newToken())) } } }
+        assertEquals(0, asked.size)
+        assertEquals(host.node, joiner.dial(host, ticket = ticket), "the phone with the real code still gets in")
         assertEquals(1, asked.size)
     }
 

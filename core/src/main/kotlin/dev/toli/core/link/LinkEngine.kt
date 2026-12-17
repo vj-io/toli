@@ -42,7 +42,6 @@ import java.util.concurrent.TimeoutException
 private const val HANDSHAKE_MS = 5_000L
 /** Connections that have not shown who they are. One more closes the oldest, so silent strangers cannot lock friends out. */
 private const val MAX_STRANGERS = 16
-private const val WRONG_PROOFS = 5
 
 /**
  * The link between paired phones. See [CrewLink] and [PathPort] for the promises; what they leave open is this:
@@ -275,7 +274,7 @@ class LinkEngine(
 
     // Pairing
 
-    private class Offer(val ticket: PairTicket) { var wrong = 0 }
+    private class Offer(val ticket: PairTicket)
     private class Joining(val token: String, val cert: Hash) { val done = CompletableDeferred<Boolean>() }
     private val pairing = Any()
     private var offer: Offer? = null
@@ -301,10 +300,7 @@ class LinkEngine(
                 offer = null
                 Joining(o.ticket.token, cert).also { joining = it }
             } else if (last != null && last.cert == cert && right(last.token)) last // the same phone on a second path
-            else {
-                if (o != null && ++o.wrong >= WRONG_PROOFS) offer = null
-                return null
-            }
+            else return null // The token has 128 bits. Wrong guesses cost nothing, so they do not burn the ticket for the phone that holds it.
         }
         // A later visit with the burnt ticket changes nothing: it only counts if the owner's yes still stands.
         if (!first) return withTimeoutOrNull(answerMs) { join.done.await() } == true && friends.all().any { it.certHash == cert }
