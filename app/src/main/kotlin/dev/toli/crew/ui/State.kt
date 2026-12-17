@@ -71,6 +71,8 @@ data class JobUi(
     val why: String? = null,                       // reason when STOPPED
     val startedAt: Long = 0,
     val endedAt: Long? = null,
+    /** Set while the user drags back through the job: the board shows the job as it was after this many log entries. */
+    val replay: Int? = null,
 )
 
 data class CheckRow(val check: Check, val running: Boolean = false, val result: CheckResult? = null, val by: String? = null)
@@ -87,6 +89,7 @@ interface CrewActions {
     fun stopJob()
     fun retryJob()
     fun changeJob(request: String)                 // follow-up request on the open job
+    fun replay(step: Int?)                         // drag through the finished job; null returns to now
     fun dropCheck(checkId: String, reason: String) // user disputes a check; recorded in the log
     fun runApp(id: String)                         // full screen, outside a job
     fun shareApp(id: String)
