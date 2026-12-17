@@ -6,6 +6,7 @@ import dev.toli.core.model.KEY_REFUSED
 import dev.toli.core.model.ModelClient
 import dev.toli.core.model.ModelDownload
 import dev.toli.core.model.ModelError
+import dev.toli.core.model.ModelSpec
 import dev.toli.core.model.OpenAiClient
 import dev.toli.core.model.Price
 import dev.toli.core.model.SpendGuard
@@ -88,12 +89,14 @@ class Brains(
         }
     }
 
-    fun useLocal() {
-        val spec = pick.spec ?: return fail(pick.why)
+    /** [choice] other than the picked model is for tests. */
+    fun useLocal(choice: ModelSpec? = pick.spec) {
+        val spec = choice ?: return fail(pick.why)
         if (!ModelDownload.verified(spec, dir)) return download()
-        if ((client as? LocalModel)?.name != spec.id) (client as? LocalModel)?.unload()
+        val old = client as? LocalModel
+        if (old != null && old.spec != spec) old.unload()
         store.brain = Brain.LOCAL
-        val model = client as? LocalModel ?: LocalModel(context, spec).also { client = it }
+        val model = old?.takeIf { it.spec == spec } ?: LocalModel(context, spec).also { client = it }
         ui.value = BrainUi.Ready(spec.id, local = true)
         if (model.gpuVerdict == null) testSpeed(model)
     }

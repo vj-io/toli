@@ -79,8 +79,10 @@ class LinkService : Service() {
             .setOngoing(true).setOnlyAlertOnce(true).build()
     }
 
-    /** The processor and Wi-Fi stay at full speed only while a job runs. The limit covers a job whose end was missed. */
-    @Suppress("DEPRECATION") // HIGH_PERF still works up to API 33, where LOW_LATENCY needs the app in front.
+    /**
+     * The processor and Wi-Fi stay at full speed only while a job runs. The limit covers a job whose end was missed.
+     * Android applies the Wi-Fi lock only while Toli is in front with the screen on.
+     */
     private fun hold(on: Boolean) {
         if (on) {
             if (cpu == null) cpu = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "toli:job").apply { setReferenceCounted(false) }

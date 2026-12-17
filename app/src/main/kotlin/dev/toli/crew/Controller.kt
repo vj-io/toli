@@ -112,9 +112,9 @@ class Controller(private val app: Application, private val foreground: () -> Boo
             engine.state.map { e -> e.jobs.values.filter { !it.over && e.lead != e.self }.maxByOrNull { it.startedAt }?.id }
                 .distinctUntilChanged().filterNotNull().collect { id -> local.update { if (it.open == null) it.copy(open = id) else it } }
         }
-        scope.launch { // A Lead tells its own connector what it tells the others.
+        scope.launch { // Every phone's connector learns the crew, so that two phones that joined the same one trust each other.
             engine.state.map { CrewMsg.Roster(it.term, it.lead, it.members, it.phones.associate { p -> p.node to p.roles }) }
-                .distinctUntilChanged().collect { if (it.lead == link.self && it.members.size > 1) connector.use(it) }
+                .distinctUntilChanged().collect { if (it.members.size > 1) connector.use(it) }
         }
         scope.launch {
             engine.state.map { e -> e.phones.drop(1).joinToString { it.name } to e.jobs.values.any { !it.over && it.id !in e.waiting } }

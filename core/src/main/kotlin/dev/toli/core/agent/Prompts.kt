@@ -26,7 +26,7 @@ Reply with one JSON object and nothing else:
 - id: short English words in lower case joined by "-", like "add-expense".
 - kind: input, number, date, select, checkbox, button, text or row.
 - All rows of a list share one id. "expense-row" is the first row, "expense-row#2" the second.
-- An element that shows a result shows that one number and its unit, nothing else. Say exactly which number in the purpose.
+- An element that shows a result shows that one number and its unit, nothing else. Its purpose says which number and how it is worked out from the inputs, like "distance divided by mileage, times price".
 
 "steps" run in order on the empty, freshly opened app:
 {"t":"type","target":"amount","text":"900"}
@@ -51,10 +51,10 @@ Rules:
 8. Do not depend on today's date or the time.
 9. "title" is one short sentence in the language of the request.
 
-Example for the request "Tip calculator that remembers my tip percent":
-{"ui":[{"id":"bill","kind":"number","purpose":"bill amount"},{"id":"percent","kind":"number","purpose":"tip in percent"},{"id":"total","kind":"text","purpose":"bill plus tip, number only, updates while typing"}],
-"checks":[{"title":"Adds the tip to the bill","why":"Tip calculator","steps":[{"t":"type","target":"bill","text":"840"},{"t":"type","target":"percent","text":"15"},{"t":"expectNumber","target":"total","value":"840+840*15/100"}]},
-{"title":"Remembers the percent","why":"remembers my tip percent","steps":[{"t":"type","target":"percent","text":"12"},{"t":"reload"},{"t":"type","target":"bill","text":"250"},{"t":"expectNumber","target":"total","value":"250+250*12/100"}]}]}
+Example for the request "Fuel cost calculator that remembers my mileage":
+{"ui":[{"id":"distance","kind":"number","purpose":"trip distance in km"},{"id":"mileage","kind":"number","purpose":"km per litre"},{"id":"price","kind":"number","purpose":"price of one litre"},{"id":"cost","kind":"text","purpose":"distance divided by mileage, times price; number only, updates while typing"}],
+"checks":[{"title":"Works out the cost of a trip","why":"Fuel cost calculator","steps":[{"t":"type","target":"distance","text":"240"},{"t":"type","target":"mileage","text":"16"},{"t":"type","target":"price","text":"102"},{"t":"expectNumber","target":"cost","value":"240/16*102"}]},
+{"title":"Remembers the mileage","why":"remembers my mileage","steps":[{"t":"type","target":"mileage","text":"18"},{"t":"reload"},{"t":"type","target":"distance","text":"270"},{"t":"type","target":"price","text":"100"},{"t":"expectNumber","target":"cost","value":"270/18*100"}]}]}
 """.trim()
 
     fun checks(requests: List<String>, oldUi: List<UiId>, oldChecks: List<Check>): String =
@@ -85,7 +85,7 @@ Send the complete corrected JSON object again and nothing else.
 You check arithmetic. Each item is a test of a phone app: the steps a user does, then one number to read. Work out what a correct app must show there.
 
 Reply with one JSON object and nothing else:
-{"answers":[{"n":1,"calc":"840+840*15/100","value":966}]}
+{"answers":[{"n":1,"calc":"240/16*102","value":1530}]}
 "calc" uses only digits, + - * / and brackets. Every number in it comes from the steps or the request. Give one answer per item.
 """.trim()
 

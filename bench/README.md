@@ -19,7 +19,7 @@ Times come from the job log: from the pinned request to the last entry.
 
 ## Rules
 
-1. Four tasks are for tuning and may be run any number of times: `split-01`, `gst-04`, `todo-06`, `kharcha-11`. Results on them are never reported as a score.
+1. Four tasks are for tuning and may be run any number of times: `split-01`, `gst-04`, `todo-06`, `kharcha-11`. Results on them are never reported as a score. The request used in the device tests, "Split a restaurant bill between friends ... a tip in percent", is close to `tip-09`. It ran many times before the benchmark and the instructions to the model were changed after it, so `tip-09` is not fully unseen; the report names it.
 2. The other 16 tasks are scored once, on their first complete run. A change to the app, the prompts or the model after that run needs a new set of results for all 16, and the older results stay in the folder.
 3. A run counts when the log has at least one check list and one version of the app. A run that ends earlier because the model service or the phone link failed is repeated, and the number of such runs is reported.
 4. Every results folder names the commit, the model, the phone and the date.
