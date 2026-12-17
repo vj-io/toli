@@ -73,8 +73,8 @@ fun ToliApp(
     Box(Modifier.fillMaxSize().desk().drawWithContent { drawContent(); drawRing(ring) }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
         Screens(s, writing, actions, ring, oneStage, scanner, shot, localModelMb, runningStep)
         s.notice?.let { Notice(it, actions::dismissNotice, Modifier.align(Alignment.BottomCenter).clearOfBar()) }
-        // With three navigation buttons, what scrolls behind them is veiled. The gesture line needs no veil and has no such inset.
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.tappableElement).background(Ink.paper.copy(alpha = 0.92f)))
+        // Three navigation buttons stand on plain paper. The gesture line has no such inset, so there the screen runs to the edge.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.tappableElement).background(Ink.paper))
     }
     s.permissionAsk?.let { ask ->
         Question(stringResource(R.string.permission_title, ask.appTitle, capability(ask.what)), stringResource(R.string.permission_about), stringResource(R.string.allow_once), stringResource(R.string.dont_allow), false,

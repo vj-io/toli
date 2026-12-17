@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
@@ -19,14 +20,13 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import dev.toli.core.job.CheckResult
-import dev.toli.crew.GalleryActivity
 import dev.toli.crew.R
 import dev.toli.crew.Samples
+import dev.toli.crew.actions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
-import java.lang.reflect.Proxy
 
 class TouchTest : OnScreen() {
     private val share = "Each person owes an equal share"
@@ -56,7 +56,7 @@ class TouchTest : OnScreen() {
 
     @Test fun theWipeFollowsAFingerAndAScreenReader() {
         open("card_proven")
-        val wipe = find(named(s(R.string.wipe)))
+        val wipe = find(hasContentDescription(s(R.string.wipe)))
         assertEquals(1, shown(hasStateDescription(s(R.string.wipe_state, 50))))
         wipe.performTouchInput { down(center); moveBy(Offset(60f, 0f)); moveTo(Offset(width * 0.9f, centerY)); up() }
         rule.waitForIdle()
@@ -72,13 +72,13 @@ class TouchTest : OnScreen() {
 
     @Test fun draggingShowsTheJobAsItWas() {
         open("card_proven")
-        find(named(s(R.string.replay))).performTouchInput { down(centerRight - Offset(20f, 0f)); (9 downTo 4).forEach { moveTo(Offset(width * it / 10f, centerY)) } }
+        find(hasContentDescription(s(R.string.replay))).performTouchInput { down(centerRight - Offset(20f, 0f)); (9 downTo 4).forEach { moveTo(Offset(width * it / 10f, centerY)) } }
         rule.waitForIdle()
         val steps = calls.map { it.removeSurrounding("replay(", ")").toInt() }
         assertTrue("goes back step by step: $steps", steps.size > 3 && steps == steps.sortedDescending() && steps == steps.distinct())
         assertEquals("the card makes room for the board", 0, shown(s(R.string.open_app)))
         assertTrue(shown(s(R.string.replay_step, steps.last(), 12)) == 1)
-        find(named(s(R.string.replay))).performTouchInput { up() }
+        find(hasContentDescription(s(R.string.replay))).performTouchInput { up() }
         rule.waitForIdle()
         assertEquals("stays where the finger left it", steps.size, calls.size)
         back()
@@ -88,11 +88,11 @@ class TouchTest : OnScreen() {
 
     @Test fun lettingGoNearTheEndReturnsToNow() {
         open("card_proven")
-        val bar = find(named(s(R.string.replay)))
+        val bar = find(hasContentDescription(s(R.string.replay)))
         bar.performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
         rule.waitForIdle()
         assertEquals(1, shown(s(R.string.replay_step, 4, 12)))
-        find(named(s(R.string.replay))).performSemanticsAction(SemanticsActions.SetProgress) { it(12f) }
+        find(hasContentDescription(s(R.string.replay))).performSemanticsAction(SemanticsActions.SetProgress) { it(12f) }
         rule.waitForIdle()
         expect("replay(4)", "replay(12)", "replay(null)")
         assertEquals(1, shown(s(R.string.open_app)))
@@ -153,7 +153,8 @@ class TouchTest : OnScreen() {
 
     @Test fun aPhoneTileOpensItsSheetWithThatPhoneFirst() {
         open("home_four")
-        find(hasScrollToIndexAction()).performTouchInput { swipeLeft() }
+        assertEquals("the third phone is out of sight at first", 0, shown("Redmi Note 13"))
+        find(hasScrollToIndexAction()).performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.3f, durationMillis = 600) }
         rule.waitForIdle()
         press("Redmi Note 13")
         val names = rule.onAllNodes(SemanticsMatcher("names a phone") { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == "Redmi Note 13" || it.text == "OnePlus 10T" } }).fetchSemanticsNodes()
@@ -165,11 +166,10 @@ class TouchTest : OnScreen() {
     // ---- State that changes while it is watched ----
 
     private var state by mutableStateOf(CrewUiState())
-    private val asks = mutableListOf<String>()
     private fun watch(first: CrewUiState, still: Boolean) {
         open("list", still = still)
         state = first
-        val actions = Proxy.newProxyInstance(CrewActions::class.java.classLoader, arrayOf(CrewActions::class.java)) { _, m, _ -> asks += m.name; null } as CrewActions
+        val actions = actions()
         draw { CompositionLocalProvider(LocalStill provides still) { ToliApp(state, actions, {}) } }
     }
     private val proving = Samples.all.getValue("job_proving").state
@@ -230,7 +230,7 @@ class TouchTest : OnScreen() {
         type("a tip calculator"); press(s(R.string.build_it))
         state = state.copy(notice = "The cloud model has no credit left.")
         rule.waitForIdle()
-        assertEquals(listOf("ask"), asks)
+        expect("ask(a tip calculator)")
         assertEquals("still there", 1, shown(hasSetTextAction() and hasText("a tip calculator")))
         state = proving; rule.waitForIdle(); state = Samples.all.getValue("home").state; rule.waitForIdle()
         assertEquals("gone once its job has opened", 0, shown(hasSetTextAction() and hasText("a tip calculator")))
@@ -241,6 +241,6 @@ class TouchTest : OnScreen() {
         state = state.copy(pairing = PairingUi.Confirm("Redmi Note 13", "4827")); rule.waitForIdle()
         assertEquals(1, shown(s(R.string.confirm_question)))
         back()
-        assertEquals("leaving is a no", listOf("confirmPair"), asks)
+        expect("confirmPair(false)") // leaving is a no
     }
 }

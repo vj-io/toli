@@ -124,7 +124,7 @@ private fun EvidenceCard(
 @Composable
 private fun CardFace(job: JobUi, good: Boolean, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?) {
     Head(job.title.ifEmpty { stringResource(R.string.untitled) }, style = Type.hero)
-    if (job.request != job.title) Request(job.request, lines = 2)
+    if (job.request != job.title) Request(job.request)
     FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.l), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
         Stamp(stringResource(if (good) R.string.proved else R.string.not_proved), if (good) Face.FIXED else Face.PROBLEM, land = celebrate)
         if (job.checks.any { it.result != null }) Say(provedWords(proved(job.checks), job.checks.size), Type.strong) else Say(stringResource(R.string.no_check_ran), Type.strong)
@@ -146,11 +146,14 @@ private fun Witnesses(proofs: List<Proof>, shot: suspend (Hash) -> ImageBitmap?)
     val one = proofs.size == 1
     val cell = if (one) maxWidth else maxOf((maxWidth - Space.l * (proofs.size - 1)) / proofs.size, 132.dp)
     val frame = Modifier.height(if (one) 210.dp else 190.dp)
-    Row(Modifier.horizontalScroll(rememberScrollState()).drawBehind { if (!one) drawLine(Ink.ink, Offset(0f, 95.dp.toPx()), Offset(size.width, 95.dp.toPx()), Edge.line.toPx()) }, Arrangement.spacedBy(Space.l)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).drawBehind { if (!one) drawLine(Ink.ink, Offset(0f, 95.dp.toPx()), Offset(size.width - cell.toPx(), 95.dp.toPx()), Edge.line.toPx()) }, Arrangement.spacedBy(Space.l)) {
         proofs.forEach { p ->
             val size = p.metrics.let { if (it.widthPx > 0 && it.heightPx > 0) it.widthPx.toFloat() / it.heightPx else 0.46f }.coerceIn(0.4f, 0.75f)
             @Composable fun picture() = Shot(p.shot ?: p.results.lastOrNull { it.shot != null }?.shot, stringResource(R.string.screenshot_of, p.device), shot, frame.aspectRatio(size, true))
-            @Composable fun facts() = Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) { Say(p.device, Type.strong); measured(p.metrics).forEach { Say(it, Type.small) } }
+            @Composable fun facts() = Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                Say(p.device, if (one) Type.title else Type.strong)
+                measured(p.metrics).forEach { (what, value) -> Column(Modifier.semantics(mergeDescendants = true) {}) { Say(what, Type.label); Say(value, Type.strong) } }
+            }
             if (one) Row(Modifier.width(cell), Arrangement.spacedBy(Space.l)) { picture(); facts() }
             else Column(Modifier.width(cell), Arrangement.spacedBy(Space.s)) { picture(); facts() }
         }

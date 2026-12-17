@@ -53,7 +53,7 @@ fun PairScreen(pairing: PairingUi, scanner: @Composable (Modifier) -> Unit, acti
     TwoPane(Modifier.weight(1f), Space.l, last = true, start = {
         when (pairing) {
             PairingUi.Idle, PairingUi.Starting -> Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.pair_starting), Type.strong) }
-            is PairingUi.Showing -> Box(side.fillMaxWidth(), Alignment.Center) { QrCode(pairing.qr, Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f)) }
+            is PairingUi.Showing -> Box(side.fillMaxWidth(), Alignment.Center) { QrCode(pairing.qr, Modifier.widthIn(max = 380.dp).fillMaxWidth().aspectRatio(1f)) }
             PairingUi.Scanning -> Box(side.fillMaxWidth().aspectRatio(1f).clip(Shapes.tile).background(Ink.ink).border(Edge.line, Ink.ink, Shapes.tile)) { scanner(Modifier.fillMaxSize()) }
             is PairingUi.Joining -> Tile(side.fillMaxWidth(), Face.WORK) { Head(stringResource(R.string.joining, pairing.host)); Say(pairing.step) }
             is PairingUi.Confirm -> {

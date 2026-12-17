@@ -113,7 +113,8 @@ class GalleryActivity : ComponentActivity() {
     }
 }
 
-private fun actions(onReplay: (Int?) -> Unit = {}) = Proxy.newProxyInstance(CrewActions::class.java.classLoader, arrayOf(CrewActions::class.java)) { self, m, args ->
+/** Writes down what the screens ask for instead of doing it. */
+fun actions(onReplay: (Int?) -> Unit = {}) = Proxy.newProxyInstance(CrewActions::class.java.classLoader, arrayOf(CrewActions::class.java)) { self, m, args ->
     if (m.declaringClass != CrewActions::class.java) return@newProxyInstance when (m.name) { "hashCode" -> System.identityHashCode(self); "equals" -> self === args?.get(0); else -> "actions" }
     val call = m.name + args.orEmpty().joinToString(prefix = "(", postfix = ")")
     GalleryActivity.calls += call

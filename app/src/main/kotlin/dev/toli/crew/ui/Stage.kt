@@ -72,7 +72,7 @@ fun ProverScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, 
 }
 
 @Composable
-private fun UnderTest(job: JobUi, crew: Crew, actions: CrewActions, onLeave: () -> Unit, onStop: () -> Unit, modifier: Modifier) = Column(modifier) {
+private fun UnderTest(job: JobUi, crew: Crew, actions: CrewActions, onLeave: () -> Unit, onStop: () -> Unit, modifier: Modifier) = Column(modifier.background(Ink.tile)) {
     val at = job.checks.indexOfFirst { it.running }.takeIf { it >= 0 } ?: job.checks.indexOfLast { it.result != null }
     val row = job.checks.getOrNull(at)
     val scroll = rememberScrollState()

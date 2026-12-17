@@ -2,6 +2,7 @@ package dev.toli.crew.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import dev.toli.crew.R
 import org.junit.Assert.assertEquals
@@ -23,7 +24,7 @@ private val ways = listOf(
     },
     Way("retryJob()", "card_stopped") { press(s(R.string.try_again), it) },
     Way("changeJob(larger text)", "card_proven") { press(s(R.string.change_app)); type("larger text"); press(s(R.string.change_send), it) },
-    Way("replay(5)", "card_proven") { find(named(s(R.string.replay))).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) } },
+    Way("replay(5)", "card_proven") { find(hasContentDescription(s(R.string.replay))).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) } },
     Way("dropCheck(c3, the payer counts too)", "job_fixing") { press("Each person owes an equal share"); press(s(R.string.check_wrong)); type("the payer counts too"); press(s(R.string.dispute_send), it) },
     Way("runApp(j1)", "card_proven") { press(s(R.string.open_app), it) },
     Way("shareApp(j1)", "card_proven") { press(s(R.string.share), it) },

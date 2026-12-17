@@ -48,7 +48,7 @@
     <!-- Crew line -->
     <string name="add_phone">Add a phone</string>
     <string name="see_phones">See the phones</string>
-    <string name="doing_all">Writes, runs and tests</string>
+    <string name="doing_all">Does everything</string>
     <string name="doing_ready">Ready</string>
     <string name="doing_wait">Waiting</string>
     <string name="doing_away">Reconnecting</string>
@@ -145,7 +145,10 @@
     <string name="step_number">“%1$s” should be %2$s</string>
     <string name="step_visible">“%1$s” should be on the screen</string>
     <string name="step_hidden">“%1$s” should not be on the screen</string>
-    <string name="step_count">“%1$s” should appear %2$d times</string>
+    <plurals name="step_count">
+        <item quantity="one">“%1$s” should appear once</item>
+        <item quantity="other">“%1$s” should appear %2$d times</item>
+    </plurals>
 
     <!-- Stage -->
     <string name="stage_empty">Your app will open here</string>
@@ -158,10 +161,13 @@
     <string name="quoted">“%1$s”</string>
     <string name="no_check_ran">It stopped before any check was run.</string>
     <string name="screenshot_of">Screenshot of the app on %1$s</string>
-    <string name="loaded_in">Opened in %1$d ms</string>
-    <string name="memory">Used %1$d MB of memory</string>
-    <string name="memory_page">Page used %1$s MB of memory</string>
-    <string name="heat_with_temp">%1$s, battery at %2$d °C</string>
+    <string name="loaded_in">Opened in</string>
+    <string name="in_ms">%1$d ms</string>
+    <string name="memory">Memory</string>
+    <string name="memory_page">Memory of the page</string>
+    <string name="in_mb">%1$s MB</string>
+    <string name="heat">Heat</string>
+    <string name="heat_with_temp">%1$s, battery %2$d °C</string>
     <string name="took">Took %1$s</string>
     <string name="seconds">%1$d s</string>
     <string name="minutes_seconds">%1$d min %2$d s</string>
@@ -180,7 +186,7 @@
     <string name="share">Share</string>
     <string name="try_again">Try again</string>
     <string name="change_app">Change something</string>
-    <string name="change_about">The checks that passed stay, and run again on the new version.</string>
+    <string name="change_about">The checks that are proved stay, and run again on the new version.</string>
     <string name="change_label">What should be different?</string>
     <string name="change_send">Build the change</string>
 
@@ -259,9 +265,9 @@
     </plurals>
     <string name="log_built">%1$s wrote version %2$s.</string>
     <string name="log_fix_built">%1$s wrote a fix in round %2$d: version %3$s.</string>
-    <string name="log_proved">%1$s tested version %2$s. All %3$d checks passed.</string>
-    <string name="log_proved_error">%1$s tested version %2$s. The checks passed, but the app reported an error.</string>
-    <string name="log_failed">%1$s tested version %2$s. %3$d of %4$d checks passed.</string>
+    <string name="log_proved">%1$s tested version %2$s. All %3$d checks proved.</string>
+    <string name="log_proved_error">%1$s tested version %2$s. The checks are right, but the app reported an error.</string>
+    <string name="log_failed">%1$s tested version %2$s. %3$d of %4$d checks proved.</string>
     <plurals name="log_race">
         <item quantity="one">Round %1$d: %2$d fix to try.</item>
         <item quantity="other">Round %1$d: %2$d different fixes to try.</item>

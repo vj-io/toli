@@ -21,12 +21,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -72,7 +76,7 @@ private fun CheckDetail(row: CheckRow, index: Int, of: Int, step: Int?, shot: su
                 CheckBadge(row, face, step)
                 IcoButton(R.drawable.ic_close, stringResource(R.string.close), onClose)
             }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = Space.m, end = Space.m, bottom = Space.l), Arrangement.spacedBy(Space.m)) {
+            Column(Modifier.padding(horizontal = Edge.line).clip(Shapes.tile).verticalScroll(rememberScrollState()).padding(start = Space.m, end = Space.m, bottom = Space.l), Arrangement.spacedBy(Space.m)) {
                 Box(Modifier.fillMaxWidth().heightIn(min = Space.touch).tap(stringResource(R.string.close), onClick = onClose), Alignment.CenterStart) { Head(row.check.title) }
                 if (row.check.why.isNotEmpty()) Say(stringResource(R.string.check_why, row.check.why), Type.small)
                 if (row.check.source == "regression") Say(stringResource(R.string.check_kept), Type.small)
@@ -102,7 +106,11 @@ fun stepFaces(row: CheckRow, step: Int?): List<Face> = row.check.steps.indices.m
 @Composable
 fun Steps(row: CheckRow, step: Int?) = Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
     val faces = stepFaces(row, step)
-    row.check.steps.forEachIndexed { i, s -> Line(faces[i]) { Say(stepWords(s), if (faces[i] == Face.WORK || faces[i] == Face.PROBLEM) Type.strong else Type.body) } }
+    row.check.steps.forEachIndexed { i, s ->
+        val bring = remember { BringIntoViewRequester() }
+        LaunchedEffect(faces[i]) { if (faces[i] == Face.WORK) bring.bringIntoView() }
+        Line(faces[i], Modifier.bringIntoViewRequester(bring)) { Say(stepWords(s), if (faces[i] == Face.WORK || faces[i] == Face.PROBLEM) Type.strong else Type.body) }
+    }
 }
 
 /** "This check is wrong", with room to say why. The reason goes into the log. */

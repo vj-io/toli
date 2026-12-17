@@ -65,7 +65,7 @@ fun workers(s: CrewUiState): List<NodeId> {
         Phase.CHECKS -> having(Role.PROVER)
         Phase.PLAN, Phase.BUILD -> listOfNotNull(s.lead)
         Phase.PROVE -> having(Role.PROVER)
-        Phase.FIX -> job.lanes.filter { it.passed == null && !it.kept }.map { it.lane.node }.distinct().ifEmpty { listOfNotNull(s.lead) }
+        Phase.FIX -> job.lanes.filter { l -> l.passed == null && job.lanes.none { it.kept } }.map { it.lane.node }.distinct().ifEmpty { listOfNotNull(s.lead) }
         Phase.DONE, Phase.STOPPED -> return emptyList()
     }
     return now.ifEmpty { listOf(s.self) }

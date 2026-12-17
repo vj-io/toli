@@ -329,11 +329,11 @@ fun DeskButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     var finger by remember { mutableStateOf(Offset.Zero) }
     var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
     LaunchedEffect(touch) { touch.interactions.collect { if (it is PressInteraction.Press) { finger = it.pressPosition; haptic.performHapticFeedback(HapticFeedbackType.VirtualKey) } } }
-    val drop by animateFloatAsState(if (down || !enabled) 1f else 0f, timed(Motion.press), label = "press")
+    val drop by animateFloatAsState(if (down) 1f else 0f, timed(Motion.press), label = "press")
     val send = once { if (ring != null) ring.at = place?.takeIf { it.isAttached }?.localToRoot(finger); onClick() }
     CompositionLocalProvider(LocalGround provides if (enabled) look.face.ground else Ground.LIGHT) {
         Box(
-            modifier.onShadow { drop }.then(if (ring != null) Modifier.onGloballyPositioned { place = it } else Modifier)
+            modifier.onShadow(enabled) { drop }.then(if (ring != null) Modifier.onGloballyPositioned { place = it } else Modifier)
                 .background(if (enabled) look.face.fill else Ink.paper, Shapes.button).border(Edge.line, if (enabled) Ink.ink else Ink.muted, Shapes.button)
                 .clickable(touch, null, enabled, role = Role.Button, onClick = send).padding(horizontal = Space.l, vertical = Space.m),
             Alignment.Center,
@@ -347,8 +347,8 @@ private fun ButtonWords(text: String, @DrawableRes icon: Int?, style: TextStyle)
     Say(text, style, Modifier.weight(1f, fill = false), align = TextAlign.Center)
 }
 
-private fun Modifier.onShadow(drop: () -> Float) = padding(end = Edge.hard, bottom = Edge.hard).defaultMinSize(Space.touch, Space.touch)
-    .drawBehind { val h = Edge.hard.toPx(); if (drop() < 1f) drawRoundRect(Ink.ink, Offset(h, h), size, CornerRadius(12.dp.toPx())) }
+private fun Modifier.onShadow(on: Boolean = true, drop: () -> Float) = padding(end = Edge.hard, bottom = Edge.hard).defaultMinSize(Space.touch, Space.touch)
+    .drawBehind { val h = Edge.hard.toPx(); if (on && drop() < 1f) drawRoundRect(Ink.ink, Offset(h, h), size, CornerRadius(12.dp.toPx())) }
     .graphicsLayer { val h = Edge.hard.toPx() * drop(); translationX = h; translationY = h }
 
 const val HOLD_MS = 600L

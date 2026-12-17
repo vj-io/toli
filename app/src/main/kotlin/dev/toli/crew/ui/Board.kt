@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -93,9 +94,8 @@ fun Board(
         CrewWire(crew.phones, crew.lead, job.phase, crew.working, job.checks.count { it.result != null }, onPhone, Modifier.arrive(1, crew.fresh))
         NowTile(job, crew, onModel, side.arrive(2, crew.fresh))
         if (job.phase == Phase.BUILD && job.writingFile.isNotEmpty()) CodeTile(job.writingFile, writing, side)
-        if (job.phase == Phase.FIX) Lanes(job.lanes, side)
+        if (job.phase == Phase.FIX && job.lanes.isNotEmpty()) Lanes(job.lanes, side)
         AppErrors(job, side)
-        if (job.plan.isNotEmpty()) PlanTile(job.plan, side)
     }, end = {
         // While fixing, what failed comes first. At any other time the checks keep their order.
         val rows = if (job.phase == Phase.FIX) job.checks.sortedBy { faceOf(it) != Face.PROBLEM } else job.checks
@@ -110,6 +110,7 @@ fun Board(
                 }
             }
         }
+        if (job.plan.isNotEmpty()) PlanTile(job.plan, side)
     })
 }
 
@@ -180,9 +181,9 @@ fun Overflow(onLog: () -> Unit, onModel: (() -> Unit)? = null) = Box {
 fun HeaderTile(job: JobUi, modifier: Modifier) = Tile(modifier.fillMaxWidth()) {
     val done = proved(job.checks)
     Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
-        Say(if (job.round > 0) stringResource(R.string.round, job.round) else job.version?.let { stringResource(R.string.version, short(it)) }.orEmpty(), Type.label, Modifier.weight(1f))
         val face = when { job.phase == Phase.DONE -> Face.FIXED; job.phase == Phase.STOPPED -> Face.PROBLEM; else -> Face.WORK }
         Badge(stringResource(phaseWord(job.phase)), face, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Say(if (job.round > 0) stringResource(R.string.round, job.round) else job.version?.let { stringResource(R.string.version, short(it)) }.orEmpty(), Type.label, Modifier.weight(1f), align = TextAlign.End)
     }
     Head(job.title.ifEmpty { stringResource(R.string.untitled) }, maxLines = 3)
     if (job.checks.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
@@ -290,15 +291,16 @@ fun ExpectedGot(expected: String?, got: String?) {
 /** The tries of a fix round, next to each other while each keeps enough width for its words. */
 @Composable
 private fun Lanes(lanes: List<LaneUi>, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxWidth()) {
-    val room = maxWidth / lanes.size.coerceAtLeast(1)
+    val room = maxWidth / lanes.size
+    val over = lanes.any { it.kept } // one fix was kept, so the others have stopped
     if (lanes.size > 1 && room >= 156.dp * LocalDensity.current.fontScale)
-        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), Arrangement.spacedBy(Space.m)) { lanes.forEach { key(it.lane.lane) { LaneTile(it, Modifier.weight(1f).fillMaxSize()) } } }
-    else Column(verticalArrangement = Arrangement.spacedBy(Space.m)) { lanes.forEach { key(it.lane.lane) { LaneTile(it, Modifier.fillMaxWidth()) } } }
+        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), Arrangement.spacedBy(Space.m)) { lanes.forEach { key(it.lane.lane) { LaneTile(it, over, Modifier.weight(1f).fillMaxSize()) } } }
+    else Column(verticalArrangement = Arrangement.spacedBy(Space.m)) { lanes.forEach { key(it.lane.lane) { LaneTile(it, over, Modifier.fillMaxWidth()) } } }
 }
 
 @Composable
-private fun LaneTile(l: LaneUi, modifier: Modifier) {
-    val face = when { l.kept -> Face.FIXED; l.passed == null -> Face.WORK; else -> Face.WAIT }
+private fun LaneTile(l: LaneUi, over: Boolean, modifier: Modifier) {
+    val face = when { l.kept -> Face.FIXED; l.passed == null && !over -> Face.WORK; else -> Face.WAIT }
     Tile(modifier.semantics(mergeDescendants = true) {}, face) {
         if (l.kept) Badge(stringResource(R.string.lane_kept), Face.FIXED) else Say(l.state.ifEmpty { stringResource(R.string.doing_fix) }, Type.label)
         Say(l.phone, Type.strong, maxLines = 2)

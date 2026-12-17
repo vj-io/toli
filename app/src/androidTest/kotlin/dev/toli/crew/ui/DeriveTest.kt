@@ -90,10 +90,11 @@ class DeriveTest {
 
     @Test fun everyTextColourCanBeReadOnEveryGround() {
         fun ratio(a: Color, b: Color): Float { val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending(); return (hi + 0.05f) / (lo + 0.05f) }
-        val styles = with(Type) { listOf(hero, title, number, button, body, strong, small, label, code, label.copy(color = Ink.ink), body.copy(color = Ink.muted)) }
+        val styles = with(Type) { listOf(hero, title, number, button, body, strong, small, label, code.copy(color = Ink.ink), label.copy(color = Ink.ink), body.copy(color = Ink.muted)) }
         val grounds = Face.entries.map { it.ground to it.fill } + (Ground.LIGHT to Ink.paper)
         var seen = 0
         for ((ground, fill) in grounds) for (st in styles) { seen++; ratio(st.on(ground), fill).let { assertTrue("$ground ${st.color} $it", it >= 4.5f) } }
+        assertTrue("code on ink", ratio(Type.code.color, Ink.ink) >= 4.5f)
         assertEquals(66, seen)
     }
 }

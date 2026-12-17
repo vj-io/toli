@@ -105,10 +105,9 @@ private fun RequestTile(draft: MutableState<String>, voice: VoiceUi, ring: Ring,
             textStyle = Type.body.fit(draft.value), cursorBrush = SolidColor(Ink.ink), minLines = 3, maxLines = 8,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         ) { field -> Hinted(draft.value.isEmpty(), stringResource(if (voice.listening) R.string.voice_speak else R.string.home_hint), field) }
-        Row(Modifier.fillMaxWidth().padding(start = Space.s, end = Space.s, bottom = Space.s), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
-            if (voice.listening) DeskButton(stringResource(R.string.voice_stop), actions::stopListening, Modifier.weight(1f, fill = false), icon = R.drawable.ic_stop)
+        Row(Modifier.fillMaxWidth().padding(start = Space.s, end = Space.s, bottom = Space.s), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            if (voice.listening) DeskButton(stringResource(R.string.voice_stop), actions::stopListening, Modifier.weight(1f, fill = false).padding(end = Space.s), icon = R.drawable.ic_stop)
             else IcoButton(R.drawable.ic_mic, stringResource(R.string.voice_start), { beforeVoice = draft.value; actions.listen(if (hindi) "hi-IN" else "en-IN") })
-            Box(Modifier.weight(1f))
             DeskButton(stringResource(R.string.build_it), onAsk, look = Look.MAIN, enabled = draft.value.isNotBlank(), ring = ring)
         }
     }
