@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.click
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Constraints
@@ -61,6 +63,11 @@ abstract class OnScreen {
         val want = if (land) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
         rule.waitUntil(8_000) { var now = 0; here { now = resources.configuration.orientation }; now == want }
         rule.waitForIdle()
+    }
+
+    /** [what] is there once, at the latest five seconds after the phone was turned. If not, the failure shows the whole screen. */
+    fun remains(after: String, what: SemanticsMatcher) = try { rule.waitUntil(5_000) { shown(what) == 1 } } catch (e: ComposeTimeoutException) {
+        throw AssertionError("$after, ${what.description} is there ${shown(what)} times on\n${rule.onAllNodes(isRoot()).printToString(30)}", e)
     }
 
     fun s(id: Int, vararg args: Any): String = res.getString(id, *args)
@@ -113,7 +120,7 @@ abstract class OnScreen {
             if (n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(r) != true) return@forEach
             // The result itself does not say what is on the screen: it is laid out anew. So the text is measured here in the width it was given.
             val t = r.first().layoutInput
-            val full = TextMeasurer(t.fontFamilyResolver, n.layoutInfo.density, t.layoutDirection).measure(t.text, t.style, constraints = Constraints(maxWidth = n.size.width))
+            val full = TextMeasurer(t.fontFamilyResolver, n.layoutInfo.density, t.layoutDirection).measure(t.text, t.style, softWrap = t.softWrap, constraints = Constraints(maxWidth = n.size.width))
             texts++
             if (t.maxLines == Int.MAX_VALUE && full.size.height > n.size.height + 1) out += "cut text: ${t.text.text.take(50)}"
         }

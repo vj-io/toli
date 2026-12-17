@@ -27,6 +27,7 @@
     <string name="home_hint">Describe the app in your own words</string>
     <string name="home_try">Or start from one of these</string>
     <string name="home_apps">Your apps</string>
+    <string name="example">Example</string>
     <string name="build_it">Build it</string>
     <string name="example_use">Use this request</string>
     <string name="example_split">Split hostel expenses with room-mates</string>
@@ -87,7 +88,7 @@
     <string name="model_loading">Getting %1$s ready</string>
     <string name="model_failed">The model is not working. %1$s</string>
     <string name="model_gone">No model is set, so nothing can be written. The work so far is saved.</string>
-    <string name="model_mb">%1$d of %2$d MB</string>
+    <string name="model_mb">%1$d of %2$d\u00A0MB</string>
     <string name="cloud_address">Address</string>
     <string name="cloud_address_bad">The address has to start with https://</string>
     <string name="cloud_model">Model name</string>
@@ -163,12 +164,12 @@
     <string name="no_check_ran">It stopped before any check was run.</string>
     <string name="screenshot_of">Screenshot of the app on %1$s</string>
     <string name="loaded_in">Opened in</string>
-    <string name="in_ms">%1$d ms</string>
+    <string name="in_ms">%1$d\u00A0ms</string>
     <string name="memory">Memory</string>
     <string name="memory_page">Memory of the page</string>
-    <string name="in_mb">%1$s MB</string>
+    <string name="in_mb">%1$s\u00A0MB</string>
     <string name="heat">Heat</string>
-    <string name="heat_with_temp">%1$s, battery %2$d °C</string>
+    <string name="heat_with_temp">%1$s, battery %2$d\u00A0°C</string>
     <string name="took">Took %1$s</string>
     <string name="seconds">%1$d s</string>
     <string name="minutes_seconds">%1$d min %2$d s</string>

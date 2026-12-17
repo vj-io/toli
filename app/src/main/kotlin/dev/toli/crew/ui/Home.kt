@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -59,7 +60,7 @@ fun HomeScreen(
     val side = Modifier.padding(horizontal = Space.l)
     TwoPane(gap = Space.l, last = true, start = {
         Head(stringResource(R.string.home_question), side.padding(top = Space.xl), Type.hero)
-        if (history.isEmpty()) Say(stringResource(R.string.home_about), modifier = side)
+        if (history.all { it.example }) Say(stringResource(R.string.home_about), modifier = side)
         Column(side, Arrangement.spacedBy(Space.s)) {
             RequestTile(draft, voice, ring, actions, onAsk)
             BrainLine(crew.brain, onModel)
@@ -143,7 +144,8 @@ private fun ExampleRow(@StringRes row: Int, @StringRes full: Int, onPick: (Strin
 @Composable
 private fun JobLine(job: JobRow, onOpen: () -> Unit) = Column(Modifier.fillMaxWidth().tap(stringResource(R.string.open), onClick = onOpen).padding(horizontal = Space.l, vertical = Space.m), Arrangement.spacedBy(Space.s)) {
     Say(job.title, Type.strong, maxLines = 2)
-    Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalArrangement = Arrangement.spacedBy(Space.xs), itemVerticalAlignment = Alignment.CenterVertically) {
+        if (job.example) Badge(stringResource(R.string.example), Face.WAIT)
         Badge(
             stringResource(phaseWord(job.phase)) + if (job.phase.ended && job.of > 0) " ${job.passed}/${job.of}" else "",
             when (job.phase) { Phase.DONE -> Face.FIXED; Phase.STOPPED -> Face.PROBLEM; else -> Face.WORK },

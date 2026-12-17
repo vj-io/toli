@@ -6,7 +6,7 @@ Toli (टोली, Hindi for "crew") builds small apps on phones, with no compu
 
 ## Why
 
-Most Indian homes own a phone and no computer (97% against 7%, Household Consumption Expenditure Survey 2023-24, as reported by Data for India; see [docs/SOURCES.md](docs/SOURCES.md)). AI tools that write software expect a laptop. They also stop when the model says "done", and nobody checks the result on a real device.
+Most Indian homes own a mobile phone and no computer (97% against 7%, Household Consumption Expenditure Survey 2023-24, as reported by Data for India; see [docs/SOURCES.md](docs/SOURCES.md)). AI tools that write software expect a laptop. They also stop when the model says "done", and nobody checks the result on a real device.
 
 ## How a job runs
 

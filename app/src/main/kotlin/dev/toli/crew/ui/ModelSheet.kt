@@ -42,8 +42,8 @@ fun ModelSheet(brain: BrainUi, lender: String?, localModelMb: Int?, waiting: Boo
         when {
             brain is BrainUi.Downloading -> {
                 Bar(brain.part, brainWords(brain).orEmpty(), paused = brain.paused)
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Say(stringResource(R.string.model_mb, brain.doneMb, brain.totalMb), Type.label.copy(color = Ink.ink))
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+                    Say(stringResource(R.string.model_mb, brain.doneMb, brain.totalMb), Type.label.copy(color = Ink.ink), Modifier.weight(1f))
                     if (brain.paused) DeskButton(stringResource(R.string.resume), actions::downloadLocalModel, icon = R.drawable.ic_download)
                     else DeskButton(stringResource(R.string.pause), actions::pauseDownload, icon = R.drawable.ic_pause)
                 }
