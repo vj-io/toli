@@ -134,9 +134,10 @@
     point: (target) => { const el = find(target); return el ? point(el) : { s: 'missing' }; },
     read: (target) => {
       const el = find(target);
-      return !el ? { s: 'missing' } : !seen(el, false) ? { s: 'hidden' } : { s: 'ok', text: squash(valueOf(el)).slice(0, 2000) };
+      return !el ? { s: document.readyState === 'complete' ? 'missing' : 'loading' } : !seen(el, false) ? { s: 'hidden' } : { s: 'ok', text: squash(valueOf(el)).slice(0, 2000) };
     },
-    count: (target) => all(target).filter((e) => seen(e, false)).length,
+    // What a page does not show can only be said when it is complete.
+    count: (target) => document.readyState === 'complete' ? all(target).filter((e) => seen(e, false)).length : null,
     // Where to tap before typing. Fields that would open a picker of the phone are set directly and need no tap.
     field: (target) => {
       const el = find(target), f = el && field(el);

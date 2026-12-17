@@ -32,6 +32,7 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 @RunWith(AndroidJUnit4::class)
 class RunActivityTest {
@@ -40,9 +41,12 @@ class RunActivityTest {
 
     private fun find(v: View): WebView? = v as? WebView ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
     private fun ActivityScenario<RunActivity>.ask(code: String): String {
-        val f = CompletableFuture<String>()
-        onActivity { a -> find(a.findViewById(android.R.id.content))!!.evaluateJavascript(code) { f.complete(it) } }
-        return f.get(5, TimeUnit.SECONDS).trim('"')
+        repeat(3) { // a page that is just being loaded again takes the question with it
+            val f = CompletableFuture<String>()
+            onActivity { a -> find(a.findViewById(android.R.id.content))!!.evaluateJavascript(code) { f.complete(it) } }
+            try { return f.get(2, TimeUnit.SECONDS).trim('"') } catch (_: TimeoutException) { note("no answer to: ${code.take(60)}") }
+        }
+        throw AssertionError("The page did not answer")
     }
     private fun until(what: String, seconds: Int = 6, ok: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + seconds * 1000

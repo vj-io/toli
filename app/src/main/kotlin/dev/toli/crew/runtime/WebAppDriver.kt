@@ -309,11 +309,12 @@ class WebAppDriver(context: Context) : AppDriver {
             }
             is Step.ExpectVisible -> read(page, step) { null }
             is Step.ExpectHidden -> expect(page, step) {
-                if ((page.js("__toli.read(${step.target.js()})") as? JsonObject)?.text("s") == "ok") "It is still visible" else null
+                val o = page.js("__toli.read(${step.target.js()})") as? JsonObject
+                if (o == null || o.text("s") == "loading") NO_ANSWER else if (o.text("s") == "ok") "It is still visible" else null
             }
             is Step.ExpectCount -> expect(page, step) {
-                val n = (page.js("__toli.count(${step.target.js()})") as? JsonPrimitive)?.intOrNull ?: 0
-                if (n == step.count) null else "It shows $n"
+                val n = (page.js("__toli.count(${step.target.js()})") as? JsonPrimitive)?.intOrNull
+                if (n == null) NO_ANSWER else if (n == step.count) null else "It shows $n"
             }
         }
     }
@@ -520,6 +521,7 @@ class WebAppDriver(context: Context) : AppDriver {
         val dead = CompletableDeferred<Broken>()
         private var stuck = false
         var finished: CompletableDeferred<Unit>? = null
+        private var loads = 0
         /** A system box (alert, confirm, prompt) that the app opened. It would block a person, so it fails the check. */
         var popup: String? = null
         @Volatile var site: Site? = null
@@ -532,7 +534,8 @@ class WebAppDriver(context: Context) : AppDriver {
             }
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js"), ORIGINS)
             web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
-                override fun onPageFinished(view: WebView, url: String) { if (url.startsWith(site?.url ?: return)) finished?.complete(Unit) }
+                override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) { loads++ }
+                override fun onPageFinished(view: WebView, url: String) { loads++; if (url.startsWith(site?.url ?: return)) finished?.complete(Unit) }
                 // The browser's own message about a missing file does not reach the console of a web view.
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                     if (site?.owns(request.url) == true) error("The app asks for ${request.url.path?.trimStart('/').orEmpty().quoted()}, a file it does not have.", null, 0)
@@ -582,14 +585,21 @@ class WebAppDriver(context: Context) : AppDriver {
 
         fun kill() { WebViewCompat.getWebViewRenderProcess(web)?.terminate() }
 
-        /** Every question to the page has a limit. A page that does not answer is stuck. */
+        /** Every question to the page has a limit. A page that does not answer is stuck, unless it was just replaced: then the question is lost and the answer is null. */
         suspend fun js(code: String): JsonElement {
             val answer = CompletableDeferred<String?>()
+            val asked = loads
+            val end = SystemClock.elapsedRealtime() + HANG_LIMIT
             web.evaluateJavascript(code) { answer.complete(it) }
-            return select {
-                answer.onAwait { it?.let(ToliJson::parseToJsonElement) ?: JsonNull }
-                dead.onAwait { throw it }
-                onTimeout(HANG_LIMIT) { throw Broken(FROZE) }
+            while (true) {
+                val a = select<JsonElement?> {
+                    answer.onAwait { it?.let(ToliJson::parseToJsonElement) ?: JsonNull }
+                    dead.onAwait { throw it }
+                    onTimeout(LOST) { null }
+                }
+                if (a != null) return a
+                if (loads != asked) return JsonNull
+                if (SystemClock.elapsedRealtime() >= end) throw Broken(FROZE)
             }
         }
     }
@@ -618,6 +628,8 @@ class WebAppDriver(context: Context) : AppDriver {
         const val ROOM_LIMIT = 5_000L
         const val WATCH = 100L
         const val RECORD_LIMIT = 1_000L
+        const val LOST = 250L
+        const val NO_ANSWER = "The page is still loading"
         const val OPENS = "The app opens"
         const val STOPPED = "The app was stopped from outside"
         const val NOT_MEASURED = "an amount that Toli cannot read"

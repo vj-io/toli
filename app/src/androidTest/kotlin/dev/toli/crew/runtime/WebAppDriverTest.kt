@@ -313,6 +313,20 @@ class WebAppDriverTest {
         o.passes()
     }
 
+    /** A form without a handler and location.reload() load the page again while the driver is asking it something. */
+    @Test fun aTapThatLoadsThePageAgainIsNotAFreeze() {
+        val app = page("<p data-testid=n></p><button data-testid=again onclick='location.reload()'>Again</button><form><button data-testid=send>Send</button></form>" +
+            "<script>localStorage.n=+(localStorage.n||0)+1;document.querySelector('p').textContent=localStorage.n</script>")
+        run(app, *(1..20).flatMap { listOf(Tap(if (it % 2 == 0) "again" else "send"), ExpectNumber("n", it + 1.0)) }.toTypedArray()).passes()
+    }
+
+    /** The new page must be there before anything is said about what it does not show. */
+    @Test fun afterATapThatLoadsThePageAgainTheNewPageIsJudged() {
+        val late = page("<button data-testid=again onclick='location.reload()'>Again</button><script src='late.js'></script><p data-testid=n>here</p>", "late.js" to "for (const t = Date.now(); Date.now() - t < 400;);")
+        run(late, Tap("again"), ExpectHidden("n")).fails(1, "“n” is hidden", "It is still visible")
+        run(late, Tap("again"), ExpectCount("n", 0)).fails(1, "“n” appears 0 times", "It shows 1")
+    }
+
     @Test fun storageStartsEmptyAndIsRemoved() {
         val app = page("<p data-testid=n></p><script>localStorage.n=+(localStorage.n||0)+1;document.querySelector('p').textContent=localStorage.n;document.cookie='a=1;domain=toli.invalid'</script>")
         run(app, ExpectText("n", "1"), Reload, ExpectText("n", "2")).passes()
