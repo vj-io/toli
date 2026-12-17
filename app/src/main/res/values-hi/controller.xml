@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_untitled">मेरा ऐप</string>
+    <string name="app_failed">यह नहीं हो पाया। %1$s</string>
+    <string name="pin_refused">इस होम स्क्रीन पर शॉर्टकट नहीं जुड़ सकता।</string>
+    <string name="spend_warning">मॉडल के $%2$.2f बजट में से $%1$.2f खर्च हो चुका है।</string>
+    <string name="join_looking">दूसरा फ़ोन ढूँढ रहे हैं।</string>
+    <string name="join_compare">अगर %1$s पर यही चार अंक दिख रहे हैं, तो उस फ़ोन पर हाँ दबाएँ।</string>
+    <string name="link_failed">फ़ोन जुड़ नहीं पाए। %1$s</string>
+    <string name="need_nearby">फ़ोन जोड़ने के लिए आस-पास के डिवाइस की अनुमति दें। टोली आपकी लोकेशन नहीं देखता।</string>
+    <string name="need_microphone">बोलकर बताने के लिए माइक्रोफ़ोन की अनुमति दें।</string>
+    <string name="lane_thinking">सुधार लिख रहा है</string>
+    <string name="lane_testing">सुधार जाँच रहा है</string>
+    <string name="lane_failed">अभी ठीक नहीं हुआ</string>
+    <string name="lane_passed">पास</string>
+    <string name="lane_cancelled">रोका गया</string>
+    <string name="join_crew_title">%1$s की टोली में शामिल हों?</string>
+    <string name="join_crew_about">दोनों फ़ोन मिलकर ऐप बनाएँगे। आप कभी भी छोड़ सकते हैं।</string>
+    <string name="join_bad">यह न्योता काम नहीं करता</string>
+    <string name="join_bad_about">दूसरे फ़ोन पर नया कोड माँगें।</string>
+    <string name="dont_join">अभी नहीं</string>
+</resources>

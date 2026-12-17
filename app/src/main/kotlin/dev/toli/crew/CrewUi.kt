@@ -1,0 +1,77 @@
+package dev.toli.crew
+
+import android.content.Context
+import dev.toli.core.crew.EngineState
+import dev.toli.core.crew.LaneState
+import dev.toli.core.crew.PhoneState
+import dev.toli.core.job.JobView
+import dev.toli.crew.ui.BrainUi
+import dev.toli.crew.ui.CheckRow
+import dev.toli.crew.ui.CrewUiState
+import dev.toli.crew.ui.JobRow
+import dev.toli.crew.ui.JobUi
+import dev.toli.crew.ui.LaneUi
+import dev.toli.crew.ui.PairingUi
+import dev.toli.crew.ui.Phase
+import dev.toli.crew.ui.PhoneUi
+import dev.toli.crew.ui.VoiceUi
+
+/** The few sentences the controller writes itself. A test passes its own. */
+fun interface LaneWords { fun of(state: LaneState): String }
+
+class Words(private val context: Context) : LaneWords {
+    override fun of(state: LaneState) = context.getString(
+        when (state) {
+            LaneState.THINKING -> R.string.lane_thinking
+            LaneState.TESTING -> R.string.lane_testing
+            LaneState.FAILED -> R.string.lane_failed
+            LaneState.PASSED -> R.string.lane_passed
+            LaneState.CANCELLED -> R.string.lane_cancelled
+        },
+    )
+}
+
+/** Everything on screen, from the engine's state and what only this phone knows. Pure. */
+fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, words: LaneWords): CrewUiState {
+    val lender = e.phones.firstOrNull { it.node == e.lead && it.node != e.self }?.takeIf { it.status?.brain != null }
+    return CrewUiState(
+        self = e.self,
+        selfName = e.phones.firstOrNull()?.name.orEmpty(),
+        phones = e.phones.map { it.ui(e) },
+        lead = e.lead,
+        brain = if (brain == BrainUi.None && lender != null) BrainUi.Ready(lender.status?.brain.orEmpty(), lender.status?.brainIsLocal == true, lender.name) else brain,
+        pairing = (local.pairing as? PairingUi.Showing)?.copy(joined = e.phones.drop(1).map { it.name }) ?: local.pairing,
+        job = local.open?.let { e.jobs[it] }?.ui(e, local.replay, words),
+        history = e.jobs.values.sortedByDescending { it.startedAt }.map { it.row() },
+        voice = voice,
+        notice = local.notice,
+    )
+}
+
+private fun PhoneState.ui(e: EngineState) =
+    PhoneUi(node, name, node == e.self, roles, status, link?.path, link?.rttMs, link?.moves ?: 0, doing.text)
+
+/** The title, or the start of the request until there is one. */
+private val JobView.name get() = title.ifBlank { if (request.length <= 60) request else request.take(60).substringBeforeLast(' ') + "…" }
+
+private fun JobView.row(): JobRow {
+    val results = current?.let { proofOf(it) }?.results.orEmpty()
+    return JobRow(id, name, Phase.valueOf(phase.name), startedAt, results.count { it.pass }, live.size)
+}
+
+/** With [replay] set, the job as it was after that many log entries. */
+private fun JobView.ui(now: EngineState, replay: Int?, words: LaneWords): JobUi {
+    val step = replay?.coerceIn(1, log.size)
+    val view = if (step == null) this else log.take(step).fold(JobView(id)) { v, entry -> v + entry }
+    val e = if (step == null) now else now.copy(jobs = mapOf(id to view), partial = emptyMap(), code = null, waiting = emptyMap())
+    val names = log.mapNotNull { (it.event as? dev.toli.core.job.JobEvent.Proved)?.proof }.associate { it.by to it.device } + now.phones.associate { it.node to it.name }
+    val code = e.code?.takeIf { it.job == id }
+    return JobUi(
+        id = id, request = view.request, requestHash = view.requests.lastOrNull()?.hash.orEmpty(), title = view.title, phase = Phase.valueOf(view.phase.name),
+        plan = view.plan, writing = code?.tail.orEmpty(), writingFile = code?.file.orEmpty(),
+        checks = e.checks(id).map { CheckRow(it.check, it.running, it.result, it.by?.let(names::get)) },
+        version = view.current, round = view.races.lastOrNull()?.round ?: 0,
+        lanes = e.lanes(id).map { LaneUi(it.lane, names[it.lane.node].orEmpty(), words.of(it.state), it.passed, it.of, it.kept) },
+        proofs = view.proofs, log = log, why = view.stopped ?: e.waiting[id], startedAt = view.startedAt, endedAt = view.endedAt, replay = step,
+    )
+}

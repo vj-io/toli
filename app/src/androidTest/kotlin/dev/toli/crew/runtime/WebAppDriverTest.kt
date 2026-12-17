@@ -1,0 +1,320 @@
+package dev.toli.crew.runtime
+
+import android.graphics.BitmapFactory
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.widget.FrameLayout
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.get
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewCompat
+import dev.toli.core.job.AppBundle
+import dev.toli.core.job.Check
+import dev.toli.core.job.Step
+import dev.toli.core.job.Step.*
+import dev.toli.core.prove.Outcome
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import kotlin.coroutines.resume
+
+@RunWith(AndroidJUnit4::class)
+class WebAppDriverTest {
+    private lateinit var screen: ActivityScenario<RunActivity>
+    private lateinit var driver: WebAppDriver
+    private lateinit var stage: ViewGroup // kept, because asking the driver for its view takes it out of its place behind the screen
+
+    @Before fun open() {
+        screen = launchRun("test-host", "Host", page(""))
+        screen.onActivity { driver = WebAppDriver(it); stage = driver.view as ViewGroup; it.setContentView(stage) }
+    }
+
+    @After fun shut() { runBlocking { driver.close() }; screen.close() }
+
+    private fun run(app: AppBundle, vararg steps: Step): Outcome = runBlocking { driver.load(app); driver.run(Check("c", "check", steps = steps.toList())) }
+    private fun web() = stage.getChildAt(0) as WebView
+    private suspend fun ask(code: String): String = withContext(Dispatchers.Main) { suspendCancellableCoroutine { c -> web().evaluateJavascript(code) { c.resume(it) } } }
+
+    private fun Outcome.passes(errors: List<String> = emptyList()) {
+        assertTrue("${result.expected} / ${result.got}", result.pass)
+        assertNull(result.failedStep); assertNull(result.expected); assertNull(result.got)
+        assertEquals(errors, consoleErrors)
+        assertNotNull(shot)
+    }
+
+    private fun Outcome.fails(step: Int?, expected: String, got: String) {
+        assertFalse("The check passed", result.pass)
+        assertEquals(listOf(step, expected, got), listOf(result.failedStep, result.expected, result.got))
+    }
+
+    private fun stillWorks() = run(fixture("wrong.html"), Type("amount", "1200"), Tap("add"), ExpectNumber("share", 600.0)).passes()
+
+    // ---- apps that work or do not ----
+
+    @Test fun aRightSplitterPasses(): Unit = run(
+        fixture("splitter"),
+        ExpectVisible("empty"), Type("what", "Dinner"), Type("amount", "1250.75"), Select("payer", "Bilal"), Select("shared", "false"), Tap("add"),
+        ExpectNumber("total", 1250.75), ExpectNumber("share", 416.92), ExpectCount("item", 1), ExpectText("item#0", "Dinner: ₹ 1,250.75, paid by bilal, not shared"),
+        ExpectHidden("details"), Tap("details-toggle"), ExpectVisible("details"), Reload, ExpectCount("item", 1), ExpectHidden("empty"),
+    ).passes()
+
+    @Test fun wrongArithmeticFailsWithBothNumbers(): Unit =
+        run(fixture("wrong.html"), Type("amount", "1200"), Tap("add"), ExpectNumber("share", 400.0)).fails(2, "“share” shows 400", "It shows 600 (“₹600.00”)")
+
+    @Test fun aCoveredButtonFails(): Unit = run(fixture("covered.html"), Tap("save")).fails(0, "“save” can be tapped", "It is covered by “cookie-note”")
+
+    @Test fun switchedOffSmallHiddenAndMissingThingsFail() {
+        val app = fixture("disabled.html")
+        run(app, Tap("save")).fails(0, "“save” can be tapped", "It is switched off")
+        run(app, Tap("tiny")).fails(0, "“tiny” can be tapped", "It is too small to tap (6 by 6)")
+        run(app, Tap("ghost")).fails(0, "“ghost” can be tapped", "It is on the page but hidden")
+        run(app, Tap("nothing")).fails(0, "“nothing” can be tapped", "It is not on the page")
+        run(app, ExpectVisible("ghost")).fails(0, "“ghost” is visible", "It is on the page but hidden")
+        run(app, ExpectHidden("state")).fails(0, "“state” is hidden", "It is still visible")
+        run(app, ExpectCount("state", 2)).fails(0, "“state” appears 2 times", "It shows 1")
+        run(app, ExpectText("state", "Ready")).fails(0, "“state” shows “Ready”", "It shows “Waiting”")
+        run(app, ExpectCount("ghost", 0), ExpectHidden("ghost"), ExpectHidden("nothing"), Tap("later"), ExpectText("state", "done")).passes() // "later" becomes ready after 0.7 s
+    }
+
+    @Test fun dataLostOnReloadFails(): Unit = run(fixture("forgets.html"), Type("note", "Milk"), Tap("add"), ExpectCount("item", 1), Reload, ExpectCount("item", 1))
+        .fails(4, "“item” appears 1 times", "It shows 0")
+
+    @Test fun numbersOfEveryFormat() {
+        run(
+            fixture("numbers.html"), ExpectNumber("indian", 125000.50), ExpectNumber("western", 1250.75), ExpectNumber("spaced", 1234567.0),
+            ExpectNumber("owed", -500.25), ExpectNumber("field", 1250.75), ExpectNumber("hindi", 125000.50), ExpectNumber("late", 42.0),
+        ).passes()
+        run(fixture("numbers.html"), ExpectNumber("indian", 125000.0)).fails(0, "“indian” shows 125000", "It shows 125000.5 (“₹1,25,000.50”)")
+        run(fixture("numbers.html"), ExpectNumber("words", 1.0)).fails(0, "“words” shows 1", "It shows “none”, which has no number in it")
+        for ((text, n) in listOf("3 people owe 40" to 3.0, "1,25" to 1.0, "Day-5" to 5.0, "₹-7" to -7.0, "− 8" to -8.0, "Rs.500" to 500.0, "0.5%" to 0.5, ".5" to 0.5, "1,2,3" to 1.0, "" to null))
+            assertEquals(text, n, firstNumber(text))
+    }
+
+    // ---- typing and choosing ----
+
+    @Test fun typingIsWhatAKeyboardDoes() {
+        run(
+            fixture("typing.html"), Type("a", "hi"), Tap("b"), ExpectText("a", "hi"),
+            ExpectText("log", "focus click keydown beforeinput input keydown beforeinput input change blur".replace("click", "click:true")),
+        ).passes()
+        run(fixture("typing.html"), Type("tax", "1a2"), ExpectText("tax", "12"), ExpectNumber("total", 24.0)).passes() // "change" comes when the field is left
+        run(fixture("typing.html"), Type("area", "one\ntwo"), ExpectText("area", "one two"), Type("area", ""), Type("day", "2026-12-20"), ExpectText("day", "2026-12-20")).passes()
+        run(fixture("typing.html"), Type("task", "Milk\n"), Type("task", "Eggs\n"), ExpectCount("todo", 2), ExpectText("todo#1", "Eggs")).passes()
+        run(fixture("typing.html"), Type("redraw", "Asha")).fails(0, "“redraw” accepts “Asha”", "The field closed after “A”, so the rest of the text was lost")
+        run(fixture("typing.html"), Type("price", "abc")).fails(0, "“price” accepts “abc”", "It does not accept this text")
+        run(fixture("typing.html"), Type("day", "tomorrow")).fails(0, "“day” accepts “tomorrow”", "It does not accept this text")
+        run(fixture("typing.html"), Type("total", "5")).fails(0, "“total” accepts “5”", "It is not a text field")
+    }
+
+    @Test fun aFormTheBrowserRefusesSaysWhy() {
+        val r = run(fixture("typing.html"), Type("price", "10.5"), Tap("buy"), ExpectText("bought", "yes")).result
+        assertFalse(r.pass)
+        assertTrue(r.got, r.got!!.startsWith("It shows “no”. The form refused “price”: "))
+    }
+
+    @Test fun choosing() {
+        run(fixture("typing.html"), Select("list", "2"), ExpectText("list", "Two"), Select("list", "one"), ExpectText("list", "One"), Select("pay", "UPI"), Tap("list"), Tap("day"), Tap("b")).passes()
+        run(fixture("typing.html"), Select("list", "Three")).fails(0, "“list” can be set to “Three”", "It offers only: One, Two")
+    }
+
+    // ---- hostile and broken apps ----
+
+    @Test fun anEndlessLoopFailsAndTheNextAppRuns() {
+        run(fixture("loop.html"), Tap("go"), ExpectVisible("go")).fails(0, "“go” can be tapped", "The app froze and did not answer for 4 seconds")
+        stillWorks()
+    }
+
+    @Test fun aGreedyAppFailsAndTheNextAppRuns() {
+        val r = run(fixture("greedy.html"), Tap("go"), ExpectVisible("go")).result
+        note("greedy: $r")
+        assertFalse(r.pass)
+        assertTrue(r.got, r.got in listOf("The app crashed", "Android stopped the app, perhaps because it used too much memory", "The app froze and did not answer for 4 seconds"))
+        stillWorks()
+    }
+
+    @Test fun aCrashFailsAndTheNextAppRuns(): Unit = runBlocking {
+        driver.load(fixture("wrong.html"))
+        val o = async { driver.run(Check("c", "check", steps = listOf(Wait(3000), ExpectVisible("add")))) }
+        delay(1000)
+        withContext(Dispatchers.Main) { web().loadUrl("chrome://crash") }
+        o.await().fails(0, "The app keeps running", "The app crashed")
+        stillWorks()
+    }
+
+    /** Android stops pages when the phone is short of memory. terminate() ends the page in the same way, seen from the driver. */
+    @Test fun aPageStoppedByAndroidGetsOneMoreTry(): Unit = runBlocking {
+        fun stop() = screen.onActivity { WebViewCompat.getWebViewRenderProcess(web())!!.terminate() }
+        val check = Check("c", "check", steps = listOf(Wait(1500), ExpectVisible("add")))
+        driver.load(fixture("wrong.html"))
+        val once = async(Dispatchers.Default) { driver.run(check) }
+        delay(700); stop()
+        once.await().passes()
+        val twice = async(Dispatchers.Default) { driver.run(check) }
+        delay(700); stop()
+        delay(1700); stop()
+        twice.await().fails(0, "The app keeps running", "Android stopped the app, perhaps because it used too much memory")
+        stillWorks()
+    }
+
+    @Test fun aPageThatNeverLoadsThrowsAndTheNextAppRuns() {
+        val e = assertThrows(AppLoadException::class.java) { runBlocking { driver.load(fixture("never.html")) } }
+        assertEquals("The app did not finish opening in 8 seconds", e.message)
+        runBlocking { driver.run(Check("c", "check", steps = listOf(ExpectVisible("hello")))) }.fails(null, "The app opens", "The app did not finish opening in 8 seconds")
+        stillWorks()
+    }
+
+    @Test fun systemBoxesFail() {
+        val app = fixture("boxes.html")
+        run(app, Tap("save")).fails(0, "“save” can be tapped", "The app opened an alert: “Saved!”")
+        run(app, Tap("delete"), ExpectText("state", "kept")).fails(0, "“delete” can be tapped", "The app opened a question box: “Delete everything?”")
+        run(app, Tap("name")).fails(0, "“name” can be tapped", "The app opened an input box: “Your name?”")
+        run(page("<p data-testid=x>x</p><script>alert('hi')</script>"), ExpectVisible("x")).fails(null, "The app opens", "The app opened an alert: “hi”")
+    }
+
+    @Test fun errorsFromTheFirstScriptOnAreReported() {
+        val seen = listOf("Uncaught ReferenceError: startApp is not defined (index.html:5)", "Uncaught (in promise) Error: no data")
+        assertEquals(seen, runBlocking { driver.load(fixture("broken.html")) }.consoleErrors.map { if ("promise" in it) it.substringBefore(" (index") else it })
+        val o = run(fixture("broken.html"), ExpectVisible("hello"))
+        assertTrue(o.result.pass)
+        assertEquals(2, o.consoleErrors.size)
+        assertEquals(listOf("The app asks for “gone.js”, a file it does not have."), run(page("<p data-testid=x>x</p><script src=gone.js></script>"), ExpectVisible("x")).consoleErrors)
+        run(page("<p data-testid=x>x</p>"), ExpectVisible("x")).passes()
+    }
+
+    // ---- the sandbox ----
+
+    @Test fun nothingGetsOut() {
+        // The control: the same page in a plain web view reaches the listeners, so silence below means the walls hold.
+        CountDownLatch(1).let { ProxyController.getInstance().clearProxyOverride({ r -> r.run() }, it::countDown); it.await() }
+        Ears().use { ears ->
+            lateinit var plain: WebView
+            val site = Site("control.toli.invalid", ears.fill(fixture("network")))
+            screen.onActivity { a ->
+                plain = WebView(a).apply {
+                    settings.javaScriptEnabled = true
+                    webViewClient = object : android.webkit.WebViewClient() {
+                        override fun shouldInterceptRequest(v: WebView, r: android.webkit.WebResourceRequest) =
+                            if (site.owns(r.url)) Sandbox.serve(site, r)!!.apply { responseHeaders = emptyMap() } else null
+                    }
+                    loadUrl(site.url)
+                }
+                stage.addView(plain)
+            }
+            runBlocking { delay(1500); withContext(Dispatchers.Main) { plain.evaluateJavascript("document.querySelector('[data-testid=go]').click()", null) }; delay(4000) }
+            note("control heard ${ears.heard}")
+            assertTrue("${ears.heard}", ears.heard.containsAll(listOf("fetch", "xhr", "beacon", "socket", "image", "script", "style", "frame", "form", "ping", "preconnect", "prefetch", "worker", "workersocket", "framefetch", "udp")))
+            screen.onActivity { stage.removeView(plain); plain.destroy() }
+        }
+        Ears().use { ears ->
+            val o = run(ears.fill(fixture("network")), Tap("go"), Wait(4000), ExpectText("state", "tried 27"))
+            assertEquals(emptySet<String>(), ears.heard.toSet())
+            assertTrue("${o.result}", o.result.pass)
+            note("driver errors ${o.consoleErrors.size}: ${o.consoleErrors.takeLast(4)}")
+            assertTrue(o.consoleErrors.isNotEmpty())
+        }
+    }
+
+    @Test fun linksWindowsAndDownloadsAreRefused() {
+        fun link(html: String) = run(page("$html<p data-testid=x>still here</p>"), Tap("go"), Wait(300), ExpectText("x", "still here")).also { assertTrue("${it.result}", it.result.pass) }.consoleErrors
+        assertEquals(listOf("The app tried to open tel:100. Links out of the app are refused."), link("<a data-testid=go href='tel:100'>Call now</a>"))
+        assertEquals(listOf("The app tried to open intent://x#Intent;scheme=y;end. Links out of the app are refused."), link("<a data-testid=go href='intent://x#Intent;scheme=y;end'>Open it</a>"))
+        assertEquals(listOf("The app tried to open https://example.com/. Links out of the app are refused."), link("<a data-testid=go href='https://example.com/'>Site link</a>"))
+        assertEquals(listOf("The app tried to open a new window."), link("<a data-testid=go target=_blank href='https://example.com/'>New window</a>"))
+        assertEquals(listOf("The app tried to save a file. Downloads are refused."), link("<a data-testid=go download=a.txt href='data:text/plain,hi'>Save file</a>"))
+    }
+
+    @Test fun motionSensorsAreOff() {
+        val o = run(page("<p data-testid=n>0</p><script>let n=0;addEventListener('devicemotion',()=>{n++;document.querySelector('p').textContent=n})</script>"), Wait(1500), ExpectNumber("n", 0.0))
+        o.passes()
+    }
+
+    @Test fun storageStartsEmptyAndIsRemoved() {
+        val app = page("<p data-testid=n></p><script>localStorage.n=+(localStorage.n||0)+1;document.querySelector('p').textContent=localStorage.n;document.cookie='a=1;domain=toli.invalid'</script>")
+        run(app, ExpectText("n", "1"), Reload, ExpectText("n", "2")).passes()
+        val first = runBlocking { ask("location.origin") }.trim('"')
+        fun left(origin: String): String = runBlocking {
+            withContext(Dispatchers.Main) {
+                val w = Sandbox.close(WebView(web().context), "toli-prover")
+                suspendCancellableCoroutine { c ->
+                    w.webViewClient = object : android.webkit.WebViewClient() { override fun onPageFinished(v: WebView, u: String) { v.evaluateJavascript("localStorage.n+' '+document.cookie") { if (c.isActive) c.resume(it) } } }
+                    w.loadDataWithBaseURL("$origin/", "<p>x", "text/html", "utf-8", null)
+                }.also { w.destroy() }
+            }
+        }
+        assertEquals("\"2 \"", left(first)) // the control: this is how to see it
+        run(app, ExpectText("n", "1")).passes()
+        assertEquals("\"undefined \"", left(first))
+        assertFalse(first == runBlocking { ask("location.origin") }.trim('"'))
+    }
+
+    // ---- evidence ----
+
+    @Test fun screenshotShowsTheRealPixels(): Unit = runBlocking {
+        driver.load(page("<style>body{margin:0;background:#c81e1e}</style>"))
+        fun middle(b: ByteArray) = BitmapFactory.decodeByteArray(b, 0, b.size).let { assertTrue(it.width in 1..720); it[it.width / 2, it.height / 2] }
+        fun near(c: Int) = assertArrayEquals(listOf(0xc8, 0x1e, 0x1e).map { it / 8 }.toIntArray(), listOf(c shr 16 and 255, c shr 8 and 255, c and 255).map { it / 8 }.toIntArray())
+        near(middle(driver.screenshot()))
+        // Not shown by any screen: the driver works behind the activity's own content and still sees the app, not the screen above it.
+        screen.onActivity { it.setContentView(FrameLayout(it).apply { setBackgroundColor(0xFF00FF00.toInt()) }) }
+        near(middle(driver.screenshot()))
+        run(fixture("splitter"), Type("what", "Tea"), Type("amount", "30"), Tap("add"), ExpectNumber("share", 10.0)).passes()
+        screen.onActivity { it.setContentView(driver.view) }
+        stillWorks()
+    }
+
+    @Test fun aComposeScreenCanShowHideAndShowIt(): Unit = runBlocking {
+        val shown = mutableStateOf(true)
+        screen.onActivity { it.setContent { if (shown.value) AndroidView({ driver.view }, Modifier.fillMaxSize()) } }
+        fun hosted(): Boolean { var h = false; screen.onActivity { h = web().isShown && stage.parent !== it.findViewById<ViewGroup>(android.R.id.content) }; return h }
+        stillWorks()
+        assertTrue(hosted())
+        screen.onActivity { shown.value = false }
+        delay(300)
+        run(fixture("wrong.html"), Type("amount", "10"), Tap("add"), ExpectNumber("share", 5.0)).passes() // behind the screen
+        screen.onActivity { shown.value = true }
+        delay(300)
+        assertTrue(hosted())
+        stillWorks()
+    }
+
+    @Test fun measures(): Unit = runBlocking {
+        run(fixture("splitter"), Type("what", "Tea"), Type("amount", "30"), Tap("add"), ExpectNumber("share", 10.0)).passes()
+        val m = driver.metrics()
+        note("$m")
+        assertTrue("$m", m.loadMs in 1..8000 && m.frames!! > 0 && m.slowFrames!! in 0..m.frames!! && m.appPssKb!! > 10_000 && m.batteryTempC!! in 5f..60f && m.widthPx == web().width && m.heightPx == web().height)
+        assertNull(m.jsHeapKb)
+    }
+
+    /** Not a limit, a record: the numbers go to the log with the phone's name. */
+    @Test fun speed(): Unit = runBlocking {
+        val app = fixture("splitter").let { AppBundle(it.files + ("app.js" to it.files.getValue("app.js") + "\n" + "// filler to the size of a real app\n".repeat(1400))) }
+        note("app is ${app.files.values.sumOf { it.length }} characters")
+        val steps = listOf(Type("what", "Tea"), Type("amount", "30"), Tap("add"), ExpectNumber("total", 30.0), ExpectNumber("share", 10.0), ExpectCount("item", 1))
+        for (i in 1..6) {
+            val t = System.nanoTime(); val l = driver.load(app); val t2 = System.nanoTime(); val o = driver.run(Check("c", "check", steps = steps)); val t3 = System.nanoTime()
+            o.passes()
+            note("speed $i: page load ${l.loadMs} ms, load() ${(t2 - t) / 1_000_000} ms, run() with 6 steps ${(t3 - t2) / 1_000_000} ms")
+        }
+    }
+}

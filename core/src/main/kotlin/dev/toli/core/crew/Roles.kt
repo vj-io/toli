@@ -1,0 +1,52 @@
+package dev.toli.core.crew
+
+import dev.toli.core.NodeId
+
+/** Too hot or too empty for heavy work. */
+val NodeStatus.tired: Boolean get() = thermal >= 3 || (batteryPct < 15 && !charging)
+
+/** Clearly recovered. A phone that lost a role must get here to win it back, so roles do not swing at the limit. */
+private val NodeStatus.fresh get() = thermal <= 1 && (batteryPct >= 20 || charging)
+
+private val leadOrder = compareBy<NodeStatus>(
+    { it.brain != null }, { !it.tired }, { it.brain != null && !it.brainIsLocal }, { it.ramMb }, { it.node },
+)
+
+/** Who should lead when two phones both do. Both compute the same answer from the same two statuses. */
+fun outranks(a: NodeStatus, b: NodeStatus): Boolean = leadOrder.compare(a, b) > 0
+
+/** Who does what. Pure. [previous] keeps every role where it is unless its phone left, got tired or lacks what the role needs. */
+fun assignRoles(statuses: Collection<NodeStatus>, previous: Map<NodeId, List<Role>> = emptyMap()): Map<NodeId, List<Role>> {
+    if (statuses.isEmpty()) return emptyMap()
+    fun held(s: NodeStatus, role: Role) = role in previous[s.node].orEmpty()
+    fun fit(s: NodeStatus, role: Role) = if (s.node in previous && !held(s, role)) s.fresh else !s.tired
+
+    val old = statuses.firstOrNull { held(it, Role.LEAD) }
+    val lead = if (old == null) statuses.maxWith(leadOrder) else statuses.filter {
+        (it.brain != null && old.brain == null) ||
+            (old.tired && fit(it, Role.LEAD) && (it.brain != null) == (old.brain != null))
+    }.maxWithOrNull(leadOrder) ?: old
+
+    // A tired second phone still tests: an independent Prover is worth more, and testing is light work.
+    val others = statuses.filter { it.node != lead.node }
+    val prover = others.maxWithOrNull(compareBy({ fit(it, Role.PROVER) && it.foreground }, { held(it, Role.PROVER) }, { it.ramMb }, { it.node })) ?: lead
+    val stage = others.filter { it.node != prover.node && fit(it, Role.STAGE) && it.foreground }
+        .maxWithOrNull(compareBy({ held(it, Role.STAGE) }, { it.ramMb }, { it.node })) ?: prover
+
+    return statuses.associate { s ->
+        val roles = buildList {
+            if (s.node == lead.node) add(Role.LEAD)
+            if (s.node == stage.node) add(Role.STAGE)
+            if (s.node == prover.node) add(Role.PROVER)
+            if (isEmpty() && fit(s, Role.HELPER)) add(Role.HELPER)
+        }
+        s.node to roles
+    }
+}
+
+/** Who is here and what each one does, as the Lead sees it. Input to the pure decisions. */
+data class Crew(val lead: NodeId, val roles: Map<NodeId, List<Role>>, val phones: Map<NodeId, NodeStatus>) {
+    fun holder(role: Role): NodeId = roles.entries.firstOrNull { role in it.value }?.key?.takeIf { it in phones } ?: lead
+    /** With its own model, or with the Lead's. */
+    fun canThink(node: NodeId): Boolean = phones[node]?.brain != null || phones[lead]?.brain != null
+}

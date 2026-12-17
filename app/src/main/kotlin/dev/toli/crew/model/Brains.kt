@@ -1,0 +1,120 @@
+package dev.toli.crew.model
+
+import android.content.Context
+import dev.toli.core.model.DownloadEvent
+import dev.toli.core.model.KEY_REFUSED
+import dev.toli.core.model.ModelClient
+import dev.toli.core.model.ModelDownload
+import dev.toli.core.model.ModelError
+import dev.toli.core.model.OpenAiClient
+import dev.toli.core.model.Price
+import dev.toli.core.model.SpendGuard
+import dev.toli.core.model.SpendStatus
+import dev.toli.core.model.isLoopback
+import dev.toli.core.model.parseMeminfo
+import dev.toli.core.model.pickLocalModel
+import dev.toli.crew.BuildConfig
+import dev.toli.crew.ui.BrainUi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.URI
+
+/** The one model this phone thinks with: a cloud endpoint, the model on the phone, or none. */
+class Brains(private val context: Context, private val scope: CoroutineScope, private val onSpendWarning: (SpendStatus) -> Unit) {
+    private val store = BrainStore(context)
+    private val dir = LocalModel.modelDir(context)
+    private val pick = pickLocalModel(parseMeminfo(File("/proc/meminfo").readText()))
+    private val ui = MutableStateFlow<BrainUi>(BrainUi.None)
+    val state: StateFlow<BrainUi> = ui
+    val localMb: Int? = pick.spec?.let { (it.bytes / 1_000_000).toInt() }
+
+    @Volatile var client: ModelClient? = null
+        private set
+    @Volatile private var prices = emptyMap<String, Price>()
+    private var download: ModelDownload? = null
+    private var loading: Job? = null
+
+    init {
+        scope.launch {
+            val ready = withContext(Dispatchers.IO) { pick.spec?.let { ModelDownload.verified(it, dir) } == true }
+            when {
+                store.brain == Brain.CLOUD && store.baseUrl.isNotEmpty() -> connect()
+                ready -> useLocal()
+                pick.spec?.let { File(dir, it.fileName).length() == it.bytes } == true -> download() // A file copied here by hand: checks it, then uses it.
+            }
+        }
+    }
+
+    /** A blank [key] keeps the saved one, but only for the same server. */
+    fun setCloud(baseUrl: String, model: String, key: String) {
+        val server = { url: String -> runCatching { URI(url.trim()).let { it.scheme to it.authority } }.getOrNull() }
+        if (key.isNotBlank()) store.saveKey(key) else if (server(baseUrl) != server(store.baseUrl)) store.clearKey()
+        store.baseUrl = baseUrl
+        store.modelName = model
+        store.brain = Brain.CLOUD
+        connect()
+    }
+
+    private fun connect() {
+        loading?.cancel()
+        val cloud = try {
+            OpenAiClient(store.baseUrl, store.modelName, store::key, BuildConfig.DEBUG)
+        } catch (e: ModelError) {
+            client = null
+            ui.value = BrainUi.Failed(e.message.orEmpty())
+            return
+        }
+        client = if (isLoopback(store.baseUrl)) cloud else SpendGuard(cloud, store.spendCapUsd, File(context.filesDir, "spend.json"), { prices }, onSpendWarning)
+        ui.value = BrainUi.Ready(cloud.name, local = false)
+        loading = scope.launch {
+            try {
+                prices = cloud.listModels().mapNotNull { m -> m.price?.let { m.id to it } }.toMap()
+            } catch (e: ModelError) { // Not every endpoint lists its models. Only a refused key is certain to fail later too.
+                if (e.message == KEY_REFUSED) { client = null; ui.value = BrainUi.Failed(KEY_REFUSED) }
+            }
+        }
+    }
+
+    fun useLocal() {
+        val spec = pick.spec ?: return fail(pick.why)
+        if (!ModelDownload.verified(spec, dir)) return download()
+        if ((client as? LocalModel)?.name != spec.id) (client as? LocalModel)?.unload()
+        store.brain = Brain.LOCAL
+        client = client as? LocalModel ?: LocalModel(context, spec)
+        ui.value = BrainUi.Ready(spec.id, local = true)
+    }
+
+    fun download() {
+        val spec = pick.spec ?: return fail(pick.why)
+        if (loading?.isActive == true && download != null) return
+        val mb = (spec.bytes / 1_000_000).toInt()
+        val file = ModelDownload(spec, dir).also { download = it }
+        loading = scope.launch {
+            var done = 0
+            ui.value = BrainUi.Downloading(spec.id, done, mb)
+            try {
+                file.run().collect {
+                    when (it) {
+                        is DownloadEvent.Progress -> { done = (it.done / 1_000_000).toInt(); ui.value = BrainUi.Downloading(spec.id, done, mb) }
+                        DownloadEvent.Paused -> ui.value = BrainUi.Downloading(spec.id, done, mb, paused = true)
+                        is DownloadEvent.Done -> useLocal()
+                    }
+                }
+            } catch (e: ModelError) {
+                fail(e.message.orEmpty())
+            } finally {
+                download = null
+            }
+        }
+    }
+
+    fun pause() { download?.pause() }
+
+    private fun fail(why: String) { ui.value = BrainUi.Failed(why) }
+}

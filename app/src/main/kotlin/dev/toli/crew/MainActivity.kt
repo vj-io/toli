@@ -1,13 +1,76 @@
 package dev.toli.crew
 
+import android.Manifest
+import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.toli.crew.link.Invite
+import dev.toli.crew.link.KeepScreenOn
+import dev.toli.crew.link.QrScanner
+import dev.toli.crew.link.rememberLinkPermission
+import dev.toli.crew.ui.CrewActions
+import dev.toli.crew.ui.Question
+import dev.toli.crew.ui.ToliApp
+import dev.toli.crew.ui.ended
 
 class MainActivity : ComponentActivity() {
+    private var invite by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
         super.onCreate(savedInstanceState)
-        setContent { Text("Toli") }
+        if (savedInstanceState == null) onNewIntent(intent)
+        val toli = (application as Toli).controller
+        setContent {
+            val state by toli.state.collectAsStateWithLifecycle()
+            // Every action that needs a permission asks for it first and goes on when it is there.
+            var next by remember { mutableStateOf({}) }
+            val link = rememberUpdatedState(rememberLinkPermission { if (it) next() else toli.notice(getString(R.string.need_nearby)) })
+            val mic = rememberLauncherForActivityResult(RequestPermission()) { if (it) next() else toli.notice(getString(R.string.need_microphone)) }
+            val actions = remember {
+                object : CrewActions by toli {
+                    override fun hostCrew() { next = toli::hostCrew; link.value() }
+                    override fun scanToJoin() { next = toli::scanToJoin; link.value() }
+                    override fun listen(lang: String) { next = { toli.listen(lang) }; mic.launch(Manifest.permission.RECORD_AUDIO) }
+                }
+            }
+            KeepScreenOn(state.job?.phase?.ended == false)
+            ToliApp(
+                state, actions,
+                stage = { m -> AndroidView({ toli.driver.view.apply { (parent as? ViewGroup)?.removeView(this) } }, m) },
+                shot = toli::shot, scanner = { m -> QrScanner(m, toli::joinWith) }, localModelMb = toli.brains.localMb,
+            )
+            // The link may come from any web page or message, so the owner decides.
+            invite?.let { text ->
+                val close = { invite = null }
+                val host = Invite.parse(text)?.ticket?.name
+                if (host == null) Question(stringResource(R.string.join_bad), stringResource(R.string.join_bad_about), stringResource(R.string.close), stringResource(R.string.back), false, close, close)
+                else Question(
+                    stringResource(R.string.join_crew_title, host), stringResource(R.string.join_crew_about), stringResource(R.string.join), stringResource(R.string.dont_join), false,
+                    { close(); next = { toli.joinWith(text) }; link.value() }, close,
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_VIEW) invite = intent.dataString
     }
 }

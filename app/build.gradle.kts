@@ -42,6 +42,7 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    lint { disable += "InvalidFragmentVersionForActivityResult" } // Toli has no fragments; an old version only comes along with a library.
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 

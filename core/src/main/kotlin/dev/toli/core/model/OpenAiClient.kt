@@ -1,7 +1,9 @@
 package dev.toli.core.model
 
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -34,6 +36,11 @@ import kotlinx.serialization.json.putJsonObject
 data class ModelInfo(val id: String, val price: Price? = null)
 data class Price(val inPerMTok: Double, val outPerMTok: Double)
 
+const val KEY_REFUSED = "The API key was refused. Check the key."
+
+/** An endpoint on this same device or, over `adb reverse`, on the developer's computer. Costs nothing and may use plain http in a debug build. */
+fun isLoopback(baseUrl: String) = runCatching { URI(baseUrl.trim()).host }.getOrNull() in setOf("localhost", "127.0.0.1")
+
 /**
  * Any OpenAI-compatible `/chat/completions` endpoint. The key is read from [key] on every call and never logged or put in an error.
  * Parameters an endpoint rejects (response_format, temperature, stream_options, max_tokens vs max_completion_tokens) are dropped
@@ -44,7 +51,7 @@ class OpenAiClient(
     private val model: String,
     private val key: () -> String,
     debugBuild: Boolean = false,
-    private val stallMs: Int = 45_000,
+    private val stallMs: Int = 120_000,
     private val connectMs: Int = 15_000,
     private val maxTries: Int = 3,
     private val backoffMs: Long = 1_000,
@@ -58,9 +65,7 @@ class OpenAiClient(
 
     init {
         val u = runCatching { URI(base) }.getOrNull()
-        val host = u?.host
-        val ok = u?.scheme == "https" && !host.isNullOrEmpty() ||
-            debugBuild && u?.scheme == "http" && (host == "localhost" || host == "127.0.0.1")
+        val ok = u?.scheme == "https" && !u.host.isNullOrEmpty() || debugBuild && u?.scheme == "http" && isLoopback(base)
         if (!ok) throw ModelError("The model address must start with https://.", retryable = false)
     }
 
@@ -209,12 +214,12 @@ class OpenAiClient(
                 }
                 val code = conn.responseCode
                 if (code in 200..299) return conn
-                val err = runCatching { conn.errorStream?.use { it.readNBytes(8192).toString(Charsets.UTF_8) } }.getOrNull().orEmpty()
+                val err = runCatching { conn.errorStream?.use { it.readUpTo(8192) } }.getOrNull().orEmpty()
                 val retryAfter = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
                 conn.disconnect()
                 when (code) {
                     400 -> throw Rejected(code, err)
-                    401, 403 -> throw ModelError("The API key was refused. Check the key in Settings.", retryable = false)
+                    401, 403 -> throw ModelError(KEY_REFUSED, retryable = false)
                     402 -> throw ModelError("The account has no credit left.", retryable = false)
                     404 -> throw ModelError("Model not found. Check the model name in Settings.", retryable = false)
                     429, in 500..599 -> {
@@ -237,5 +242,17 @@ class OpenAiClient(
         }
     }
 
-    private fun HttpURLConnection.readText(): String = inputStream.readNBytes(4_000_000).toString(Charsets.UTF_8)
+    private fun HttpURLConnection.readText(): String = inputStream.readUpTo(4_000_000)
+
+    /** InputStream.readNBytes exists only from Android 13 on. */
+    private fun InputStream.readUpTo(limit: Int): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (out.size() < limit) {
+            val n = read(buf, 0, minOf(buf.size, limit - out.size()))
+            if (n < 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray().toString(Charsets.UTF_8)
+    }
 }
