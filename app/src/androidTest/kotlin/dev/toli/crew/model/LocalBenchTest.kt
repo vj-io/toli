@@ -66,7 +66,8 @@ class LocalBenchTest {
         assumeTrue("no model file", File(LocalModel.modelDir(ctx), spec.fileName).let { it.exists() && it.length() == spec.bytes })
         verify(spec)
         val m = LocalModel(ctx, spec)
-        m.forceGpu = false
+        m.forceGpu = args.getString("benchWarmGpu") == "yes"
+        val rss = { File("/proc/self/status").readLines().first { it.startsWith("VmRSS:") }.split(Regex("\\s+"))[1].toLong() / 1024 }
         val questions = listOf("Write a function that sums an array of numbers.", "Write a function that returns the largest number.", "Write a function that reverses a string.")
         val texts = HashMap<String, String>()
         for (warm in listOf(false, true, false, true)) {
@@ -83,6 +84,7 @@ class LocalBenchTest {
                 val key = "q$i"; val prev = texts.getOrPut(key + warm) { sb.toString() }
                 Log.i("TOLI_BENCH", "$which warm=$warm call=${i + 1} firstTokenMs=${(first - t0) / 1_000_000} totalMs=${(System.nanoTime() - t0) / 1_000_000} prefillTokens=${end?.inputTokens} sameAsOtherMode=${texts[key + !warm]?.let { it == sb.toString() }} text=${sb.take(60).replace(Regex("\\s+"), " ")}")
             }
+            Log.i("TOLI_BENCH", "$which warm=$warm gpu=${m.forceGpu} rssMbAfter3Calls=${rss()}")
             m.unload(); Thread.sleep(500)
         }
     }

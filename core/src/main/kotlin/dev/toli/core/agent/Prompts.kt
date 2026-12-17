@@ -108,7 +108,7 @@ Rules for the app:
 - Save the user's data in localStorage after every change and load it at the start. An empty or damaged store must not break the app.
 - Never use alert, confirm or prompt. Show messages on the page.
 - Put user text on the page with textContent, never with innerHTML.
-- Wrong or missing input shows a short message and changes nothing.
+- Wrong input shows a short message and changes nothing. A field that the user may leave out, like a discount or a note, counts as zero or as not given while it is empty: the result still appears.
 - One column that fits a screen 360 px wide with no sideways scrolling. Buttons and fields at least 44 px high. Field text at least 16 px. Clear contrast, system font, one accent colour, generous spacing.
 - All text the user sees is in the language and script of the request.
 """.trim()
@@ -204,7 +204,7 @@ The app as it is now:
 ${files(app)}
 
 What went wrong on the phone:
-${(failed.map { (check, result) -> failure(check, result) } + consoleErrors.take(8).map { "- Error in the console: ${it.take(400)}" }).joinToString("\n")}
+${(failed.map { (check, result) -> failure(check, result, ui) } + consoleErrors.take(8).map { "- Error in the console: ${it.take(400)}" }).joinToString("\n")}
 
 How to work: $strategy
 """.trim()
@@ -224,10 +224,18 @@ How to work: $strategy
 
     private fun files(app: AppBundle) = app.files.entries.joinToString("\n") { (name, text) -> "=== $name\n$text" } + "\n=== END"
 
-    private fun failure(check: Check, result: CheckResult): String {
-        val steps = check.steps.take((result.failedStep ?: check.steps.lastIndex) + 1).joinToString("; ", transform = ::say)
-        return "- ${check.title}\n  Steps: $steps\n  Expected: ${result.expected ?: "the step to work"}\n  Measured: ${result.got ?: "it did not work"}"
+    /** Says everything a person who watched the test would say, also which fields stayed empty and what the page said. */
+    private fun failure(check: Check, result: CheckResult, ui: List<UiId>): String {
+        val steps = check.steps.take((result.failedStep ?: check.steps.lastIndex) + 1)
+        val filled = steps.mapNotNullTo(HashSet()) { (it as? Step.Type)?.target?.substringBefore('#') ?: (it as? Step.Select)?.target?.substringBefore('#') }
+        val empty = ui.filter { it.kind in FIELDS && it.id !in filled }.joinToString { it.id }
+        return "- ${check.title}\n  Steps: ${steps.joinToString("; ", transform = ::say)}" +
+            (if (empty.isEmpty()) "" else "\n  Fields that stayed empty: $empty") +
+            "\n  Expected: ${result.expected ?: "the step to work"}\n  Measured: ${result.got ?: "it did not work"}" +
+            (result.page?.let { "\n  Words on the page then: \"\"\"${it.take(400)}\"\"\"" } ?: "")
     }
+
+    private val FIELDS = setOf("input", "number", "date")
 
     private fun say(step: Step): String = when (step) {
         is Step.Tap -> "tap ${step.target}"

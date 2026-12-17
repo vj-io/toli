@@ -107,7 +107,7 @@ class Brains(
         speedTest = scope.launch(Dispatchers.Default) {
             delay(30_000) // let the app settle first
             while (busy() || client !== model) delay(15_000) // a job may be running; try again later
-            model.selfTestGpu()
+            SpeedTestRunner(context).run(model) // in a process of its own: a native crash there must not close the app
         }
     }
 

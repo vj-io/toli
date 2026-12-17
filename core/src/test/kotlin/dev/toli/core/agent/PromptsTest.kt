@@ -1,0 +1,34 @@
+package dev.toli.core.agent
+
+import dev.toli.core.job.AppBundle
+import dev.toli.core.job.Check
+import dev.toli.core.job.CheckResult
+import dev.toli.core.job.Step
+import dev.toli.core.job.UiId
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertFalse
+
+class PromptsTest {
+    private val ui = listOf(UiId("bill", "number", ""), UiId("people", "number", ""), UiId("tip", "number", ""), UiId("share", "text", ""))
+
+    private fun fix(steps: List<Step>, result: CheckResult) =
+        Prompts.fix(listOf("Split a bill"), "en", ui, AppBundle(mapOf("index.html" to "x")), listOf(Check("c1", "Splits", "Split", steps) to result), emptyList(), "Follow the data.")
+
+    @Test fun `a fix is told which fields stayed empty and what the page said`() {
+        val text = fix(
+            listOf(Step.Type("bill", "50"), Step.Type("people", "2"), Step.ExpectNumber("share", 25.0)),
+            CheckResult("c1", false, 2, "“share” shows 25", "It shows 0", page = "Please enter a tip"),
+        )
+        assertContains(text, "Fields that stayed empty: tip\n")
+        assertContains(text, "Words on the page then: \"\"\"Please enter a tip\"\"\"")
+    }
+
+    @Test fun `nothing is said about empty fields or words when there are none`() {
+        val text = fix(
+            listOf(Step.Type("bill", "50"), Step.Type("people", "2"), Step.Type("tip", "0"), Step.ExpectNumber("share", 25.0)),
+            CheckResult("c1", false, 3, "“share” shows 25", "It shows 0"),
+        )
+        assertFalse("stayed empty" in text || "Words on the page" in text)
+    }
+}

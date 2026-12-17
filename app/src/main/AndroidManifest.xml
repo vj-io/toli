@@ -34,8 +34,7 @@
         <package android:name="com.oneplus.security" />
         <package android:name="com.samsung.android.lool" />
     </queries>
-    <!-- Asked for by libraries inside LiteRT. Toli starts nothing by itself and syncs nothing. -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <!-- Asked for by LiteRT. Toli syncs nothing. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
 
     <application
@@ -76,6 +75,7 @@
             android:name=".link.LinkService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <service android:name=".model.SpeedTestService" android:process=":speedtest" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
