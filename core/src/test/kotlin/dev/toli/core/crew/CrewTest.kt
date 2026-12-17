@@ -7,6 +7,7 @@ import dev.toli.core.job.JobPhase
 import dev.toli.core.job.JobView
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.MAX_REQUEST
+import dev.toli.core.job.MAX_TERM
 import dev.toli.core.job.Metrics
 import dev.toli.core.job.NO_MODEL
 import dev.toli.core.job.Proof
@@ -571,6 +572,28 @@ class CrewTest {
         )) evil.send("a", CrewMsg.Log(bad))
         delay(10_000)
         assertEquals(full, a.log(job)); assertEquals(1, a.store.jobs().size)
+    }
+
+    @Test fun `a term far ahead is ignored, so one message cannot stop all later work`() = runTest {
+        val rig = Rig(this)
+        val a = rig.phone("a", ScriptModel("ma", answer = script()), 12_000)
+        val evil = FakeLink(rig.net, "e"); rig.net.connect("a", "e"); delay(3_000)
+        val hello = JobEvent.Pinned("hello", sha256("hello"))
+        evil.send("a", CrewMsg.Log(listOf(LogEntry("evil", 0, MAX_TERM, 1, "e", genesis("evil"), hello))))
+        evil.send("a", CrewMsg.Roster(MAX_TERM, "e", emptyList(), emptyMap()))
+        delay(1_000)
+        assertTrue(a.log("evil").isEmpty()); assertEquals("a", a.state.lead)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a")
+
+        // A phone that took such an entry before this check existed drops it when it starts.
+        val store = MemoryStore()
+        store.append("evil", listOf(LogEntry("evil", 0, MAX_TERM, 1, "e", genesis("evil"), hello)))
+        val b = rig.phone("b", ScriptModel("mb", answer = script()), 8_000, store)
+        delay(10_000)
+        val next = b.engine.ask(REQUEST, "en")
+        rig.done(next, "b")
+        assertTrue(b.state.term < 1_000, "term ${b.state.term}")
     }
 
     @Test fun `a wish for Done is a test run, never a Done`() = runTest {

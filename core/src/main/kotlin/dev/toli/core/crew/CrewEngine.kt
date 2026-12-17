@@ -276,7 +276,8 @@ class CrewEngine(
         for (job in store.jobs()) {
             var view = JobView(job)
             for (e in attempt { store.read(job) }.getOrElse { emptyList() }) {
-                if (view.refuses(e) != null) { if (e.seq > 0) attempt { store.truncate(job, view.log.size) }; break }
+                // A term this high came from a phone that wanted to use up the range (see MAX_JUMP); from it on, the job is dropped.
+                if (view.refuses(e) != null || e.term > MAX_TERM - MAX_JUMP) { if (e.seq > 0) attempt { store.truncate(job, view.log.size) }; break }
                 view += e
             }
             if (view.log.isNotEmpty()) views[job] = view
@@ -331,6 +332,7 @@ class CrewEngine(
         val fresh = entries.dropWhile { mine.getOrNull(it.seq)?.hash == it.hash }
         val at = fresh.firstOrNull()?.seq ?: return false
         if (at < mine.size && !mayTruncate) return false
+        if (fresh.any { it.term > term + MAX_JUMP }) return false
         if (at > 0 && fresh[0].prev != mine.getOrNull(at - 1)?.hash) { // We parted earlier than this.
             if (first > 0 && mayTruncate) post(from, CrewMsg.LogWant(job, 0))
             return false
@@ -457,7 +459,7 @@ class CrewEngine(
 
     /** A Lead speaks for itself, or names its successor. Anything else is not a roster. */
     private fun receiveRoster(from: NodeId, m: CrewMsg.Roster) {
-        if (m.term !in term..MAX_TERM || (m.lead != from && from != lead)) return
+        if (m.term !in term..minOf(term + MAX_JUMP, MAX_TERM) || (m.lead != from && from != lead)) return
         when {
             m.lead == lead && lead != self -> { election?.cancel(); term = m.term; roles = m.roles; members = m.members; renewLease() }
             m.term > term -> if (m.lead == self) { roles = m.roles; takeLead(m.term, sync = true) } else follow(m)
@@ -968,6 +970,12 @@ class CrewEngine(
         const val MAX_LENT = 2
         const val MAX_BLOB = 4_000_000
         const val MAX_PART = 1_000_000
+        /**
+         * How far above this phone's term a received entry or roster may be. Honest terms grow by one per election or new request,
+         * and the Lead starts again from 0 when it is alone and idle. Without a limit, one message with the highest term made
+         * every later entry too old for the gate, for good, because the term is kept in the log.
+         */
+        const val MAX_JUMP = 1_000
     }
 }
 
