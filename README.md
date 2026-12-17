@@ -70,6 +70,7 @@ Tests on a phone: `./gradlew :app:connectedDebugAndroidTest`.
 |---|---|
 | `core/` | Job log, crew, link, prompts, checks. Plain Kotlin, tested without Android |
 | `app/` | Screens, Wi-Fi paths, test driver, on-phone model |
+| `docs/NEW_PHONE.md` | How to bring another phone into the crew and measure it |
 | `docs/CONTRACTS.md` | Who does what, and the rules that hold everywhere |
 | `docs/ATTRIBUTION.md` | Libraries, fonts and models by others |
 | `docs/round1/` | The idea as it was submitted in Round 1 |
