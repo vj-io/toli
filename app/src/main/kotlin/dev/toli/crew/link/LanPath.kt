@@ -5,14 +5,15 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiInfo
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -51,36 +52,36 @@ class LanPath(context: Context) {
         .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
         .mapNotNull { it.hostAddress }
 
-    /** Dials all [addrs] at once and returns the first socket that connects, or null. */
+    /** Dials all [addrs] at once and returns the first socket that connects, or null. Does not wait for the others. */
     suspend fun dial(addrs: List<String>, port: Int, limitMs: Int = 3_000): Socket? = coroutineScope {
-        val won = Channel<Socket>(1)
+        val won = Channel<Socket>(1, onUndeliveredElement = Socket::close)
         val net = network
-        val tries = addrs.map { addr -> launch(Dispatchers.IO) { connect(addr, port, limitMs, net)?.let { if (!won.trySend(it).isSuccess) it.close() } } }
-        val all = async { tries.forEach { it.join() } }
-        all.invokeOnCompletion { won.close() }
-        val first = withTimeoutOrNull(limitMs + 500L) { won.receiveCatching().getOrNull() }
-        tries.forEach { it.cancel() }
-        all.cancel()
-        first
+        val tries = launch { addrs.forEach { a -> launch { connect(a, port, limitMs, net)?.let { if (won.trySend(it).isFailure) it.close() } } } }
+        tries.invokeOnCompletion { won.close() }
+        won.receiveCatching().getOrNull().also { won.cancel(); tries.cancel() }
     }
 
     companion object {
         private val WIFI_NAME = Regex("^(wlan|swlan|ap|softap)\\d")
 
-        /** Connects one socket, through [net] when given because mobile data may be the default network. */
-        suspend fun connect(addr: String, port: Int, limitMs: Int, net: Network?): Socket? {
+        /** Connects one socket, through [net] when given because mobile data may be the default network. Null when nobody answers. */
+        suspend fun connect(addr: String, port: Int, limitMs: Int, net: Network?): Socket? = coroutineScope {
             val s = Socket()
-            return try {
-                runInterruptible(Dispatchers.IO) {
+            // A blocking connect ignores cancellation, but closing its socket ends it.
+            val guard = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { if (!s.isConnected) s.close() } }
+            try {
+                withContext(Dispatchers.IO) {
                     net?.bindSocket(s)
                     s.tcpNoDelay = true
                     s.connect(InetSocketAddress(addr, port), limitMs)
                 }
                 s
-            } catch (e: CancellationException) {
-                s.close(); throw e
-            } catch (e: Exception) {
-                s.close(); null
+            } catch (e: IOException) {
+                s.close()
+                null
+            } finally {
+                guard.cancel()
+                if (!isActive) s.close()
             }
         }
     }

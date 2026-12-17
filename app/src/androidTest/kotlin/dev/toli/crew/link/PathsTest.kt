@@ -1,5 +1,6 @@
 package dev.toli.crew.link
 
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
@@ -50,7 +51,10 @@ class PathsTest {
         assertTrue("Wi-Fi Direct is not the LAN: $own", own.none { it.startsWith("192.168.49.") })
         ServerSocket(0).use { server ->
             // 192.0.2.1 is reserved for documents and never answers.
-            lan.dial(listOf("192.0.2.1", own.first()), server.localPort, 1_500).let { assertNotNull(it); it!!.close() }
+            val start = SystemClock.elapsedRealtime()
+            lan.dial(listOf("192.0.2.1", own.first()), server.localPort, 3_000).let { assertNotNull(it); it!!.close() }
+            val ms = SystemClock.elapsedRealtime() - start
+            assertTrue("a dead address must not hold up a live one: $ms ms", ms < 1_000)
         }
         assertNull(lan.dial(listOf("192.0.2.1"), 47_999, 500))
         assertNull(lan.dial(emptyList(), 47_999, 500))

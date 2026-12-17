@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -46,8 +47,14 @@ class LinkService : Service() {
         }
         crew = intent?.getStringExtra(CREW) ?: crew
         working = intent?.getBooleanExtra(WORKING, false) ?: false
-        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
-        startForeground(ID, notification(), type)
+        try {
+            startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } catch (e: IllegalStateException) {
+            // Android may refuse this after it restarted a killed app in the background. The link comes back when the app is opened.
+            Log.w("ToliLink", "No foreground service now: ${e.message}")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         hold(working)
         if (intent == null) onRestart()
         return START_STICKY
@@ -63,7 +70,7 @@ class LinkService : Service() {
             ?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
         val leave = PendingIntent.getService(this, 1, Intent(this, LinkService::class.java).setAction(LEAVE), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .setContentTitle("In a crew with $crew")
             .setContentText(if (working) "Working on a job" else "Linked and waiting")
             .setContentIntent(open)
