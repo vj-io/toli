@@ -1,0 +1,107 @@
+package dev.toli.crew.ui
+
+import dev.toli.core.Hash
+import dev.toli.core.NodeId
+import dev.toli.core.crew.NodeStatus
+import dev.toli.core.crew.Role
+import dev.toli.core.job.Check
+import dev.toli.core.job.CheckResult
+import dev.toli.core.job.Lane
+import dev.toli.core.job.LogEntry
+import dev.toli.core.job.Proof
+import dev.toli.core.link.PathKind
+
+/** Everything the screens draw. One immutable value; the controller emits a new one on every change. */
+data class CrewUiState(
+    val self: NodeId = "",
+    val selfName: String = "",
+    val phones: List<PhoneUi> = emptyList(),      // this phone first
+    val lead: NodeId? = null,
+    val brain: BrainUi = BrainUi.None,
+    val pairing: PairingUi = PairingUi.Idle,
+    val job: JobUi? = null,                        // open job
+    val history: List<JobRow> = emptyList(),
+    val voice: VoiceUi = VoiceUi(),
+    val notice: String? = null,                    // one line, plain words, dismissible
+    val permissionAsk: PermissionAsk? = null,      // a generated app wants camera, microphone or sensors
+)
+
+data class PhoneUi(
+    val node: NodeId, val name: String, val isSelf: Boolean, val roles: List<Role>,
+    val status: NodeStatus?, val path: PathKind?, val rttMs: Int?, val moves: Int, val doing: String,
+)
+
+sealed interface BrainUi {
+    data object None : BrainUi
+    data class Ready(val name: String, val local: Boolean, val borrowedFrom: String? = null) : BrainUi
+    data class Downloading(val name: String, val doneMb: Int, val totalMb: Int, val paused: Boolean = false) : BrainUi
+    data class Loading(val name: String) : BrainUi
+    data class Failed(val why: String) : BrainUi
+}
+
+sealed interface PairingUi {
+    data object Idle : PairingUi
+    data object Starting : PairingUi
+    data class Showing(val qr: String, val code: String, val joined: List<String>) : PairingUi
+    data object Scanning : PairingUi
+    data class Joining(val host: String, val step: String) : PairingUi
+    /** Both screens show the same four digits. The user confirms they match. */
+    data class Confirm(val name: String, val code: String) : PairingUi
+    data class Failed(val why: String) : PairingUi
+}
+
+enum class Phase { CHECKS, PLAN, BUILD, PROVE, FIX, DONE, STOPPED }
+
+data class JobUi(
+    val id: String,
+    val request: String,
+    val requestHash: Hash,
+    val title: String,
+    val phase: Phase,
+    val plan: List<String> = emptyList(),
+    /** Tail of the code as the model writes it. Empty when nothing is being written. */
+    val writing: String = "",
+    val writingFile: String = "",
+    val checks: List<CheckRow> = emptyList(),
+    val version: Hash? = null,
+    val round: Int = 0,
+    val lanes: List<LaneUi> = emptyList(),
+    val proofs: List<Proof> = emptyList(),
+    val log: List<LogEntry> = emptyList(),
+    val why: String? = null,                       // reason when STOPPED
+    val startedAt: Long = 0,
+    val endedAt: Long? = null,
+)
+
+data class CheckRow(val check: Check, val running: Boolean = false, val result: CheckResult? = null, val by: String? = null)
+data class LaneUi(val lane: Lane, val phone: String, val state: String, val passed: Int? = null, val of: Int? = null, val kept: Boolean = false)
+data class JobRow(val id: String, val title: String, val phase: Phase, val at: Long, val passed: Int, val of: Int)
+data class VoiceUi(val listening: Boolean = false, val heard: String = "", val lang: String = "en-IN", val error: String? = null)
+data class PermissionAsk(val appTitle: String, val what: String)
+
+/** Everything a screen can ask for. Implemented by the controller; screens hold no logic. */
+interface CrewActions {
+    fun ask(request: String)
+    fun openJob(id: String)
+    fun closeJob()
+    fun stopJob()
+    fun retryJob()
+    fun changeJob(request: String)                 // follow-up request on the open job
+    fun dropCheck(checkId: String, reason: String) // user disputes a check; recorded in the log
+    fun runApp(id: String)                         // full screen, outside a job
+    fun shareApp(id: String)
+    fun pinApp(id: String)                         // home-screen shortcut
+    fun hostCrew()
+    fun scanToJoin()
+    fun joinWith(payload: String)                  // from the scanner or a pasted link
+    fun confirmPair(matches: Boolean)
+    fun leaveCrew()
+    fun setCloudModel(baseUrl: String, model: String, key: String)
+    fun downloadLocalModel()
+    fun pauseDownload()
+    fun useLocalModel()
+    fun listen(lang: String)
+    fun stopListening()
+    fun answerPermission(allow: Boolean)
+    fun dismissNotice()
+}
