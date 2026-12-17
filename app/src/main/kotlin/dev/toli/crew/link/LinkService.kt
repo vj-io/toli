@@ -11,11 +11,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -46,8 +48,14 @@ class LinkService : Service() {
         }
         crew = intent?.getStringExtra(CREW) ?: crew
         working = intent?.getBooleanExtra(WORKING, false) ?: false
-        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
-        startForeground(ID, notification(), type)
+        try {
+            startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } catch (e: IllegalStateException) {
+            // Android may refuse this after it restarted a killed app in the background. The link comes back when the app is opened.
+            Log.w("ToliLink", "No foreground service now: ${e.message}")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         hold(working)
         if (intent == null) onRestart()
         return START_STICKY
@@ -63,7 +71,7 @@ class LinkService : Service() {
             ?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
         val leave = PendingIntent.getService(this, 1, Intent(this, LinkService::class.java).setAction(LEAVE), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .setContentTitle("In a crew with $crew")
             .setContentText(if (working) "Working on a job" else "Linked and waiting")
             .setContentIntent(open)
@@ -124,7 +132,9 @@ fun oemHints(context: Context): List<Hint> {
         Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
     )
     val pages = AUTOSTART[Build.MANUFACTURER.lowercase()].orEmpty().map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
-    add("Let Toli start itself", "Then the crew link comes back after the phone has closed the app.", *pages.toTypedArray())
+    // OxygenOS keeps its own list for itself, so there the app's page is the way: Battery usage, then Allow auto launch.
+    val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+    if (pages.isNotEmpty()) add("Let Toli start itself", "Then the crew link comes back after the phone has closed the app. Look for auto launch or autostart.", *pages.toTypedArray(), page)
     val sleep = SLEEP[Build.MANUFACTURER.lowercase()].orEmpty().map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
     add("Keep Toli out of sleeping apps", "Sleeping apps lose the crew link.", *sleep.toTypedArray())
     return hints

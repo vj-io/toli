@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -58,7 +59,7 @@ import kotlinx.coroutines.delay
 
 /** What the board needs besides the job. [fresh] is true when this job was just sent off, so its tiles arrive one after another. */
 @androidx.compose.runtime.Immutable
-data class Crew(val phones: List<PhoneUi>, val lead: NodeId?, val leads: Boolean, val brain: BrainUi, val working: List<NodeId>, val step: Int?, val fresh: Boolean)
+data class Crew(val phones: List<PhoneUi>, val lead: NodeId?, val leads: Boolean, val brain: BrainUi, val stuck: Boolean, val working: List<NodeId>, val step: Int?, val fresh: Boolean)
 
 /** [job] comes without the code being written; that arrives through [writing], so a new piece of code redraws only the code tile. */
 @Composable
@@ -69,7 +70,7 @@ fun BoardScreen(
     Column(Modifier.fillMaxSize()) {
         TopRow(actions::closeJob, label = stringResource(R.string.back)) { Elapsed(job.startedAt); Overflow(onLog, onModel.takeIf { crew.leads }) }
         Board(job, writing, crew, open, bounds, onPhone, onModel, Modifier.weight(1f))
-        Box(Modifier.padding(start = Space.l, end = Space.l - Edge.hard, top = Space.s, bottom = Space.s)) {
+        Box(Modifier.clearOfBar().padding(start = Space.l, end = Space.l - Edge.hard, top = Space.s, bottom = Space.s)) {
             if (crew.leads) HoldButton(stringResource(R.string.stop_hold), stringResource(R.string.stop_hint), actions::stopJob, onStop, Modifier.fillMaxWidth())
             else DeskButton(stringResource(R.string.leave_crew), onLeave, Modifier.fillMaxWidth())
         }
@@ -90,36 +91,55 @@ fun Board(
         HeaderTile(job, side.arrive(0, crew.fresh))
         CrewWire(crew.phones, crew.lead, job.phase, crew.working, job.checks.count { it.result != null }, onPhone, Modifier.arrive(1, crew.fresh))
         NowTile(job, crew, onModel, side.arrive(2, crew.fresh))
-        if (job.phase == Phase.BUILD && job.writingFile.isNotEmpty()) CodeTile(job.writingFile, writing, side)
-        if (job.phase == Phase.FIX) Lanes(job.lanes, side)
+        if (job.phase == Phase.BUILD && job.writingFile.isNotEmpty() && !crew.stuck) CodeTile(job.writingFile, writing, side)
+        if (job.phase == Phase.FIX && job.lanes.isNotEmpty()) Lanes(job.lanes, side)
         AppErrors(job, side)
-        if (job.plan.isNotEmpty()) PlanTile(job.plan, side)
     }, end = {
         // While fixing, what failed comes first. At any other time the checks keep their order.
-        val rows = if (job.phase == Phase.FIX) job.checks.sortedBy { faceOf(it) != Face.PROBLEM } else job.checks
-        LookaheadScope {
-            TwoColumns(rows.map { faceOf(it) == Face.WORK || faceOf(it) == Face.PROBLEM }, side) {
-                rows.forEach { row ->
-                    key(row.check.id) {
-                        val i = job.checks.indexOf(row)
-                        val move = if (still()) Modifier else Modifier.animateBounds(this@LookaheadScope, boundsTransform = { _, _ -> androidx.compose.animation.core.tween(Motion.open) })
-                        CheckTile(row, i, job.checks.size, crew.step, { open(row.check.id) }, move.arrive(i, !hadChecks || crew.fresh).then(bounds(row.check.id)))
-                    }
-                }
-            }
-        }
+        CheckTiles(job, if (job.phase == Phase.FIX) job.checks.sortedBy { faceOf(it) != Face.PROBLEM } else job.checks, crew.step, !hadChecks || crew.fresh, open, bounds, side)
+        if (job.plan.isNotEmpty()) PlanTile(job.plan, side)
     })
 }
 
-/** One scrolling column on a phone held upright, two next to each other when there is room. */
+/** The checks as tiles that turn over when their state changes. The running one and those with a problem take the whole width. */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun TwoPane(modifier: Modifier = Modifier, gap: Dp = Space.m, start: @Composable ColumnScope.() -> Unit, end: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(modifier.fillMaxSize()) {
+fun CheckTiles(job: JobUi, rows: List<CheckRow>, step: Int?, arriving: Boolean, open: (String) -> Unit, bounds: @Composable (String) -> Modifier, modifier: Modifier) = LookaheadScope {
+    TwoColumns(rows.map { faceOf(it) == Face.WORK || faceOf(it) == Face.PROBLEM }, modifier) {
+        rows.forEach { row ->
+            key(row.check.id) {
+                val i = job.checks.indexOf(row)
+                val move = if (still()) Modifier else Modifier.animateBounds(this@LookaheadScope, boundsTransform = { _, _ -> androidx.compose.animation.core.tween(Motion.open) })
+                CheckTile(row, i, job.checks.size, step, { open(row.check.id) }, move.arrive(i, arriving).then(bounds(row.check.id)))
+            }
+        }
+    }
+}
+
+/**
+ * One scrolling column on a phone held upright, two next to each other when there is room. [last] when no bar stands below it.
+ * Turning the phone changes only who scrolls and where the halves are placed. They keep their parent, so nothing typed or
+ * opened in them is lost, and tiles that are just moving stay attached.
+ */
+@Composable
+fun TwoPane(modifier: Modifier = Modifier, gap: Dp = Space.m, last: Boolean = false, start: @Composable ColumnScope.() -> Unit, end: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(modifier.fillMaxSize()) {
     val first = rememberScrollState(); val second = rememberScrollState()
+    val wide = maxWidth >= 600.dp
+    val edge = (if (last) Modifier.clearOfBar() else Modifier).padding(top = Space.xs, bottom = Space.xl)
     val space = Arrangement.spacedBy(gap)
-    if (maxWidth < 600.dp) Column(Modifier.fillMaxSize().verticalScroll(first).padding(top = Space.xs, bottom = Space.xl), space) { start(); end() }
-    else Row(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).verticalScroll(first).padding(top = Space.xs, bottom = Space.xl), space, content = start)
-        Column(Modifier.weight(1f).verticalScroll(second).padding(top = Space.xs, bottom = Space.xl), space, content = end)
+    Layout({
+        Column(if (wide) Modifier.verticalScroll(first).then(edge) else Modifier, space, content = start)
+        Column(if (wide) Modifier.verticalScroll(second).then(edge) else Modifier, space, content = end)
+    }, if (wide) Modifier.fillMaxSize() else Modifier.fillMaxSize().verticalScroll(first).then(edge)) { halves, c ->
+        if (wide) {
+            val w = c.maxWidth / 2
+            val (one, two) = halves.map { it.measure(Constraints.fixed(w, c.maxHeight)) }
+            layout(c.maxWidth, c.maxHeight) { one.place(0, 0); two.place(c.maxWidth - w, 0) }
+        } else {
+            val (one, two) = halves.map { it.measure(Constraints(minWidth = c.maxWidth, maxWidth = c.maxWidth)) }
+            val top = if (one.height == 0 || two.height == 0) one.height else one.height + gap.roundToPx()
+            layout(c.maxWidth, top + two.height) { one.place(0, 0); two.place(0, top) }
+        }
     }
 }
 
@@ -170,12 +190,12 @@ fun Overflow(onLog: () -> Unit, onModel: (() -> Unit)? = null) = Box {
 }
 
 @Composable
-fun HeaderTile(job: JobUi, modifier: Modifier) = Tile(modifier.fillMaxWidth()) {
+fun HeaderTile(job: JobUi, modifier: Modifier, phase: Phase = job.phase) = Tile(modifier.fillMaxWidth()) {
     val done = proved(job.checks)
     Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
-        Say(if (job.round > 0) stringResource(R.string.round, job.round) else job.version?.let { stringResource(R.string.version, short(it)) }.orEmpty(), Type.label, Modifier.weight(1f))
-        val face = when { job.phase == Phase.DONE -> Face.FIXED; job.phase == Phase.STOPPED -> Face.PROBLEM; else -> Face.WORK }
-        Badge(stringResource(phaseWord(job.phase)), face, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        val face = when { phase == Phase.DONE -> Face.FIXED; phase == Phase.STOPPED -> Face.PROBLEM; else -> Face.WORK }
+        Badge(stringResource(phaseWord(phase)), face, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Say(if (job.round > 0) stringResource(R.string.round, job.round) else job.version?.let { stringResource(R.string.version, short(it)) }.orEmpty(), Type.label, Modifier.weight(1f), align = TextAlign.End)
     }
     Head(job.title.ifEmpty { stringResource(R.string.untitled) }, maxLines = 3)
     if (job.checks.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
@@ -197,10 +217,10 @@ private fun NowTile(job: JobUi, crew: Crew, onModel: () -> Unit, modifier: Modif
     if (job.replay != null) return
     val tester = crew.phones.firstOrNull { Role.PROVER in it.roles && !it.isSelf }?.name
     val brain = crew.brain
-    if (crew.leads && (brain is BrainUi.Failed || brain == BrainUi.None)) return Tile(modifier.fillMaxWidth()) {
+    if (crew.stuck || job.why != null) return Tile(modifier.fillMaxWidth()) {
         Badge(stringResource(R.string.problem), Face.PROBLEM)
-        Say(if (brain is BrainUi.Failed) stringResource(R.string.model_failed, brain.why) else stringResource(R.string.model_gone), Type.strong)
-        DeskButton(stringResource(R.string.model_title), onModel, look = Look.MAIN)
+        Say(if (crew.stuck && brain is BrainUi.Failed) stringResource(R.string.model_failed, brain.why) else job.why ?: stringResource(R.string.model_gone), Type.strong)
+        if (crew.stuck) DeskButton(stringResource(R.string.model_title), onModel, look = Look.MAIN)
     }
     val words = when {
         brain is BrainUi.Loading && job.phase != Phase.PROVE -> stringResource(R.string.model_loading, brain.name)
@@ -283,15 +303,18 @@ fun ExpectedGot(expected: String?, got: String?) {
 /** The tries of a fix round, next to each other while each keeps enough width for its words. */
 @Composable
 private fun Lanes(lanes: List<LaneUi>, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxWidth()) {
-    val room = maxWidth / lanes.size.coerceAtLeast(1)
+    val room = maxWidth / lanes.size
+    val over = lanes.any { it.kept } // one fix was kept, so the others have stopped
     if (lanes.size > 1 && room >= 156.dp * LocalDensity.current.fontScale)
-        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), Arrangement.spacedBy(Space.m)) { lanes.forEach { key(it.lane.lane) { LaneTile(it, Modifier.weight(1f).fillMaxSize()) } } }
-    else Column(verticalArrangement = Arrangement.spacedBy(Space.m)) { lanes.forEach { key(it.lane.lane) { LaneTile(it, Modifier.fillMaxWidth()) } } }
+        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), Arrangement.spacedBy(Space.m)) { lanes.forEach { key(it.lane.lane) { LaneTile(it, over, Modifier.weight(1f).fillMaxSize()) } } }
+    else Column(verticalArrangement = Arrangement.spacedBy(Space.m)) { lanes.forEach { key(it.lane.lane) { LaneTile(it, over, Modifier.fillMaxWidth()) } } }
 }
 
 @Composable
-private fun LaneTile(l: LaneUi, modifier: Modifier) {
-    val face = when { l.kept -> Face.FIXED; l.passed == null -> Face.WORK; else -> Face.WAIT }
+private fun LaneTile(l: LaneUi, over: Boolean, modifier: Modifier) {
+    // The score already counts while the fix is still being tested, so only the word tells whether it is final.
+    val busy = !over && (l.passed == null || l.state == stringResource(R.string.lane_testing))
+    val face = if (l.kept) Face.FIXED else if (busy) Face.WORK else Face.WAIT
     Tile(modifier.semantics(mergeDescendants = true) {}, face) {
         if (l.kept) Badge(stringResource(R.string.lane_kept), Face.FIXED) else Say(l.state.ifEmpty { stringResource(R.string.doing_fix) }, Type.label)
         Say(l.phone, Type.strong, maxLines = 2)

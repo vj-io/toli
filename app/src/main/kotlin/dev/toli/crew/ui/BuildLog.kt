@@ -3,6 +3,7 @@ package dev.toli.crew.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,5 +48,6 @@ fun LogScreen(log: List<LogEntry>, name: (NodeId) -> String, onClose: () -> Unit
                 Say("${clock(e.at)}  ${name(e.node)}  ${chain?.hashes?.getOrNull(i)?.let(::short) ?: ""}", Type.label)
             }
         }
+        item("end") { Spacer(Modifier.clearOfBar()) }
     }
 }

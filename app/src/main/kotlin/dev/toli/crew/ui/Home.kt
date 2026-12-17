@@ -5,7 +5,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,7 +57,7 @@ fun HomeScreen(
     onAsk: () -> Unit, onModel: () -> Unit, onPhone: (NodeId) -> Unit, onAdd: () -> Unit,
 ) {
     val side = Modifier.padding(horizontal = Space.l)
-    TwoPane(gap = Space.l, start = {
+    TwoPane(gap = Space.l, last = true, start = {
         Head(stringResource(R.string.home_question), side.padding(top = Space.xl), Type.hero)
         if (history.isEmpty()) Say(stringResource(R.string.home_about), modifier = side)
         Column(side, Arrangement.spacedBy(Space.s)) {
@@ -105,10 +104,9 @@ private fun RequestTile(draft: MutableState<String>, voice: VoiceUi, ring: Ring,
             textStyle = Type.body.fit(draft.value), cursorBrush = SolidColor(Ink.ink), minLines = 3, maxLines = 8,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         ) { field -> Hinted(draft.value.isEmpty(), stringResource(if (voice.listening) R.string.voice_speak else R.string.home_hint), field) }
-        Row(Modifier.fillMaxWidth().padding(start = Space.s, end = Space.s, bottom = Space.s), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
-            if (voice.listening) DeskButton(stringResource(R.string.voice_stop), actions::stopListening, Modifier.weight(1f, fill = false), icon = R.drawable.ic_stop)
+        Row(Modifier.fillMaxWidth().padding(start = Space.s, end = Space.s, bottom = Space.s), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            if (voice.listening) DeskButton(stringResource(R.string.voice_stop), actions::stopListening, Modifier.weight(1f, fill = false).padding(end = Space.s), icon = R.drawable.ic_stop)
             else IcoButton(R.drawable.ic_mic, stringResource(R.string.voice_start), { beforeVoice = draft.value; actions.listen(if (hindi) "hi-IN" else "en-IN") })
-            Box(Modifier.weight(1f))
             DeskButton(stringResource(R.string.build_it), onAsk, look = Look.MAIN, enabled = draft.value.isNotBlank(), ring = ring)
         }
     }
@@ -125,8 +123,8 @@ private fun RequestTile(draft: MutableState<String>, voice: VoiceUi, ring: Ring,
 @Composable
 private fun BrainLine(brain: BrainUi, onModel: () -> Unit) {
     val words = brainWords(brain) ?: return
+    if (brain is BrainUi.Failed) Badge(stringResource(R.string.problem), Face.PROBLEM, Modifier.padding(top = Space.s))
     Row(Modifier.fillMaxWidth().heightIn(min = Space.touch).tap(stringResource(R.string.model_title), shape = Shapes.chip, onClick = onModel), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
-        if (brain is BrainUi.Failed) Badge(stringResource(R.string.problem), Face.PROBLEM)
         Say(words, Type.small.copy(color = Ink.ink), Modifier.weight(1f))
         Say(stringResource(R.string.change), Type.strong)
     }

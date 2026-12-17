@@ -8,6 +8,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -17,8 +19,11 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import dev.toli.core.Hash
+import dev.toli.core.NodeId
 import dev.toli.core.crew.CrewEngine
+import dev.toli.core.link.CrewLink
 import dev.toli.core.link.CrewMsg
+import dev.toli.core.link.Inbound
 import dev.toli.core.link.LinkEngine
 import dev.toli.core.link.PairRequest
 import dev.toli.core.store.FileLogStore
@@ -39,10 +44,13 @@ import dev.toli.crew.voice.Voice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -78,9 +86,10 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val voice = Voice(app)
     val driver = WebAppDriver(app)
     val brains = Brains(app, scope) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
+    private val started = System.currentTimeMillis() - SystemClock.elapsedRealtime() // A correction of the phone's clock must not make other phones look gone.
     private val engine = CrewEngine(
-        link.self, link, FileLogStore(jobsFolder(app)), driver, { brains.client },
-        { device.status(link.self, null, false, foreground()) }, System::currentTimeMillis, CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        link.self, if (BuildConfig.DEBUG) Traced(link) else link, FileLogStore(jobsFolder(app)), driver, { brains.client },
+        { device.status(link.self, null, false, foreground()) }, { started + SystemClock.elapsedRealtime() }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
         reach = { node -> connector.members().firstOrNull { it.node == node } },
     )
 
@@ -235,4 +244,28 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     override fun answerPermission(allow: Boolean) {} // RunActivity asks for itself.
     override fun dismissNotice() = local.update { it.copy(notice = null) }
     fun notice(text: String) = local.update { it.copy(notice = text) }
+}
+
+/** Debug builds write every crew message to the system log: its kind and who it is for, never what it says. */
+private class Traced(private val link: CrewLink) : CrewLink by link {
+    override suspend fun send(to: NodeId, msg: CrewMsg, blob: ByteArray?) {
+        if (msg !is CrewMsg.Status && msg !is CrewMsg.Roster) Log.d("ToliMsg", "send ${kind(msg)} to $to")
+        link.send(to, msg, blob)
+    }
+
+    override suspend fun ask(to: NodeId, msg: CrewMsg.Request, blob: ByteArray?, timeoutMs: Long): Inbound {
+        Log.d("ToliMsg", "ask ${kind(msg)} of $to")
+        return runCatching { link.ask(to, msg, blob, timeoutMs) }
+            .also { Log.d("ToliMsg", "end ${kind(msg)} of $to: ${it.exceptionOrNull()?.toString() ?: kind(it.getOrThrow().msg)}") }.getOrThrow()
+    }
+
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    override val inbox = object : SharedFlow<Inbound> by link.inbox {
+        override suspend fun collect(collector: FlowCollector<Inbound>): Nothing = link.inbox.collect {
+            if (it.msg !is CrewMsg.Status && it.msg !is CrewMsg.Roster) Log.d("ToliMsg", "got ${kind(it.msg)} from ${it.from}")
+            collector.emit(it)
+        }
+    }
+
+    private fun kind(m: CrewMsg) = "${m::class.simpleName} ${(m as? CrewMsg.Request)?.id?.takeLast(4) ?: (m as? CrewMsg.Reply)?.re?.takeLast(4) ?: ""}"
 }

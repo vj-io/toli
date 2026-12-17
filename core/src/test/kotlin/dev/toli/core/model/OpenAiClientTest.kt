@@ -210,6 +210,16 @@ class OpenAiClientTest {
         }
     }
 
+    @Test fun `keep-alive lines alone do not hold a job for ever`() {
+        TestServer { Resp(headers = STREAM, pieces = List(50) { ": keep-alive\n\n".toByteArray() }, gapMs = 100, hang = true) }.use { s ->
+            val t0 = System.nanoTime()
+            val e = errOf { client(s, stallMs = 300).all() }
+            assertTrue(e.retryable); assertContains(e.message!!, "stopped sending")
+            val ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0)
+            assertTrue(ms in 600..4000, "gave up after $ms ms")
+        }
+    }
+
     @Test fun `a key with control or non-ASCII characters is refused before sending and never quoted`() {
         TestServer { Resp() }.use { s ->
             for (bad in listOf("abc\ndef", "abc\r\nX-Evil: 1", "k\u00e9y", "ab cd")) {

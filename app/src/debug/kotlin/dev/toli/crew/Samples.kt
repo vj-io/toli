@@ -26,6 +26,7 @@ import dev.toli.crew.ui.PermissionAsk
 import dev.toli.crew.ui.Phase
 import dev.toli.crew.ui.PhoneUi
 import dev.toli.crew.ui.VoiceUi
+import dev.toli.crew.ui.phoneName
 
 /** One gallery entry. All names, numbers and texts here are made up to fill the screens. */
 class Sample(val state: CrewUiState, val opening: Opening = Opening(), val step: Int? = null)
@@ -39,7 +40,7 @@ private val now = System.currentTimeMillis()
 private fun ago(minutes: Int) = now - minutes * 60_000L
 
 private fun status(node: String, name: String, battery: Int, thermal: Int, charging: Boolean = false, brain: String? = null) =
-    NodeStatus(node, name, name, 6000, 2100, battery, charging, thermal, brain = brain)
+    NodeStatus(node, name, if (node == O) "OnePlus CPH2413" else "samsung SM-A176B", 6000, 2100, battery, charging, thermal, brain = brain)
 
 private fun phone(node: String, name: String, self: Boolean, vararg roles: Role, path: PathKind? = if (self) null else PathKind.LAN, rtt: Int? = if (self) null else 9, moves: Int = 0, doing: String = "", battery: Int = 64, thermal: Int = 0, charging: Boolean = false, brain: String? = null) =
     PhoneUi(node, name, self, roles.toList(), status(node, name, battery, thermal, charging, brain), path, rtt, moves, doing)
@@ -72,7 +73,7 @@ private fun rows(done: Int, running: Int? = null, fail: String? = null, by: Stri
 
 private val metrics = Metrics(loadMs = 312, appPssKb = 148_000, slowFrames = 2, frames = 840, thermalStatus = 0, batteryTempC = 33.4f, widthPx = 1080, heightPx = 2340)
 private fun proof(v: String, by: String, device: String, fail: Boolean = false) =
-    Proof(v, by, device, checks.map { if (fail && it.id == "c3") wrongShare else ok(it.id) }, metrics.copy(loadMs = if (by == O) 188 else 312, thermalStatus = if (by == O) 1 else 0), shot = shotHash)
+    Proof(v, by, "$device (${if (by == O) "OnePlus CPH2413" else "samsung SM-A176B"})", checks.map { if (fail && it.id == "c3") wrongShare else ok(it.id) }, metrics.copy(loadMs = if (by == O) 188 else 312, thermalStatus = if (by == O) 1 else 0), shot = shotHash)
 
 private val lane1 = Lane(0, A, "Divide by the number of people ticked, not by everyone")
 private val lane2 = Lane(1, O, "Work out shares in paise and give the remainder to the payer")
@@ -132,7 +133,7 @@ fun asOf(job: JobUi, step: Int?): JobUi {
     val race = seen.filterIsInstance<JobEvent.RaceStarted>().lastOrNull()
     return job.copy(
         replay = step, plan = if (seen.any { it is JobEvent.Planned }) plan else emptyList(), version = seen.filterIsInstance<JobEvent.Built>().lastOrNull()?.version, proofs = proofs, round = race?.round ?: 0,
-        checks = if (step < 2) emptyList() else checks.map { c -> CheckRow(c, result = proofs.lastOrNull()?.results?.firstOrNull { it.checkId == c.id }, by = proofs.lastOrNull()?.device) },
+        checks = if (step < 2) emptyList() else checks.map { c -> CheckRow(c, result = proofs.lastOrNull()?.results?.firstOrNull { it.checkId == c.id }, by = proofs.lastOrNull()?.device?.let(::phoneName)) },
         lanes = race?.lanes.orEmpty().map { l -> LaneUi(l, if (l.node == A) "Galaxy A17" else "OnePlus 10T", "") },
         phase = when (seen.last()) { is JobEvent.Pinned -> Phase.CHECKS; is JobEvent.ChecksReady -> Phase.PLAN; is JobEvent.Planned -> Phase.BUILD; is JobEvent.Done -> Phase.DONE; is JobEvent.Built -> if (race == null) Phase.PROVE else Phase.FIX; else -> Phase.FIX },
     )
@@ -182,6 +183,8 @@ object Samples {
         "job_solo" to Sample(of(solo, job = job(Phase.BUILD))),
         "job_solo_loading" to Sample(of(solo, brain = BrainUi.Loading("Gemma 4 E2B"), job = job(Phase.CHECKS, emptyList(), title = ""))),
         "job_no_model" to Sample(of(solo, brain = BrainUi.Failed("The cloud model has no credit left."), job = job(Phase.BUILD))),
+        "job_waiting" to Sample(of(leadOf2.map { it.copy(doing = if (it.isSelf) "Waiting" else "Showing the app") }, job = job(Phase.FIX, failed, v1, round = 1, proofs = listOf(bad), why = "No phone in the crew has a model."))),
+        "job_lane_testing" to Sample(of(leadOf2.map { it.copy(doing = "Trying a fix") }, job = job(Phase.FIX, failed, v1, round = 1, lanes = listOf(lanes2[0].copy(state = "Testing the fix", passed = 2, of = 6), lanes2[1].copy(state = "Not fixed yet")), proofs = listOf(bad)))),
         "job_long" to Sample(of(listOf(leadOf2[0].copy(name = LONG_NAME), leadOf2[1].copy(name = LONG_NAME)), job = job(Phase.FIX, failed, v1, request = REQUEST_LONG, round = 1, lanes = lanes2.map { it.copy(phone = LONG_NAME) }, proofs = listOf(bad)))),
         "job_follow" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.CHECKS, emptyList(), title = ""))),
 
@@ -201,6 +204,9 @@ object Samples {
         "card_stopped_early" to Sample(of(solo, job = job(Phase.STOPPED, emptyList(), plan = emptyList(), title = "", why = "You stopped it."))),
         "card_celebrate" to Sample(of(solo, job = soloDone), Opening(celebrate = true)),
         "card_replay" to Sample(of(leadOf2, job = asOf(soloDone, 5))),
+        "card_again" to Sample(of(solo, job = soloDone.copy(checks = rows(2, 2, by = "Galaxy A17"))), step = 1),
+        "card_again_other" to Sample(of(leadOf2, job = soloDone.copy(checks = rows(2, 2))), step = 1),
+        "card_again_failed" to Sample(of(solo, job = soloDone.copy(checks = rows(6, fail = "c3", by = "Galaxy A17"), proofs = soloDone.proofs + proof(v3, A, "Galaxy A17", true)))),
         "card_long" to Sample(of(leadOf2, job = soloDone.copy(request = REQUEST_LONG, title = "Hostel expense splitter for four room-mates", proofs = listOf(bad, proof(v3, O, LONG_NAME), proof(v3, A, "Galaxy A17"))))),
 
         "pair_starting" to Sample(of(solo, pairing = PairingUi.Starting), pair),
@@ -208,6 +214,7 @@ object Samples {
         "pair_joined" to Sample(of(leadOf3, pairing = PairingUi.Showing(QR, "", listOf("OnePlus 10T", LONG_NAME))), pair),
         "pair_scan" to Sample(of(solo, pairing = PairingUi.Scanning), pair),
         "pair_joining" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "Checking the key of the other phone")), pair),
+        "pair_joining_code" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "If OnePlus 10T shows the same four digits, tap Yes on that phone.", "4827")), pair),
         "pair_confirm" to Sample(of(solo, pairing = PairingUi.Confirm("OnePlus 10T", "4827")), pair),
         "pair_failed" to Sample(of(solo, pairing = PairingUi.Failed("The code is too old. Show a new one on the other phone.")), pair),
 

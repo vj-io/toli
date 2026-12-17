@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Bundle
 import android.util.Log
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -87,6 +88,7 @@ class GalleryActivity : ComponentActivity() {
         if (want != look) { look = want; super.onCreate(null); recreate(); return }
         super.onCreate(savedInstanceState)
         requestedOrientation = if (intent.getBooleanExtra("land", false)) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         screen = intent.getStringExtra("screen") ?: "list"
         setContent {
             CompositionLocalProvider(LocalStill provides intent.getBooleanExtra("still", false)) {
@@ -111,7 +113,8 @@ class GalleryActivity : ComponentActivity() {
     }
 }
 
-private fun actions(onReplay: (Int?) -> Unit = {}) = Proxy.newProxyInstance(CrewActions::class.java.classLoader, arrayOf(CrewActions::class.java)) { self, m, args ->
+/** Writes down what the screens ask for instead of doing it. */
+fun actions(onReplay: (Int?) -> Unit = {}) = Proxy.newProxyInstance(CrewActions::class.java.classLoader, arrayOf(CrewActions::class.java)) { self, m, args ->
     if (m.declaringClass != CrewActions::class.java) return@newProxyInstance when (m.name) { "hashCode" -> System.identityHashCode(self); "equals" -> self === args?.get(0); else -> "actions" }
     val call = m.name + args.orEmpty().joinToString(prefix = "(", postfix = ")")
     GalleryActivity.calls += call
@@ -215,12 +218,13 @@ private fun FakeApp(modifier: Modifier) = Column(modifier.background(Color(0xFFE
 @Composable
 private fun FakeCamera(modifier: Modifier) = Column(modifier.background(Color(0xFF444444)), Arrangement.Center) { Text("camera preview", Modifier.padding(24.dp), color = Color.White) }
 
-private fun picture(share: String) = Bitmap.createBitmap(540, 1170, Bitmap.Config.ARGB_8888).apply {
+private fun picture(share: String) = Bitmap.createBitmap(540, 760, Bitmap.Config.ARGB_8888).apply {
     val c = Canvas(this); c.drawColor(0xFFE9F1FF.toInt())
     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 52f; isFakeBoldText = true }
     c.drawText("Hostel splitter", 40f, 120f, p)
     p.textSize = 36f; p.isFakeBoldText = false
     listOf("Riya paid ₹3,000", "Aman owes $share", "Dev owes $share", "Sana owes $share").forEachIndexed { i, s -> c.drawText(s, 40f, 230f + i * 80, p) }
+    p.textAlign = Paint.Align.RIGHT; c.drawText("room 12", 520f, 120f, p)
 }.asImageBitmap()
 
 private val pictures by lazy { mapOf(shotHash to picture("₹750"), brokenShot to picture("₹700")) }

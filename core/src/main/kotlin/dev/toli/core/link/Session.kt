@@ -108,8 +108,8 @@ internal class Session(val node: NodeId, private var name: String, private val e
             if (twins.size >= PATHS_PER_KIND) lose(twins.minBy { it.heardAt })
             Path(wire, kind, lock.newCondition(), now, engine.pingNs).also { paths += it; choose() }
         }
-        engine.scope.launch { read(p) }
-        engine.scope.launch { write(p) }
+        engine.scope.launch(engine.io) { read(p) }
+        engine.scope.launch(engine.io) { write(p) }
         return true
     }
 

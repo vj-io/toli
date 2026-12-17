@@ -36,8 +36,6 @@ import androidx.compose.ui.unit.dp
 import dev.toli.core.NodeId
 import dev.toli.crew.R
 
-val PhoneUi.away get() = !isSelf && path == null
-
 private val wire = 36.dp
 
 /**
