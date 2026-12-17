@@ -51,7 +51,7 @@ class OpenAiClient(
     private val model: String,
     private val key: () -> String,
     debugBuild: Boolean = false,
-    private val stallMs: Int = 45_000,
+    private val stallMs: Int = 120_000,
     private val connectMs: Int = 15_000,
     private val maxTries: Int = 3,
     private val backoffMs: Long = 1_000,

@@ -56,6 +56,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** A new phone starts with finished jobs from real runs, so that its owner can replay and test one before Toli has a model. */
+private fun jobsFolder(app: Application) = File(app.filesDir, "crew").also { jobs ->
+    if (jobs.exists()) return@also
+    val new = File(app.cacheDir, "examples").apply { deleteRecursively() }
+    for (kind in listOf("jobs", "blobs")) for (name in app.assets.list("examples/$kind").orEmpty())
+        app.assets.open("examples/$kind/$name").use { from -> File(new, kind).apply { mkdirs() }.resolve(name).outputStream().use(from::copyTo) }
+    new.renameTo(jobs) // all or nothing: half a job would look like one to go on with
+}
+
 /** What only this phone's screen knows. */
 data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null)
 
@@ -70,7 +79,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     val driver = WebAppDriver(app)
     val brains = Brains(app, scope) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
     private val engine = CrewEngine(
-        link.self, link, FileLogStore(File(app.filesDir, "crew")), driver, { brains.client },
+        link.self, link, FileLogStore(jobsFolder(app)), driver, { brains.client },
         { device.status(link.self, null, false, foreground()) }, System::currentTimeMillis, CoroutineScope(SupervisorJob() + Dispatchers.Default),
         reach = { node -> connector.members().firstOrNull { it.node == node } },
     )
