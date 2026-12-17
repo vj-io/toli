@@ -8,7 +8,7 @@ import dev.toli.core.job.Proof
 
 // What the screens read out of the state. Pure functions; the debug gallery checks them (screen "selfcheck").
 
-enum class Screen { HOME, JOB, STAGE, PROVER, CARD }
+enum class Screen { HOME, BOARD, STAGE, PROVER, FINISHED }
 
 val Phase.ended get() = this == Phase.DONE || this == Phase.STOPPED
 
@@ -20,14 +20,41 @@ val CrewUiState.leads: Boolean get() = lead == null || lead == self || me?.roles
 fun screenFor(s: CrewUiState): Screen {
     val job = s.job ?: return Screen.HOME
     val roles = s.me?.roles.orEmpty()
-    val onlyShows = !s.leads && roles == listOf(Role.STAGE)
     return when {
-        onlyShows -> Screen.STAGE
-        job.phase.ended -> Screen.CARD
+        job.replay != null -> Screen.FINISHED // only a finished job can be dragged back, whatever phase it shows
+        !s.leads && roles == listOf(Role.STAGE) -> Screen.STAGE
+        job.phase.ended -> Screen.FINISHED
         job.phase == Phase.PROVE && (Role.PROVER in roles || roles.isEmpty()) -> Screen.PROVER
         !s.leads && Role.STAGE in roles && job.version != null -> Screen.STAGE
-        else -> Screen.JOB
+        else -> Screen.BOARD
     }
+}
+
+fun faceOf(row: CheckRow): Face = when {
+    row.running -> Face.WORK
+    row.result == null -> Face.WAIT
+    row.result.pass -> Face.FIXED
+    else -> Face.PROBLEM
+}
+
+fun proved(rows: List<CheckRow>) = rows.count { faceOf(it) == Face.FIXED }
+
+/**
+ * Two columns. A wide tile takes a whole row; the narrow ones around it close up, so that no row has a hole except the last.
+ * Returns the rows as indices into [wide].
+ */
+fun pack(wide: List<Boolean>): List<List<Int>> {
+    val rows = mutableListOf<MutableList<Int>>()
+    var open: MutableList<Int>? = null // a row with one narrow tile, waiting for its neighbour
+    wide.forEachIndexed { i, w ->
+        val half = open
+        when {
+            w -> rows += mutableListOf(i)
+            half != null -> { half += i; open = null }
+            else -> mutableListOf(i).let { rows += it; open = it }
+        }
+    }
+    return rows
 }
 
 /** The phones that are working right now, as far as the job's phase tells. */
@@ -58,23 +85,24 @@ fun moves(old: List<NodeId>, new: List<NodeId>, lead: NodeId?): List<Pair<NodeId
     return (to.filter { it !in old }.map { old.first() to it } + old.filter { it !in to }.map { it to to.first() }).distinct()
 }
 
-class Bug(val title: String, val expected: String?, val got: String?)
+/** [before] and [after] are screenshots of the same check, failed and fixed. */
+class Bug(val check: String, val title: String, val expected: String?, val got: String?, val before: Hash?, val after: Hash?)
 
 /** Checks that failed on an earlier version and pass on the final one. */
 fun bugsFixed(job: JobUi): List<Bug> {
-    val green = job.proofs.filter { it.version == job.version }.flatMap { it.results }.filter { it.pass }.map { it.checkId }.toSet()
+    val last = job.proofs.filter { it.version == job.version }.flatMap { p -> p.results.map { it to p.shot } }.filter { it.first.pass }.associateBy { it.first.checkId }
     val titles = job.checks.associate { it.check.id to it.check.title }
-    return job.proofs.filter { it.version != job.version }.flatMap { it.results }
-        .filter { !it.pass && it.checkId in green }.distinctBy { it.checkId }
-        .map { Bug(titles[it.checkId] ?: it.checkId, it.expected, it.got) }
+    return job.proofs.filter { it.version != job.version }.flatMap { p -> p.results.map { it to p.shot } }
+        .filter { (r, _) -> !r.pass && r.checkId in last }.distinctBy { it.first.checkId }
+        .map { (r, shot) -> Bug(r.checkId, titles[r.checkId] ?: r.checkId, r.expected, r.got, r.shot ?: shot, last.getValue(r.checkId).let { it.first.shot ?: it.second }) }
 }
 
 /** One proof per phone for the version on the card, newest last. */
 fun finalProofs(job: JobUi): List<Proof> =
     job.proofs.filter { it.version == job.version }.associateBy { it.by }.values.toList()
 
-/** "Proven" is shown only when this exact version has a proof that passed. */
-fun proven(job: JobUi): Boolean = job.phase == Phase.DONE && job.proofs.any { it.version == job.version && it.pass }
+/** "Proved" is shown only when this exact version has a proof that passed. */
+fun isProved(job: JobUi): Boolean = job.phase == Phase.DONE && job.proofs.any { it.version == job.version && it.pass }
 
 /** Index of the first line that does not follow from the line before it, or null when the chain is whole. */
 fun brokenAt(log: List<LogEntry>): Int? =
@@ -88,3 +116,6 @@ fun number(v: Double): String = v.toBigDecimal().stripTrailingZeros().toPlainStr
 fun plainId(id: String) = id.replace(Regex("[-_#]+"), " ").trim()
 
 fun isDevanagari(text: String) = text.any { it in 'ऀ'..'ॿ' }
+
+/** What a replay step means for the controller: near the end is now. */
+fun replayStep(step: Int, total: Int): Int? = step.takeIf { it < total * 0.95f }

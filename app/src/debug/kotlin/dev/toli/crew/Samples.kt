@@ -61,10 +61,11 @@ private val checks = listOf(
     Check("c5", "An empty amount is refused", "how much", listOf(Step.Tap("add-expense"), Step.ExpectVisible("amount-error"), Step.ExpectCount("expense-row", 0))),
     Check("c6", "An expense can be removed", "I add who paid", listOf(Step.Type("amount", "900"), Step.Tap("add-expense"), Step.Tap("remove"), Step.ExpectHidden("remove"))),
 )
-private fun ok(id: String) = CheckResult(id, true, ms = 640)
-private val wrongShare = CheckResult("c3", false, 3, "750", "700", 900)
-private val v1 = sha256("version 1"); private val v2 = sha256("version 2"); private val v3 = sha256("version 3")
 val shotHash = sha256("shot")
+private fun ok(id: String) = CheckResult(id, true, ms = 640, shot = shotHash)
+private val wrongShare = CheckResult("c3", false, 3, "750", "700", 900, sha256("shot of the broken app"))
+val brokenShot = wrongShare.shot!!
+private val v1 = sha256("version 1"); private val v2 = sha256("version 2"); private val v3 = sha256("version 3")
 
 private fun rows(done: Int, running: Int? = null, fail: String? = null, by: String = "OnePlus 10T") =
     checks.mapIndexed { i, c -> CheckRow(c, i == running, if (i < done) (if (c.id == fail) wrongShare else ok(c.id)) else null, if (i < done) by else null) }
@@ -123,6 +124,20 @@ private val history = listOf(
 private val cloud = BrainUi.Ready("gemini-2.5-flash", false)
 private val local = BrainUi.Ready("Gemma 4 E2B", true)
 
+/** The job as it was after [step] lines of its log: what the controller does while the user drags, in short form. */
+fun asOf(job: JobUi, step: Int?): JobUi {
+    if (step == null) return job
+    val seen = fullLog.take(step).map { it.event }
+    val proofs = seen.filterIsInstance<JobEvent.Proved>().map { it.proof }
+    val race = seen.filterIsInstance<JobEvent.RaceStarted>().lastOrNull()
+    return job.copy(
+        replay = step, plan = if (seen.any { it is JobEvent.Planned }) plan else emptyList(), version = seen.filterIsInstance<JobEvent.Built>().lastOrNull()?.version, proofs = proofs, round = race?.round ?: 0,
+        checks = if (step < 2) emptyList() else checks.map { c -> CheckRow(c, result = proofs.lastOrNull()?.results?.firstOrNull { it.checkId == c.id }, by = proofs.lastOrNull()?.device) },
+        lanes = race?.lanes.orEmpty().map { l -> LaneUi(l, if (l.node == A) "Galaxy A17" else "OnePlus 10T", "") },
+        phase = when (seen.last()) { is JobEvent.Pinned -> Phase.CHECKS; is JobEvent.ChecksReady -> Phase.PLAN; is JobEvent.Planned -> Phase.BUILD; is JobEvent.Done -> Phase.DONE; is JobEvent.Built -> if (race == null) Phase.PROVE else Phase.FIX; else -> Phase.FIX },
+    )
+}
+
 object Samples {
     fun planIf(phase: Phase) = if (phase == Phase.CHECKS || phase == Phase.PLAN) emptyList() else plan
     private fun of(phones: List<PhoneUi>, lead: String? = A, brain: BrainUi = cloud, job: JobUi? = null, pairing: PairingUi = PairingUi.Idle, voice: VoiceUi = VoiceUi(), notice: String? = null, history: List<JobRow> = emptyList()) =
@@ -159,6 +174,7 @@ object Samples {
         "job_plan" to Sample(of(leadOf2, job = job(Phase.PLAN, title = ""))),
         "job_writing" to Sample(of(leadOf2, job = job(Phase.BUILD))),
         "job_proving" to Sample(of(leadOf2, job = job(Phase.PROVE, rows(3, 3, "c3"), v1))),
+        "job_proving_step" to Sample(of(leadOf3, job = job(Phase.PROVE, rows(2, 2), v1)), step = 1),
         "job_fixing" to Sample(of(leadOf2, job = job(Phase.FIX, failed, v1, round = 1, lanes = lanes2, proofs = listOf(bad)))),
         "job_fixing_three" to Sample(of(leadOf3, job = job(Phase.FIX, failed, v1, round = 2, lanes = lanes2 + LaneUi(lane3, "Redmi Note 13", "Testing"), proofs = listOf(bad)))),
         "job_kept" to Sample(of(leadOf2, job = job(Phase.FIX, rows(6), v3, round = 1, lanes = listOf(lanes2[0].copy(state = "Stopped"), lanes2[1].copy(passed = 6, kept = true)), proofs = listOf(bad, proof(v3, O, "OnePlus 10T"))))),
@@ -183,6 +199,8 @@ object Samples {
         "card_two" to Sample(of(leadOf2, job = soloDone.copy(proofs = listOf(bad, proof(v3, O, "OnePlus 10T"), proof(v3, A, "Galaxy A17"))))),
         "card_stopped" to Sample(of(leadOf2, job = job(Phase.STOPPED, failed, v1, proofs = listOf(bad), why = "Three rounds of fixes did not make every check pass."))),
         "card_stopped_early" to Sample(of(solo, job = job(Phase.STOPPED, emptyList(), plan = emptyList(), title = "", why = "You stopped it."))),
+        "card_celebrate" to Sample(of(solo, job = soloDone), Opening(celebrate = true)),
+        "card_replay" to Sample(of(leadOf2, job = asOf(soloDone, 5))),
         "card_long" to Sample(of(leadOf2, job = soloDone.copy(request = REQUEST_LONG, title = "Hostel expense splitter for four room-mates", proofs = listOf(bad, proof(v3, O, LONG_NAME), proof(v3, A, "Galaxy A17"))))),
 
         "pair_starting" to Sample(of(solo, pairing = PairingUi.Starting), pair),
@@ -196,7 +214,11 @@ object Samples {
         "phones" to Sample(of(leadOf3), Opening(Over.PHONES)),
         "phones_away" to Sample(of(listOf(leadOf2[0], leadOf2[1].copy(name = LONG_NAME, path = null, rttMs = null)), job = job(Phase.PROVE, rows(3, 3), v1)), Opening(Over.PHONES)),
         "ask_change" to Sample(of(leadOf2, job = soloDone), Opening(Over.CHANGE)),
-        "ask_dispute" to Sample(of(leadOf2, job = job(Phase.FIX, failed, v1, round = 1, lanes = lanes2, proofs = listOf(bad))), Opening(Over.DISPUTE, disputed = "c3")),
+        "ask_stop" to Sample(of(leadOf2, job = job(Phase.BUILD)), Opening(Over.STOP)),
+        "check_problem" to Sample(of(leadOf2, job = job(Phase.FIX, failed, v1, round = 1, lanes = lanes2, proofs = listOf(bad))), Opening(check = "c3")),
+        "check_proved" to Sample(of(leadOf2, job = job(Phase.FIX, failed, v1, round = 1, lanes = lanes2, proofs = listOf(bad))), Opening(check = "c1")),
+        "check_testing" to Sample(of(leadOf2, job = job(Phase.PROVE, rows(3, 3, "c3"), v1)), Opening(check = "c4"), 2),
+        "check_kept" to Sample(of(leadOf2, job = job(Phase.BUILD, checks.map { CheckRow(it.copy(source = "regression")) })), Opening(check = "c2")),
         "ask_leave" to Sample(of(leadOf2), Opening(Over.LEAVE)),
         "permission" to Sample(of(leadOf2, job = soloDone).copy(permissionAsk = PermissionAsk("Hostel splitter", "camera"))),
         "log" to Sample(of(leadOf2, job = soloDone), Opening(Over.LOG)),

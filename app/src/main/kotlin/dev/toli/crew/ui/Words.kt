@@ -106,12 +106,12 @@ fun phaseWord(phase: Phase) = when (phase) {
     Phase.BUILD -> R.string.doing_code
     Phase.PROVE -> R.string.doing_prove
     Phase.FIX -> R.string.doing_fix
-    Phase.DONE -> R.string.proven
-    Phase.STOPPED -> R.string.not_proven
+    Phase.DONE -> R.string.proved
+    Phase.STOPPED -> R.string.not_proved
 }
 
 @Composable
-fun passedWords(passed: Int, of: Int): String = pluralStringResource(R.plurals.passed_of, of, passed, of)
+fun provedWords(done: Int, of: Int): String = pluralStringResource(R.plurals.proved_of, of, done, of)
 
 @Composable
 fun logWords(e: LogEntry, name: (NodeId) -> String): String = when (val v = e.event) {

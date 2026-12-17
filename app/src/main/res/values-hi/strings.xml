@@ -7,6 +7,7 @@
     <string name="close">बंद करें</string>
     <string name="more">और विकल्प</string>
     <string name="done">हो गया</string>
+    <string name="open">खोलें</string>
     <string name="stop">रोकें</string>
     <string name="change">बदलें</string>
     <string name="pause">रोकें</string>
@@ -16,12 +17,13 @@
     <string name="this_phone">यह फ़ोन</string>
     <string name="a_phone">फ़ोन</string>
     <string name="elapsed">%1$s से चल रहा है</string>
-    <string name="state_waiting">शुरू नहीं हुआ</string>
-    <string name="state_working">चल रहा है</string>
-    <string name="state_done">पूरा हुआ</string>
+    <string name="problem">गड़बड़</string>
+    <string name="proved">साबित</string>
+    <string name="not_proved">साबित नहीं</string>
 
     <!-- Home -->
     <string name="home_question">आपकी टोली क्या बनाए?</string>
+    <string name="home_about">एक फ़ोन ऐप लिखता है, एक दिखाता है, एक टेस्ट करता है। अकेला हो तो यह फ़ोन तीनों काम करता है।</string>
     <string name="home_hint">अपने शब्दों में बताइए, कैसा ऐप चाहिए</string>
     <string name="home_try">या इनमें से किसी से शुरू करें</string>
     <string name="home_apps">आपके ऐप</string>
@@ -33,7 +35,6 @@
     <string name="example_fees_full">मेरी होम ट्यूशन की फ़ीस का हिसाब रखने वाला ऐप। मैं बच्चों के नाम और महीने की फ़ीस डालूँ, और जिसने दे दी उस पर निशान लगाऊँ। दिखाओ कि इस महीने कुल कितनी फ़ीस आई और कितनी बाकी है। सब कुछ सेव रहे।</string>
     <string name="example_water">पानी पीने की याद दिलाना</string>
     <string name="example_water_full">पानी पीने की याद दिलाने वाला ऐप। एक बड़ा बटन दबाने पर एक गिलास जुड़े। दिखाओ कि आज कितने गिलास पिए और 8 में से कितने बाकी हैं। हर दिन गिनती शून्य से शुरू हो।</string>
-    <string name="not_proven_count">साबित नहीं हुआ। %2$d में से %1$d जाँच पास</string>
 
     <!-- Voice -->
     <string name="voice_start">बोलकर बताएँ</string>
@@ -55,7 +56,7 @@
     <string name="doing_plan">प्लान बना रहा है</string>
     <string name="doing_code">कोड लिख रहा है</string>
     <string name="doing_prove">टेस्ट कर रहा है</string>
-    <string name="doing_fix">सुधार आज़मा रहा है</string>
+    <string name="doing_fix">सुधार रहा है</string>
     <string name="role_lead">कोड लिखता है</string>
     <string name="role_stage">ऐप दिखाता है</string>
     <string name="role_prover">टेस्ट करता है</string>
@@ -95,17 +96,16 @@
     <string name="paste_key">Key पेस्ट करें</string>
 
     <!-- Job -->
-    <string name="part_checks">जाँच</string>
     <string name="part_plan">प्लान</string>
-    <string name="part_code">कोड</string>
-    <string name="part_proof">सबूत</string>
-    <string name="part_fix">सुधार</string>
+    <string name="round">राउंड %1$d</string>
+    <string name="stop_hold">रोकने के लिए दबाए रखें</string>
+    <string name="stop_hint">दबाए रखें</string>
+    <string name="stop_title">यह काम रोक दें?</string>
+    <string name="stop_about">अब तक का सब कुछ सेव रहेगा। बाद में फिर कोशिश कर सकते हैं।</string>
+    <string name="keep_going">चलने दें</string>
+    <string name="open_check">यह जाँच खोलें</string>
     <string name="checks_by_other">%1$s आपकी माँग से जाँच लिख रहा है, कोड बनने से पहले</string>
     <string name="checks_by_self">आपकी माँग से जाँच लिखी जा रही है, कोड बनने से पहले</string>
-    <plurals name="checks_written">
-        <item quantity="one">%1$d जाँच, आपकी माँग से लिखी गई</item>
-        <item quantity="other">%1$d जाँचें, आपकी माँग से लिखी गईं</item>
-    </plurals>
     <string name="plan_live">पहले क्या बनाना है, यह तय हो रहा है</string>
     <plurals name="plan_steps">
         <item quantity="one">%1$d कदम</item>
@@ -114,27 +114,22 @@
     <string name="code_soon">कोड लिखना शुरू हो रहा है</string>
     <string name="code_live">%1$s लिखी जा रही है</string>
     <string name="version">वर्शन %1$s</string>
-    <string name="proof_by_other">%1$s ऐप चलाकर हर नतीजा जाँच रहा है</string>
-    <string name="proof_by_self">यह फ़ोन ऐप चलाकर हर नतीजा जाँच रहा है</string>
     <string name="proof_soon">पहली जाँच के लिए ऐप खुल रहा है</string>
-    <plurals name="passed_of">
-        <item quantity="one">%2$d में से %1$d जाँच पास</item>
-        <item quantity="other">%2$d में से %1$d जाँचें पास</item>
+    <plurals name="proved_of">
+        <item quantity="one">%2$d में से %1$d जाँच साबित</item>
+        <item quantity="other">%2$d में से %1$d जाँचें साबित</item>
     </plurals>
-    <string name="fix_round">राउंड %1$d: हर कोशिश की वही जाँच होती है</string>
-    <string name="score">%2$d में से %1$d</string>
     <string name="lane_kept">यही रखा</string>
     <string name="check_why">आपके शब्दों से: “%1$s”</string>
     <string name="check_kept">इसने पहले एक गलती पकड़ी थी, इसलिए रखी है</string>
     <string name="check_n_of">%2$d में से जाँच %1$d</string>
     <string name="check_waiting">बाकी है</string>
-    <string name="check_running">चल रही है</string>
-    <string name="check_passed">पास</string>
-    <string name="check_failed">फ़ेल</string>
+    <string name="check_running">टेस्ट चल रहा है</string>
+    <string name="testing_step">टेस्ट %1$d/%2$d</string>
+    <string name="expected">चाहिए था</string>
+    <string name="got">मिला</string>
+    <string name="screenshot_then">इस जाँच के अंत का स्क्रीनशॉट</string>
     <string name="tested_on">%1$s पर टेस्ट हुआ</string>
-    <string name="expected_got">%1$s चाहिए था, %2$s मिला</string>
-    <string name="failed_at">यहाँ रुका: %1$s</string>
-    <string name="failed_before">पहले फ़ेल हुई</string>
     <string name="app_error">चलते समय ऐप में गड़बड़ी आई</string>
     <string name="check_wrong">यह जाँच गलत है</string>
     <string name="dispute_label">इसमें क्या गलत है?</string>
@@ -161,9 +156,6 @@
     <!-- Evidence card -->
     <string name="untitled">नया ऐप</string>
     <string name="quoted">“%1$s”</string>
-    <string name="proven">साबित हुआ</string>
-    <string name="not_proven">साबित नहीं हुआ</string>
-    <string name="proven_on">%1$s पर साबित हुआ</string>
     <string name="no_check_ran">कोई भी जाँच चलने से पहले ही काम रुक गया।</string>
     <string name="screenshot_of">%1$s पर ऐप का स्क्रीनशॉट</string>
     <string name="loaded_in">%1$d ms में खुला</string>
@@ -174,17 +166,20 @@
     <string name="seconds">%1$d सेकंड</string>
     <string name="minutes_seconds">%1$d मिनट %2$d सेकंड</string>
     <string name="card_checks">क्या-क्या जाँचा गया</string>
-    <plurals name="bugs">
-        <item quantity="one">%1$d गलती रास्ते में पकड़ी और सुधारी</item>
-        <item quantity="other">%1$d गलतियाँ रास्ते में पकड़ीं और सुधारीं</item>
-    </plurals>
+    <string name="bug_fixed">गलती सुधारी</string>
+    <string name="before">पहले</string>
+    <string name="after">बाद में</string>
+    <string name="wipe">सुधार से पहले और बाद का ऐप मिलाएँ</string>
+    <string name="wipe_state">पुराना वर्शन %1$d%% दिख रहा है</string>
+    <string name="replay">कैसे बना, यह देखने के लिए खींचें</string>
+    <string name="replay_step">%2$d में से कदम %1$d</string>
+    <string name="replay_now">अभी पर लौटें</string>
     <string name="open_app">ऐप खोलें</string>
-    <string name="open_unproven">फिर भी खोलें</string>
+    <string name="open_unproved">फिर भी खोलें</string>
     <string name="add_to_home">होम स्क्रीन पर जोड़ें</string>
     <string name="share">शेयर करें</string>
     <string name="try_again">फिर कोशिश करें</string>
     <string name="change_app">कुछ बदलें</string>
-    <string name="change_title">कुछ बदलें</string>
     <string name="change_about">पास हुई जाँचें बनी रहेंगी और नए वर्शन पर फिर चलेंगी।</string>
     <string name="change_label">क्या अलग होना चाहिए?</string>
     <string name="change_send">बदलाव बनाओ</string>

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,55 +30,58 @@ import kotlinx.coroutines.launch
 @Composable
 fun ModelSheet(brain: BrainUi, lender: String?, localModelMb: Int?, waiting: Boolean, actions: CrewActions, onBuild: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
     Head(stringResource(R.string.model_title))
-    Text(stringResource(R.string.model_about), style = Type.bodyText)
-    if (brain is BrainUi.Failed) Text(stringResource(R.string.model_failed, brain.why), style = Type.strong)
+    Say(stringResource(R.string.model_about))
+    if (brain is BrainUi.Failed) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(stringResource(R.string.model_failed, brain.why), Type.strong) }
     if (brain is BrainUi.Ready) {
-        Marked(Mark.DONE) { Text(stringResource(R.string.model_in_use, brainName(brain)), style = Type.strong) }
-        if (waiting) WorkButton(stringResource(R.string.build_it), onBuild, Modifier.fillMaxWidth())
+        Line(Face.DONE) { Say(stringResource(R.string.model_in_use, brainWords(brain).orEmpty()), Type.strong) }
+        if (waiting) DeskButton(stringResource(R.string.build_it), onBuild, Modifier.fillMaxWidth(), Look.MAIN)
     }
 
-    HorizontalDivider(color = Ink.line)
+    Rule()
     Choice(stringResource(R.string.model_phone), if (localModelMb != null) stringResource(R.string.model_phone_about_size, number((localModelMb / 100) / 10.0)) else stringResource(R.string.model_phone_about)) {
         when {
             brain is BrainUi.Downloading -> {
-                Progress(brain)
+                Bar(brain.part, brainWords(brain).orEmpty(), paused = brain.paused)
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Text(stringResource(R.string.model_mb, brain.doneMb, brain.totalMb), style = Type.data, color = Ink.text)
-                    if (brain.paused) LineButton(stringResource(R.string.resume), actions::downloadLocalModel, icon = R.drawable.ic_download)
-                    else LineButton(stringResource(R.string.pause), actions::pauseDownload, icon = R.drawable.ic_pause)
+                    Say(stringResource(R.string.model_mb, brain.doneMb, brain.totalMb), Type.label.copy(color = Ink.ink))
+                    if (brain.paused) DeskButton(stringResource(R.string.resume), actions::downloadLocalModel, icon = R.drawable.ic_download)
+                    else DeskButton(stringResource(R.string.pause), actions::pauseDownload, icon = R.drawable.ic_pause)
                 }
             }
-            brain is BrainUi.Loading -> Marked(Mark.WORKING) { Text(stringResource(R.string.model_loading, brain.name), style = Type.bodyText) }
+            brain is BrainUi.Loading -> Line(Face.WORK) { Say(stringResource(R.string.model_loading, brain.name)) }
             brain is BrainUi.Ready && brain.local && brain.borrowedFrom == null -> {}
             // With another model in use this phone may already hold the file, and only the controller knows.
-            brain is BrainUi.Ready -> LineButton(stringResource(R.string.model_phone_use), actions::useLocalModel)
-            else -> LineButton(stringResource(R.string.model_phone_get), actions::downloadLocalModel, icon = R.drawable.ic_download)
+            brain is BrainUi.Ready -> DeskButton(stringResource(R.string.model_phone_use), actions::useLocalModel)
+            else -> DeskButton(stringResource(R.string.model_phone_get), actions::downloadLocalModel, icon = R.drawable.ic_download)
         }
     }
 
-    HorizontalDivider(color = Ink.line)
+    Rule()
     Choice(stringResource(R.string.model_cloud_title), stringResource(R.string.model_cloud_about)) { CloudForm(actions) }
 
     // A phone with its own model has no reason to borrow one.
-    if (lender != null && (brain !is BrainUi.Ready)) {
-        HorizontalDivider(color = Ink.line)
+    if (lender != null && brain !is BrainUi.Ready) {
+        Rule()
         Choice(stringResource(R.string.model_borrow, lender), stringResource(R.string.model_borrow_about)) {
-            LineButton(stringResource(if (waiting) R.string.model_borrow_build else R.string.model_borrow_ok), if (waiting) onBuild else onClose)
+            DeskButton(stringResource(if (waiting) R.string.model_borrow_build else R.string.model_borrow_ok), if (waiting) onBuild else onClose)
         }
     }
 }
 
 @Composable
+fun Rule() = HorizontalDivider(thickness = Edge.line, color = Ink.ink)
+
+@Composable
 private fun Choice(title: String, about: String, content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.s)) {
-    Text(title, style = Type.strong)
-    Text(about, style = Type.bodyText, color = Ink.muted)
+    Say(title, Type.strong)
+    Say(about, Type.small)
     content()
 }
 
 @Composable
 private fun CloudForm(actions: CrewActions) {
     var open by rememberSaveable { mutableStateOf(false) }
-    if (!open) return LineButton(stringResource(R.string.model_cloud_open), { open = true })
+    if (!open) return DeskButton(stringResource(R.string.model_cloud_open), { open = true })
     var address by rememberSaveable { mutableStateOf("") }
     var model by rememberSaveable { mutableStateOf("") }
     var key by remember { mutableStateOf("") } // never in saved state, which Android may write to disk
@@ -89,15 +91,31 @@ private fun CloudForm(actions: CrewActions) {
     val safe = address.trim().let { it.startsWith("https://") || it.startsWith("http://localhost") || it.startsWith("http://127.0.0.1") }
     val next = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
 
-    Field(address, { address = it }, stringResource(R.string.cloud_address), hint = "https://", keyboard = next,
+    LabelledField(address, { address = it }, stringResource(R.string.cloud_address), hint = "https://", keyboard = next,
         help = if (address.length > 8 && !safe) stringResource(R.string.cloud_address_bad) else null)
-    Field(model, { model = it }, stringResource(R.string.cloud_model), keyboard = next)
-    Field(key, { key = it }, stringResource(R.string.cloud_key), secret = true,
+    LabelledField(model, { model = it }, stringResource(R.string.cloud_model), keyboard = next)
+    LabelledField(key, { key = it }, stringResource(R.string.cloud_key), secret = true,
         keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), help = stringResource(R.string.cloud_key_safe)) {
         IcoButton(R.drawable.ic_paste, stringResource(R.string.paste_key), {
             scope.launch { clipboard.getClipEntry()?.clipData?.let { if (it.itemCount > 0) key = it.getItemAt(0).coerceToText(context).toString().trim() } }
         })
     }
-    WorkButton(stringResource(R.string.cloud_use), { actions.setCloudModel(address.trim(), model.trim(), key.trim()) }, Modifier.fillMaxWidth(),
+    DeskButton(stringResource(R.string.cloud_use), { actions.setCloudModel(address.trim(), model.trim(), key.trim()) }, Modifier.fillMaxWidth(), Look.MAIN,
         enabled = safe && model.isNotBlank() && key.isNotBlank())
+}
+
+val BrainUi.Downloading.part get() = if (totalMb > 0) (doneMb.toFloat() / totalMb).coerceIn(0f, 1f) else 0f
+
+/** The state of the model in one line; null when none was chosen. */
+@Composable
+fun brainWords(brain: BrainUi): String? = when (brain) {
+    BrainUi.None -> null
+    is BrainUi.Ready -> when {
+        brain.borrowedFrom != null -> stringResource(R.string.model_borrowed, brain.name, brain.borrowedFrom)
+        brain.local -> stringResource(R.string.model_local, brain.name)
+        else -> stringResource(R.string.model_cloud, brain.name)
+    }
+    is BrainUi.Downloading -> stringResource(if (brain.paused) R.string.model_paused else R.string.model_downloading, brain.name, (brain.part * 100).toInt())
+    is BrainUi.Loading -> stringResource(R.string.model_loading, brain.name)
+    is BrainUi.Failed -> stringResource(R.string.model_failed, brain.why)
 }

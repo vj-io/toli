@@ -7,6 +7,7 @@
     <string name="close">Close</string>
     <string name="more">More</string>
     <string name="done">Done</string>
+    <string name="open">Open</string>
     <string name="stop">Stop</string>
     <string name="change">Change</string>
     <string name="pause">Pause</string>
@@ -16,12 +17,13 @@
     <string name="this_phone">This phone</string>
     <string name="a_phone">Phone</string>
     <string name="elapsed">Running for %1$s</string>
-    <string name="state_waiting">Not started</string>
-    <string name="state_working">In progress</string>
-    <string name="state_done">Finished</string>
+    <string name="problem">Problem</string>
+    <string name="proved">Proved</string>
+    <string name="not_proved">Not proved</string>
 
     <!-- Home -->
     <string name="home_question">What should your crew build?</string>
+    <string name="home_about">One phone writes the app, one shows it, one tests it. Alone, this phone does all three.</string>
     <string name="home_hint">Describe the app in your own words</string>
     <string name="home_try">Or start from one of these</string>
     <string name="home_apps">Your apps</string>
@@ -33,7 +35,6 @@
     <string name="example_fees_full">A fee tracker for my home tuition. I add students with their monthly fee and mark who has paid. Show the total received and the total still pending this month. Keep everything saved.</string>
     <string name="example_water">Remind me to drink water</string>
     <string name="example_water_full">A water reminder. One big button adds a glass. Show how many glasses I have had today and how many are left out of 8. Start again from zero each day.</string>
-    <string name="not_proven_count">Not proven. %1$d of %2$d checks passed</string>
 
     <!-- Voice -->
     <string name="voice_start">Speak your request</string>
@@ -55,7 +56,7 @@
     <string name="doing_plan">Planning</string>
     <string name="doing_code">Writing code</string>
     <string name="doing_prove">Testing</string>
-    <string name="doing_fix">Trying a fix</string>
+    <string name="doing_fix">Fixing</string>
     <string name="role_lead">Writes the code</string>
     <string name="role_stage">Shows the app</string>
     <string name="role_prover">Tests it</string>
@@ -95,17 +96,16 @@
     <string name="paste_key">Paste the key</string>
 
     <!-- Job -->
-    <string name="part_checks">Checks</string>
     <string name="part_plan">Plan</string>
-    <string name="part_code">Code</string>
-    <string name="part_proof">Proof</string>
-    <string name="part_fix">Fix</string>
+    <string name="round">Round %1$d</string>
+    <string name="stop_hold">Hold to stop</string>
+    <string name="stop_hint">Keep holding</string>
+    <string name="stop_title">Stop this job?</string>
+    <string name="stop_about">Everything so far stays saved. You can try again later.</string>
+    <string name="keep_going">Keep going</string>
+    <string name="open_check">Open this check</string>
     <string name="checks_by_other">%1$s is writing the checks from your request, before there is any code</string>
     <string name="checks_by_self">Writing the checks from your request, before there is any code</string>
-    <plurals name="checks_written">
-        <item quantity="one">%1$d check, written from your request</item>
-        <item quantity="other">%1$d checks, written from your request</item>
-    </plurals>
     <string name="plan_live">Deciding what to build first</string>
     <plurals name="plan_steps">
         <item quantity="one">%1$d step</item>
@@ -114,27 +114,22 @@
     <string name="code_soon">Starting on the code</string>
     <string name="code_live">Writing %1$s</string>
     <string name="version">Version %1$s</string>
-    <string name="proof_by_other">%1$s is using the app and checking every result</string>
-    <string name="proof_by_self">This phone is using the app and checking every result</string>
     <string name="proof_soon">Opening the app for the first check</string>
-    <plurals name="passed_of">
-        <item quantity="one">%1$d of %2$d check passed</item>
-        <item quantity="other">%1$d of %2$d checks passed</item>
+    <plurals name="proved_of">
+        <item quantity="one">%1$d of %2$d check proved</item>
+        <item quantity="other">%1$d of %2$d checks proved</item>
     </plurals>
-    <string name="fix_round">Round %1$d: each try is tested the same way</string>
-    <string name="score">%1$d of %2$d</string>
     <string name="lane_kept">Kept</string>
     <string name="check_why">From your words: “%1$s”</string>
     <string name="check_kept">Kept because it caught a bug before</string>
     <string name="check_n_of">Check %1$d of %2$d</string>
     <string name="check_waiting">Waiting</string>
-    <string name="check_running">Running</string>
-    <string name="check_passed">Passed</string>
-    <string name="check_failed">Failed</string>
+    <string name="check_running">Testing</string>
+    <string name="testing_step">Testing %1$d/%2$d</string>
+    <string name="expected">Expected</string>
+    <string name="got">Got</string>
+    <string name="screenshot_then">Screenshot at the end of this check</string>
     <string name="tested_on">Tested on %1$s</string>
-    <string name="expected_got">Expected %1$s, got %2$s</string>
-    <string name="failed_at">Stopped at: %1$s</string>
-    <string name="failed_before">Failed earlier</string>
     <string name="app_error">The app reported an error while it ran</string>
     <string name="check_wrong">This check is wrong</string>
     <string name="dispute_label">What is wrong with it?</string>
@@ -161,9 +156,6 @@
     <!-- Evidence card -->
     <string name="untitled">New app</string>
     <string name="quoted">“%1$s”</string>
-    <string name="proven">Proven</string>
-    <string name="not_proven">Not proven</string>
-    <string name="proven_on">Proven on %1$s</string>
     <string name="no_check_ran">It stopped before any check was run.</string>
     <string name="screenshot_of">Screenshot of the app on %1$s</string>
     <string name="loaded_in">Opened in %1$d ms</string>
@@ -174,17 +166,20 @@
     <string name="seconds">%1$d s</string>
     <string name="minutes_seconds">%1$d min %2$d s</string>
     <string name="card_checks">What was checked</string>
-    <plurals name="bugs">
-        <item quantity="one">%1$d bug caught and fixed on the way</item>
-        <item quantity="other">%1$d bugs caught and fixed on the way</item>
-    </plurals>
+    <string name="bug_fixed">Bug fixed</string>
+    <string name="before">Before</string>
+    <string name="after">After</string>
+    <string name="wipe">Compare the app before and after the fix</string>
+    <string name="wipe_state">%1$d%% of the old version shown</string>
+    <string name="replay">Drag to see how it was built</string>
+    <string name="replay_step">Step %1$d of %2$d</string>
+    <string name="replay_now">Back to now</string>
     <string name="open_app">Open app</string>
-    <string name="open_unproven">Open it anyway</string>
+    <string name="open_unproved">Open it anyway</string>
     <string name="add_to_home">Add to home screen</string>
     <string name="share">Share</string>
     <string name="try_again">Try again</string>
     <string name="change_app">Change something</string>
-    <string name="change_title">Change something</string>
     <string name="change_about">The checks that passed stay, and run again on the new version.</string>
     <string name="change_label">What should be different?</string>
     <string name="change_send">Build the change</string>
