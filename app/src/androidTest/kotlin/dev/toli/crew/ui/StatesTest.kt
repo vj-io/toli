@@ -3,7 +3,10 @@ package dev.toli.crew.ui
 import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.toli.crew.Samples
@@ -46,5 +49,11 @@ class FaultsTest : OnScreen() {
         val (n, faults) = faults()
         assertEquals(1, n)
         assertEquals(listOf("no name", "too small"), faults.map { it.substringBefore(":") })
+    }
+
+    @Test fun onlyTextThatIsCutIsFound() {
+        open("list")
+        draw { Column { Box(Modifier.size(120.dp, 24.dp)) { Text("These words need more than one line here") }; Box(Modifier.width(300.dp)) { Text("These fit") } } }
+        assertEquals(listOf("cut text: These words need more than one line here"), faults().second)
     }
 }

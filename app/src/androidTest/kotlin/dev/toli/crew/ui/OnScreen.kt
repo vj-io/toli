@@ -99,7 +99,11 @@ abstract class OnScreen {
                 }
                 n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.let { get ->
                     val r = mutableListOf<TextLayoutResult>()
-                    if (get(r)) r.firstOrNull()?.let { if (it.hasVisualOverflow && it.layoutInput.maxLines == Int.MAX_VALUE) out += "cut text: $what" }
+                    // Not hasVisualOverflow: this result is laid out anew in the widest space allowed, so it says yes for every short text.
+                    if (get(r)) r.firstOrNull()?.let { t ->
+                        val w = (0 until t.lineCount).maxOfOrNull { t.getLineRight(it) - t.getLineLeft(it) } ?: 0f
+                        if (t.layoutInput.maxLines == Int.MAX_VALUE && (t.multiParagraph.height > n.size.height + 1 || w > n.size.width + 1)) out += "cut text: $what"
+                    }
                 }
                 val side = sideways || n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
                 val long = down || n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null

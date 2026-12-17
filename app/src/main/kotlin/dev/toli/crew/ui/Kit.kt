@@ -99,6 +99,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.res.stringResource
 import dev.toli.crew.R
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -405,7 +406,11 @@ fun IcoButton(@DrawableRes id: Int, label: String, onClick: () -> Unit, modifier
 @Composable
 fun Sheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
     onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Ink.tile, contentColor = Ink.ink, scrimColor = Ink.ink.copy(alpha = 0.5f),
-    shape = Shapes.tile.copy(bottomStart = CornerSize(0), bottomEnd = CornerSize(0)), dragHandle = { Box(Modifier.padding(top = Space.m, bottom = Space.s).size(40.dp, 5.dp).background(Ink.ink, Shapes.pill)) },
+    shape = Shapes.tile.copy(bottomStart = CornerSize(0), bottomEnd = CornerSize(0)), dragHandle = {
+        // Material lets a tap on the handle close the sheet, so it needs a name and the size of a button.
+        val close = stringResource(R.string.close)
+        Box(Modifier.size(96.dp, Space.touch).semantics { contentDescription = close }, Alignment.Center) { Box(Modifier.size(40.dp, 5.dp).background(Ink.ink, Shapes.pill)) }
+    },
 ) { Column(Modifier.verticalScroll(rememberScrollState()).padding(start = Space.l, end = Space.l, bottom = Space.xl), Arrangement.spacedBy(Space.m), content = content) }
 
 /** A question with two answers. [danger] marks an answer that ends something. */
