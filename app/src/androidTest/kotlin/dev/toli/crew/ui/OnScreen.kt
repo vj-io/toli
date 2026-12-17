@@ -4,10 +4,8 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.content.res.Resources
-import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,7 +18,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
@@ -79,23 +76,18 @@ abstract class OnScreen {
     fun find(what: SemanticsMatcher): SemanticsNodeInteraction = rule.onAllNodes(what).onFirst().also { n -> runCatching { n.performScrollTo() } }
     fun shown(what: SemanticsMatcher) = rule.onAllNodes(what).fetchSemanticsNodes().size
     fun shown(words: String) = shown(named(words))
-    fun type(words: String, field: String? = null) = find(hasSetTextAction() and (field?.let(::hasContentDescription) ?: hasSetTextAction())).performTextReplacement(words)
-
-    /** After typing, the keyboard comes up and moves everything. A finger waits for that, and scrolls to the button again if it has to. */
-    private fun untilStill(what: SemanticsMatcher) {
-        var place = Rect.Zero; var since = 0L
-        rule.waitUntil(8_000) {
-            val now = find(what).fetchSemanticsNode().boundsInRoot
-            if (now != place) { place = now; since = SystemClock.uptimeMillis() }
-            SystemClock.uptimeMillis() - since > 700
-        }
+    /**
+     * The test holds the clock of the screen, so typed text is drawn only when the test waits for it. A keyboard that is just
+     * coming up writes back what it knows, and before that frame it knows an empty field.
+     */
+    fun type(words: String, field: String? = null) {
+        find(hasSetTextAction() and (field?.let(::hasContentDescription) ?: hasSetTextAction())).performTextReplacement(words)
+        rule.waitForIdle()
     }
 
     /** [twice] is a nervous double tap: two taps 80 ms apart. */
     fun press(words: String, twice: Boolean = false) {
-        val what = named(words) and hasClickAction()
-        if (shown(isFocused() and hasSetTextAction()) > 0) untilStill(what)
-        find(what).performTouchInput { click(); if (twice) { advanceEventTime(80); click() } }
+        find(named(words) and hasClickAction()).performTouchInput { click(); if (twice) { advanceEventTime(80); click() } }
         rule.waitForIdle()
     }
 
