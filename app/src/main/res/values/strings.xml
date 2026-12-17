@@ -133,6 +133,7 @@
     <string name="screenshot_then">Screenshot at the end of this check</string>
     <string name="tested_on">Tested on %1$s</string>
     <string name="app_error">The app reported an error while it ran</string>
+    <string name="check_number">Check %1$s</string>
     <string name="check_wrong">This check is wrong</string>
     <string name="dispute_label">What is wrong with it?</string>
     <string name="dispute_send">Drop this check</string>
@@ -286,5 +287,49 @@
     <string name="log_lead">%1$s took over from %2$s.</string>
     <string name="log_done">Done. Version %1$s is proven.</string>
     <string name="log_stopped">Stopped. %1$s</string>
-    <string name="link_working_alone">Working on a job</string>
+
+    <!-- What Android asks and says -->
+    <string name="voice_none">This phone has no speech service. Type your request instead.</string>
+    <string name="voice_nothing">Nothing heard. Tap the microphone and speak.</string>
+    <string name="voice_offline">Speech needs the internet on this phone. Type your request instead.</string>
+    <string name="voice_failed">Speech did not work. Type your request instead.</string>
+    <string name="scan_about">Toli uses the camera only to read the code on the other phone. Pictures are not kept.</string>
+    <string name="scan_allow">Allow camera</string>
+    <string name="open_settings">Open settings</string>
+    <string name="scan_label">Camera. Point it at the code on the other phone.</string>
+    <string name="scan_problem">The camera is not available. Paste the link instead.</string>
+    <string name="light_on">Light on</string>
+    <string name="light_off">Light off</string>
+    <string name="link_channel">Crew link</string>
+    <string name="link_channel_about">Shown while this phone is in a crew</string>
+    <string name="link_crew">In a crew with %1$s</string>
+    <string name="link_working">Working on a job</string>
+    <string name="link_waiting">Linked and waiting</string>
+    <string name="another_phone">another phone</string>
+    <string name="hint_battery">Let Toli run without battery limits</string>
+    <string name="hint_battery_why">Otherwise the phone can cut the crew link when the screen is off.</string>
+    <string name="hint_start">Let Toli start itself</string>
+    <string name="hint_start_why">Then the crew link comes back after the phone has closed the app. Look for auto launch or autostart.</string>
+    <string name="hint_sleep">Keep Toli out of sleeping apps</string>
+    <string name="hint_sleep_why">Sleeping apps lose the crew link.</string>
+
+    <!-- A finished app in its own window -->
+    <string name="run_gone">This app is no longer on this phone.</string>
+    <string name="run_stopped">%1$s stopped working.</string>
+    <string name="run_about">Only while it is open. The app has no network, so nothing it records can leave this phone.</string>
+    <string name="run_about_sensors">Only while it is open. The app has no network, so nothing it records can leave this phone. It starts again with the sensors on.</string>
+    <string name="run_allow">Allow this time</string>
+    <string name="cap_both">camera and the microphone</string>
+
+    <!-- A paused job, and the spend limit of the cloud model -->
+    <string name="go_on_here">Go on here</string>
+    <string name="spend_limit">Spend limit in US dollars</string>
+    <string name="spend_limit_about">The cloud model stops when this much is used.</string>
+    <string name="spend_limit_bad">Enter an amount, like 10</string>
+    <string name="spend_limit_save">Save limit</string>
+
+    <!-- The last proved version, while a newer change is not proved -->
+    <string name="open_proven">Open the last proved version</string>
+    <string name="add_proven">Add the last proved version to home screen</string>
+    <string name="share_proven">Share the last proved version</string>
 </resources>

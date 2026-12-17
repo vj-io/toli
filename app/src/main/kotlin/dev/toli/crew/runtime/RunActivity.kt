@@ -30,6 +30,8 @@ import androidx.webkit.WebViewRenderProcessClient
 import dev.toli.core.ToliJson
 import dev.toli.core.job.AppBundle
 import dev.toli.core.sha256
+import dev.toli.crew.R
+import dev.toli.crew.ui.said
 import kotlinx.serialization.Serializable
 import java.io.File
 
@@ -57,13 +59,13 @@ class RunActivity : ComponentActivity() {
         setContentView(root)
         val key = intent.getStringExtra(KEY)?.takeIf { it.matches(Regex("[0-9a-f]{16}")) }
         val saved = key?.let { k -> runCatching { ToliJson.decodeFromString(Saved.serializer(), file(this, k).readFully().decodeToString()) }.getOrNull() }
-        if (saved == null) { say("This app is no longer on this phone."); finish(); return }
+        if (saved == null) { say(getString(R.string.run_gone)); finish(); return }
         title = saved.title
         site = Site("$key.toli.invalid", saved.bundle)
         Sandbox.problem(this)?.let { say(it); finish(); return }
         web = Sandbox.close(WebView(this), PROFILE)
         WebViewCompat.addWebMessageListener(web, "toliAsk", ORIGINS) { _, _, _, _, reply ->
-            ask("the motion sensors", " It starts again with the sensors on.") { yes ->
+            ask(R.string.cap_sensors, R.string.run_about_sensors) { yes ->
                 if (yes) { sensors = true; WebViewCompat.removeWebMessageListener(web, "toliAsk"); web.reload() } else reply.postMessage("denied")
             }
         }
@@ -74,7 +76,7 @@ class RunActivity : ComponentActivity() {
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 root.removeView(web)
                 web.destroy()
-                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { say("$title stopped working."); finish() } else recreate()
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { say(getString(R.string.run_stopped, title)); finish() } else recreate()
                 return true
             }
         }
@@ -82,7 +84,7 @@ class RunActivity : ComponentActivity() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 val wants = request.resources.map { WANTS[it] }
                 if (!site.owns(request.origin) || wants.isEmpty() || wants.any { it == null }) return request.deny()
-                ask(wants.joinToString(" and ") { it!!.first }) { yes ->
+                ask(if (wants.size > 1) R.string.cap_both else wants.single()!!.first) { yes ->
                     if (!yes) return@ask request.deny()
                     answered = { if (it) request.grant(request.resources) else request.deny() }
                     phonePermission.launch(wants.map { it!!.second }.toTypedArray())
@@ -109,20 +111,20 @@ class RunActivity : ComponentActivity() {
     override fun onDestroy() { super.onDestroy(); if (::web.isInitialized) { root.removeView(web); web.destroy() } }
 
     /** Asks the owner, every time. One question at a time, so an app cannot bury the owner in questions. */
-    private fun ask(what: String, more: String = "", answer: (Boolean) -> Unit) {
+    private fun ask(what: Int, about: Int = R.string.run_about, answer: (Boolean) -> Unit) {
         if (asking || isFinishing) return answer(false)
         asking = true
         var yes = false
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Let “$title” use $what?")
-            .setMessage("Only while it is open. The app has no network, so nothing it records can leave this phone.$more")
-            .setPositiveButton("Allow this time") { _, _ -> yes = true }
-            .setNegativeButton("Don't allow", null)
+            .setTitle(getString(R.string.permission_title, title, getString(what)))
+            .setMessage(about)
+            .setPositiveButton(R.string.run_allow) { _, _ -> yes = true }
+            .setNegativeButton(R.string.dont_allow, null)
             .setOnDismissListener { asking = false; answer(yes) }
             .show()
     }
 
-    private fun refused(said: String) = runOnUiThread { say(said) }
+    private fun refused(said: String) = runOnUiThread { say(resources.said(said)) }
     private fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     /** The app ends at the system bars. Their background takes the colour of the page, so that no black strip shows. */
@@ -140,8 +142,8 @@ class RunActivity : ComponentActivity() {
         private const val PROFILE = "toli-apps"
         private val ORIGINS = setOf("https://*.toli.invalid")
         private val WANTS = mapOf(
-            PermissionRequest.RESOURCE_VIDEO_CAPTURE to ("the camera" to Manifest.permission.CAMERA),
-            PermissionRequest.RESOURCE_AUDIO_CAPTURE to ("the microphone" to Manifest.permission.RECORD_AUDIO),
+            PermissionRequest.RESOURCE_VIDEO_CAPTURE to (R.string.cap_camera to Manifest.permission.CAMERA),
+            PermissionRequest.RESOURCE_AUDIO_CAPTURE to (R.string.cap_microphone to Manifest.permission.RECORD_AUDIO),
         )
 
         private fun file(c: Context, key: String) = AtomicFile(File(File(c.filesDir, "run").apply { mkdirs() }, "$key.json"))

@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import dev.toli.crew.R
 import dev.toli.crew.ui.VoiceUi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +21,7 @@ class Voice(private val context: Context) {
     fun start(lang: String, offline: Boolean = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
         stop()
         if (!offline && !SpeechRecognizer.isRecognitionAvailable(context)) {
-            ui.value = VoiceUi(lang = lang, error = "This phone has no speech service. Type your request instead.")
+            ui.value = VoiceUi(lang = lang, error = context.getString(R.string.voice_none))
             return
         }
         ui.value = VoiceUi(listening = true, lang = lang)
@@ -59,12 +60,12 @@ class Voice(private val context: Context) {
             if (offline && noPack) return start(lang, offline = false)
             stop()
             ui.value = ui.value.copy(
-                error = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Nothing heard. Tap the microphone and speak."
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Allow the microphone to speak your request."
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech needs the internet on this phone. Type your request instead."
-                    else -> "Speech did not work. Type your request instead."
-                },
+                error = context.getString(when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> R.string.voice_nothing
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> R.string.need_microphone
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> R.string.voice_offline
+                    else -> R.string.voice_failed
+                }),
             )
         }
 

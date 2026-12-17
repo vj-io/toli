@@ -21,6 +21,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import dev.toli.crew.R
+import dev.toli.crew.model.Brain
+import dev.toli.crew.model.BrainStore
 import kotlinx.coroutines.launch
 
 /**
@@ -31,7 +33,7 @@ import kotlinx.coroutines.launch
 fun ModelSheet(brain: BrainUi, lender: String?, localModelMb: Int?, waiting: Boolean, actions: CrewActions, onBuild: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
     Head(stringResource(R.string.model_title))
     Say(stringResource(R.string.model_about))
-    if (brain is BrainUi.Failed) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(stringResource(R.string.model_failed, brain.why), Type.strong) }
+    if (brain is BrainUi.Failed) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(stringResource(R.string.model_failed, said(brain.why)), Type.strong) }
     if (brain is BrainUi.Ready) {
         Line(Face.DONE) { Say(stringResource(R.string.model_in_use, brainWords(brain).orEmpty()), Type.strong) }
         if (waiting) DeskButton(stringResource(R.string.build_it), onBuild, Modifier.fillMaxWidth(), Look.MAIN)
@@ -57,7 +59,7 @@ fun ModelSheet(brain: BrainUi, lender: String?, localModelMb: Int?, waiting: Boo
     }
 
     Rule()
-    Choice(stringResource(R.string.model_cloud_title), stringResource(R.string.model_cloud_about)) { CloudForm(actions) }
+    Choice(stringResource(R.string.model_cloud_title), stringResource(R.string.model_cloud_about)) { CloudForm(actions); SpendLimit(actions) }
 
     // A phone with its own model has no reason to borrow one.
     if (lender != null && brain !is BrainUi.Ready) {
@@ -104,6 +106,21 @@ private fun CloudForm(actions: CrewActions) {
         enabled = safe && model.isNotBlank() && key.isNotBlank())
 }
 
+/** What the cloud model may cost before Toli stops using it. Saving connects a cloud model in use again, so the new limit counts at once. */
+@Composable
+private fun SpendLimit(actions: CrewActions) {
+    val context = LocalContext.current
+    val store = remember { BrainStore(context) }
+    var limit by rememberSaveable { mutableStateOf(number(store.spendCapUsd)) }
+    val usd = limit.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+    LabelledField(limit, { limit = it }, stringResource(R.string.spend_limit), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        help = if (usd == null) stringResource(R.string.spend_limit_bad) else stringResource(R.string.spend_limit_about))
+    DeskButton(stringResource(R.string.spend_limit_save), {
+        store.spendCapUsd = usd ?: return@DeskButton
+        if (store.brain == Brain.CLOUD && store.baseUrl.isNotBlank()) actions.setCloudModel(store.baseUrl, store.modelName, "") // a blank key keeps the saved one
+    }, Modifier.fillMaxWidth(), enabled = usd != null)
+}
+
 val BrainUi.Downloading.part get() = if (totalMb > 0) (doneMb.toFloat() / totalMb).coerceIn(0f, 1f) else 0f
 
 /** The state of the model in one line; null when none was chosen. */
@@ -111,11 +128,11 @@ val BrainUi.Downloading.part get() = if (totalMb > 0) (doneMb.toFloat() / totalM
 fun brainWords(brain: BrainUi): String? = when (brain) {
     BrainUi.None -> null
     is BrainUi.Ready -> when {
-        brain.borrowedFrom != null -> stringResource(R.string.model_borrowed, brain.name, brain.borrowedFrom)
+        brain.borrowedFrom != null -> stringResource(R.string.model_borrowed, brain.name.removeSuffix(" on this phone"), brain.borrowedFrom)
         brain.local -> stringResource(R.string.model_local, brain.name)
         else -> stringResource(R.string.model_cloud, brain.name)
     }
     is BrainUi.Downloading -> stringResource(if (brain.paused) R.string.model_paused else R.string.model_downloading, brain.name, (brain.part * 100).toInt())
     is BrainUi.Loading -> stringResource(R.string.model_loading, brain.name)
-    is BrainUi.Failed -> stringResource(R.string.model_failed, brain.why)
+    is BrainUi.Failed -> stringResource(R.string.model_failed, said(brain.why))
 }

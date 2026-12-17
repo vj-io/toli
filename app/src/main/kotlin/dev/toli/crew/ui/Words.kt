@@ -1,9 +1,12 @@
 package dev.toli.crew.ui
 
+import android.content.res.Resources
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.toli.core.NodeId
@@ -15,7 +18,18 @@ import dev.toli.core.job.LogEntry
 import dev.toli.core.job.Metrics
 import dev.toli.core.job.Step
 import dev.toli.core.link.PathKind
+import dev.toli.core.translated
 import dev.toli.crew.R
+
+/** What the engine, a model or another phone said, in the language of this phone. What Toli does not know stays as it came. */
+fun Resources.said(text: String): String = translated(text, getStringArray(R.array.said).asList())
+
+@Composable
+fun said(text: String): String = LocalResources.current.let { here -> remember(text, here) { here.said(text) } }
+
+/** The model names the checks. One that it gave no name is called "Check 3", and only that is Toli's own word. */
+@Composable
+fun checkTitle(title: String): String = Regex("Check (\\d+)").matchEntire(title)?.let { stringResource(R.string.check_number, it.groupValues[1]) } ?: title
 
 // State turned into sentences. Everything a user reads comes from strings.xml, except text a model or another phone wrote.
 
@@ -144,10 +158,10 @@ fun logWords(e: LogEntry, name: (NodeId) -> String): String = when (val v = e.ev
     }
     is JobEvent.RaceStarted -> pluralStringResource(R.plurals.log_race, v.lanes.size, v.round, v.lanes.size)
     is JobEvent.FixKept -> if (v.lane < 0) stringResource(R.string.log_kept_old, short(v.version)) else stringResource(R.string.log_kept, name(v.by), short(v.version))
-    is JobEvent.Disputed -> stringResource(R.string.log_disputed, name(v.by), plainId(v.checkId), v.reason)
+    is JobEvent.Disputed -> stringResource(R.string.log_disputed, name(v.by), plainId(v.checkId), said(v.reason))
     is JobEvent.LeadChanged -> stringResource(R.string.log_lead, name(v.to), name(v.from))
     is JobEvent.Done -> stringResource(R.string.log_done, short(v.version))
-    is JobEvent.Stopped -> stringResource(R.string.log_stopped, v.why)
+    is JobEvent.Stopped -> stringResource(R.string.log_stopped, said(v.why))
 }
 
 /** The runtime names the capability in English; anything it does not know is shown as it came. */

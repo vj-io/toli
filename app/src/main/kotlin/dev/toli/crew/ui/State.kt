@@ -95,9 +95,9 @@ interface CrewActions {
     fun replay(step: Int?)                         // drag through the finished job; null returns to now
     fun proveAgain()                               // run every check of the finished app again, without a model
     fun dropCheck(checkId: String, reason: String) // user disputes a check; recorded in the log
-    fun runApp(id: String)                         // full screen, outside a job
-    fun shareApp(id: String)
-    fun pinApp(id: String)                         // home-screen shortcut
+    fun runApp(id: String, version: Hash?)         // full screen, outside a job; null is the current version
+    fun shareApp(id: String, version: Hash?)
+    fun pinApp(id: String, version: Hash?)         // home-screen shortcut
     fun hostCrew()
     fun scanToJoin()
     fun joinWith(payload: String)                  // from the scanner or a pasted link

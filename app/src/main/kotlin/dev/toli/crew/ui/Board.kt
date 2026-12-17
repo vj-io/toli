@@ -69,7 +69,7 @@ fun BoardScreen(
 ) = WithDetail(job, crew.step, shot, actions) { open, bounds ->
     Column(Modifier.fillMaxSize()) {
         TopRow(actions::closeJob, label = stringResource(R.string.back)) { Elapsed(job.startedAt); Overflow(onLog, onModel.takeIf { crew.leads }) }
-        Board(job, writing, crew, open, bounds, onPhone, onModel, Modifier.weight(1f))
+        Board(job, writing, crew, open, bounds, onPhone, onModel, Modifier.weight(1f), actions::retryJob)
         Box(Modifier.clearOfBar().padding(start = Space.l, end = Space.l - Edge.hard, top = Space.s, bottom = Space.s)) {
             if (crew.leads) HoldButton(stringResource(R.string.stop_hold), stringResource(R.string.stop_hint), actions::stopJob, onStop, Modifier.fillMaxWidth())
             else DeskButton(stringResource(R.string.leave_crew), onLeave, Modifier.fillMaxWidth())
@@ -82,7 +82,7 @@ fun BoardScreen(
 @Composable
 fun Board(
     job: JobUi, writing: () -> String, crew: Crew, open: (String) -> Unit, bounds: @Composable (String) -> Modifier,
-    onPhone: (NodeId) -> Unit, onModel: () -> Unit, modifier: Modifier = Modifier,
+    onPhone: (NodeId) -> Unit, onModel: () -> Unit, modifier: Modifier = Modifier, onGoOn: () -> Unit = {},
 ) {
     val hadChecks = remember { job.checks.isNotEmpty() }
     val side = Modifier.padding(horizontal = Space.l)
@@ -90,7 +90,7 @@ fun Board(
         Request(job.request, side)
         HeaderTile(job, side.arrive(0, crew.fresh))
         CrewWire(crew.phones, crew.lead, job.phase, crew.working, job.checks.count { it.result != null }, onPhone, Modifier.arrive(1, crew.fresh))
-        NowTile(job, crew, onModel, side.arrive(2, crew.fresh))
+        NowTile(job, crew, onModel, onGoOn, side.arrive(2, crew.fresh))
         if (job.phase == Phase.BUILD && job.writingFile.isNotEmpty() && !crew.stuck) CodeTile(job.writingFile, writing, side)
         if (job.phase == Phase.FIX && job.lanes.isNotEmpty()) Lanes(job.lanes, side)
         AppErrors(job, side)
@@ -213,14 +213,16 @@ fun HeaderTile(job: JobUi, modifier: Modifier, phase: Phase = job.phase) = Tile(
 
 /** One plain sentence about what is happening, for as long as there is nothing else to look at; or what is in the way. */
 @Composable
-private fun NowTile(job: JobUi, crew: Crew, onModel: () -> Unit, modifier: Modifier) {
+private fun NowTile(job: JobUi, crew: Crew, onModel: () -> Unit, onGoOn: () -> Unit, modifier: Modifier) {
     if (job.replay != null) return
     val tester = crew.phones.firstOrNull { Role.PROVER in it.roles && !it.isSelf }?.name
     val brain = crew.brain
     if (crew.stuck || job.why != null) return Tile(modifier.fillMaxWidth()) {
         Badge(stringResource(R.string.problem), Face.PROBLEM)
-        Say(if (crew.stuck && brain is BrainUi.Failed) stringResource(R.string.model_failed, brain.why) else job.why ?: stringResource(R.string.model_gone), Type.strong)
+        Say(if (crew.stuck && brain is BrainUi.Failed) stringResource(R.string.model_failed, said(brain.why)) else job.why?.let { said(it) } ?: stringResource(R.string.model_gone), Type.strong)
         if (crew.stuck) DeskButton(stringResource(R.string.model_title), onModel, look = Look.MAIN)
+        // A job that waits for this phone (it left the crew, or its storage was full) goes on here when asked.
+        else if (job.why != null && crew.leads) DeskButton(stringResource(R.string.go_on_here), onGoOn, look = Look.MAIN)
     }
     val words = when {
         brain is BrainUi.Loading && job.phase != Phase.PROVE -> stringResource(R.string.model_loading, brain.name)
@@ -265,12 +267,12 @@ private fun CheckTile(row: CheckRow, index: Int, of: Int, step: Int?, onOpen: ()
                 Say(stringResource(R.string.check_n_of, index + 1, of), Type.label, Modifier.weight(1f))
                 CheckBadge(row, face, step)
             }
-            Say(row.check.title, Type.strong)
+            Say(checkTitle(row.check.title), Type.strong)
             if (face == Face.WORK) step?.let { row.check.steps.getOrNull(it) }?.let { Say(stepWords(it), Type.small) }
             else ExpectedGot(row.result?.expected, row.result?.got)
         }
         else -> {
-            Say(row.check.title, Type.strong)
+            Say(checkTitle(row.check.title), Type.strong)
             CheckBadge(row, face, step)
         }
     }
@@ -315,7 +317,7 @@ private fun LaneTile(l: LaneUi, over: Boolean, modifier: Modifier) {
     Tile(modifier.semantics(mergeDescendants = true) {}, face) {
         if (l.kept) Badge(stringResource(R.string.lane_kept), Face.FIXED) else Say(l.state.ifEmpty { stringResource(R.string.doing_fix) }, Type.label)
         Say(l.phone, Type.strong, maxLines = 2)
-        Say(l.lane.strategy, Type.small)
+        Say(said(l.lane.strategy), Type.small)
         if (l.passed != null && l.of != null) provedWords(l.passed, l.of).let { words -> Say("${l.passed}/${l.of}", Type.number, Modifier.clearAndSetSemantics { contentDescription = words }) }
     }
 }
