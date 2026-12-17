@@ -49,7 +49,7 @@ Rules:
 5. Every check ends with an expectation.
 6. If the app calculates anything, at least two checks use expectNumber on a calculated result. Choose inputs for which a wrong formula gives a different number. Write the calculation, not only the answer.
 7. If the app has to remember anything, one check enters data, reloads and looks again.
-8. Do not depend on today's date or the time.
+8. Do not depend on today's date or the time. Type dates as 2026-12-20 and times as 19:30.
 9. "title" is one short sentence in the language of the request.
 
 Example for the request "Fuel cost calculator that remembers my mileage":
@@ -230,9 +230,13 @@ How to work: $strategy
         val steps = check.steps.take((result.failedStep ?: check.steps.lastIndex) + 1)
         val filled = steps.mapNotNullTo(HashSet()) { (it as? Step.Type)?.target?.substringBefore('#') ?: (it as? Step.Select)?.target?.substringBefore('#') }
         val empty = ui.filter { it.kind in FIELDS && it.id !in filled }.joinToString { it.id }
+        // "It is not on the page" alone was not understood by a small model in seven versions in a row: the element was there, without its data-testid.
+        val missing = if (result.got?.startsWith("It is not on the page") == true) steps.lastOrNull()?.let(::targetOf)?.substringBefore('#')?.let { id ->
+            "\n  No element carries data-testid=\"$id\". Give it to the element that is: ${ui.firstOrNull { it.id == id }?.purpose?.ifEmpty { null } ?: id}."
+        }.orEmpty() else ""
         return "- ${check.title}\n  Steps: ${steps.joinToString("; ", transform = ::say)}" +
             (if (empty.isEmpty()) "" else "\n  Fields that stayed empty: $empty") +
-            "\n  Expected: ${result.expected ?: "the step to work"}\n  Measured: ${result.got ?: "it did not work"}" +
+            "\n  Expected: ${result.expected ?: "the step to work"}\n  Measured: ${result.got ?: "it did not work"}" + missing +
             (result.page?.let { "\n  Words on the page then: \"\"\"${it.take(400)}\"\"\"" } ?: "")
     }
 
@@ -248,6 +252,12 @@ How to work: $strategy
     }
 
     private val FIELDS = setOf("input", "number", "date")
+
+    private fun targetOf(step: Step): String? = when (step) {
+        is Step.Tap -> step.target; is Step.Type -> step.target; is Step.Select -> step.target
+        is Step.ExpectText -> step.target; is Step.ExpectNumber -> step.target; is Step.ExpectVisible -> step.target
+        is Step.ExpectHidden -> step.target; is Step.ExpectCount -> step.target; else -> null
+    }
 
     private fun say(step: Step): String = when (step) {
         is Step.Tap -> "tap ${step.target}"
