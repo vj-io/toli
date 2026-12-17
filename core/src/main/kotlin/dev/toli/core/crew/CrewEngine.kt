@@ -116,6 +116,8 @@ class CrewEngine(
     private val pending = ArrayList<LogEntry>()
     /** Jobs whose entries other phones have received from here. */
     private val told = HashSet<String>()
+    /** Proofs this phone made since it started. A received proof in its name that is not here was made by someone else. */
+    private val made = HashSet<Proof>()
     /** Finished jobs to test once more. */
     private val again = LinkedHashSet<String>()
 
@@ -232,7 +234,8 @@ class CrewEngine(
     private fun grant(from: NodeId, wish: LogEntry) {
         val event = wish.event
         val view = views[wish.job]
-        if (if (view == null) wish.prev.isNotEmpty() else wish.prev.isNotEmpty() && view.log.none { it.hash == wish.prev }) { // The app is from before we met. Its log comes first; the wish is sent again.
+        // The app is from before we met. Its log comes first; the wish is sent again. A finished job takes no entries from other phones (see merge), so there the wish applies to this copy.
+        if (if (view == null) wish.prev.isNotEmpty() else !view.over && wish.prev.isNotEmpty() && view.log.none { it.hash == wish.prev }) {
             post(from, CrewMsg.LogWant(wish.job, view?.log?.size ?: 0))
             return
         }
@@ -336,6 +339,10 @@ class CrewEngine(
         val at = fresh.firstOrNull()?.seq ?: return false
         if (at < mine.size && !mayTruncate) return false
         if (fresh.any { it.term > term + MAX_JUMP }) return false
+        // Entries are not signed, so this is what a phone can still check: only the Lead adds to a finished job (the others send
+        // wishes), and nothing in this phone's name goes in that this phone did not write or prove.
+        if (from != lead && views[job]?.over == true) return false
+        if (fresh.any { it.node == self || (it.event as? JobEvent.Proved)?.proof?.let { p -> p.by == self && p !in made } == true }) return false
         if (at > 0 && fresh[0].prev != mine.getOrNull(at - 1)?.hash) { // We parted earlier than this.
             if (first > 0 && mayTruncate) post(from, CrewMsg.LogWant(job, 0))
             return false
@@ -863,6 +870,7 @@ class CrewEngine(
                         }
                     }
                 }
+                made += proof
                 CrewMsg.ProofMade(req.id, proof) to proof.shot?.let(store::blob)
             }
             is CrewMsg.TryFix -> {
