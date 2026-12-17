@@ -1,6 +1,7 @@
 package dev.toli.crew.runtime
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
@@ -36,6 +37,7 @@ import java.io.File
  * Runs a finished app for its user, full screen. What the app saves stays on the phone for its next start.
  * Start it with [intent]. The same intent works for a home-screen shortcut.
  */
+@SuppressLint("InvalidFragmentVersionForActivityResult") // no fragments here; without this the release build stops
 class RunActivity : ComponentActivity() {
     @Serializable
     private class Saved(val title: String, val bundle: AppBundle)
@@ -43,7 +45,7 @@ class RunActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private lateinit var web: WebView
     private lateinit var site: Site
-    private var sensors = false
+    @Volatile private var sensors = false // read on the browser's own thread
     private var asking = false
     private var answered: ((Boolean) -> Unit)? = null
     private val phonePermission = registerForActivityResult(RequestMultiplePermissions()) { r -> answered?.invoke(r.isNotEmpty() && r.values.all { it }); answered = null }
@@ -61,7 +63,7 @@ class RunActivity : ComponentActivity() {
         web = Sandbox.close(WebView(this), PROFILE)
         WebViewCompat.addWebMessageListener(web, "toliAsk", ORIGINS) { _, _, _, _, reply ->
             ask("the motion sensors", " It starts again with the sensors on.") { yes ->
-                if (yes) { sensors = true; web.reload() } else reply.postMessage("denied")
+                if (yes) { sensors = true; WebViewCompat.removeWebMessageListener(web, "toliAsk"); web.reload() } else reply.postMessage("denied")
             }
         }
         WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(this, "sandbox.js"), ORIGINS)
@@ -92,6 +94,7 @@ class RunActivity : ComponentActivity() {
         })
         web.setDownloadListener { _, _, _, _, _ -> refused("The app tried to save a file. Downloads are refused.") }
         root.addView(web, MATCH_PARENT, MATCH_PARENT)
+        web.requestFocus() // the browser holds back sensors and key presses from a page without focus
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, all ->
             val i = all.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             v.updatePadding(i.left, i.top, i.right, i.bottom)

@@ -7,7 +7,7 @@
   // Motion sensors are off by header until the owner agrees. This only notices that the app wants them; it is not the lock.
   const native = window.toliAsk;
   delete window.toliAsk;
-  if (!native || document.featurePolicy.allowsFeature('accelerometer')) return;
+  if (!native) return; // a test, where they stay off, or the owner has agreed
   const ask = () => new Promise((done) => { native.onmessage = () => done('denied'); native.postMessage('sensors'); });
   let asked;
   const want = () => (asked = asked || ask());

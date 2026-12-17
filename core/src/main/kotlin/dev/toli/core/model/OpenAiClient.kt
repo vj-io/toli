@@ -163,12 +163,17 @@ class OpenAiClient(
             (c["finish_reason"] as? JsonPrimitive)?.contentOrNull?.let { finish = it }
         }
 
+        // Keep-alive lines reset the socket's timeout, so a service that hangs behind them needs its own, longer limit.
+        val quietMs = 2L * stallMs
+        var heard = System.nanoTime()
         try {
             while (true) {
                 val line = rd.readLine() ?: break
+                if ((System.nanoTime() - heard) / 1_000_000 > quietMs) throw ModelError("The model service stopped sending data for ${quietMs / 1000} seconds.", retryable = true)
                 when {
                     line.startsWith("data:") -> {
                         sawEvent = true
+                        heard = System.nanoTime()
                         val p = line.substring(5).trim()
                         if (p == "[DONE]") { done = true; break }
                         if (p.isNotEmpty()) chunk(p, false)

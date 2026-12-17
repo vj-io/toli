@@ -2,7 +2,6 @@ package dev.toli.crew.link
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -16,11 +15,25 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
 import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.DirectGroup
+import dev.toli.core.link.LinkBench
+import dev.toli.core.link.LinkEngine
+import dev.toli.core.link.PathKind
+import dev.toli.core.sha256
+import dev.toli.crew.Device
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,30 +42,38 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.File
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import kotlin.concurrent.thread
+import kotlin.random.Random
 import kotlin.coroutines.resume
 
 /**
  * Measurement commands for adb, debug build only. The DUMP permission keeps other apps out.
- *   adb shell am broadcast -n dev.toli.crew/.link.LinkDebugReceiver --es cmd host --es run r1 [--ei freq 2437]
- * Each command answers with one JSON line under the tag ToliLink.
+ *   adb shell am broadcast -n dev.toli.crew/.link.LinkDebugReceiver --es cmd host --es run r1
+ *
+ * With the engine: host, join (--es payload), stream (--ei sec, --ei blobs, --es cut GROUP|WIFI_DIRECT|LAN|BOTH, --ei after ms), echo (--ei n), throughput (--ei mb), drop (--es path LAN),
+ * status, resume, leave. The host answers yes to every pairing request, so use it only on your own phones.
+ * Radio only, over plain sockets: radio-host, radio-join, radio-echo, radio-throughput, radio-load, radio-leave, radio-status, net, invite, discover.
+ * Each command answers with one JSON line under the tag ToliLink. Every path change is logged as {"ev":"peer"}.
  */
 class LinkDebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Probe.start(context.applicationContext)
-        Probe.run(intent)
+        if (intent.getStringExtra("cmd") in CrewProbe.commands) CrewProbe.run(context.applicationContext, intent) else Probe.run(intent)
     }
 }
 
-class LinkDebugActivity : Activity() {
+/** With --ez scan true it shows the scanner and logs the length of what it reads, never the text. */
+class LinkDebugActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContentView(TextView(this).apply { text = "Toli link measurement"; textSize = 24f; setPadding(48, 200, 48, 48) })
+        if (intent.getBooleanExtra("scan", false)) setContent { QrScanner(Modifier.fillMaxSize()) { Log.i("ToliLink", "scanned ${it.length} characters, invitation: ${Invite.parse(it) != null}") } }
+        else setContentView(TextView(this).apply { text = "Toli link measurement"; textSize = 24f; setPadding(48, 200, 48, 48) })
         Probe.start(applicationContext)
         // Without a foreground service Android cuts the sockets as soon as another app comes to the front.
         LinkService.show(this, "a measurement", working = intent.getBooleanExtra("working", false))
@@ -82,6 +103,8 @@ private object Probe {
         }
     }
 
+    suspend fun dropGroup() = direct.leave()
+
     private fun serve(s: Socket) {
         s.tcpNoDelay = true
         val i = DataInputStream(s.getInputStream())
@@ -93,7 +116,7 @@ private object Probe {
     }
 
     fun run(intent: Intent) {
-        val cmd = intent.getStringExtra("cmd") ?: "status"
+        val cmd = intent.getStringExtra("cmd") ?: "radio-status"
         val run = intent.getStringExtra("run") ?: ""
         val freq = intent.getIntExtra("freq", 0)
         val group = DirectGroup(intent.getStringExtra("ssid") ?: "DIRECT-tp-Toliprobe", intent.getStringExtra("pass") ?: "probe-only-pass")
@@ -103,7 +126,7 @@ private object Probe {
                 buildJsonObject {
                     put("cmd", cmd); put("run", run)
                     when (cmd) {
-                        "host" -> {
+                        "radio-host" -> {
                             // --es freqs 5035,2437 forces the channels to try, the first of them may be one the phone refuses
                             val forced = intent.getStringExtra("freqs")?.split(',')?.map { Radio.Frequency(it.toInt()) }
                             val want = forced ?: if (freq > 0) listOf(Radio.Frequency(freq)) else radiosFor(lan.routerFrequency, false)
@@ -111,7 +134,7 @@ private object Probe {
                             direct(direct.host(group, want))
                             put("ms", SystemClock.elapsedRealtime() - t0)
                         }
-                        "join" -> {
+                        "radio-join" -> {
                             val s = direct.join(group, freq.takeIf { it > 0 })
                             put("ms", SystemClock.elapsedRealtime() - t0)
                             direct(s)
@@ -119,15 +142,15 @@ private object Probe {
                             put("socketMs", if (socket == null) -1 else SystemClock.elapsedRealtime() - t0)
                             socket?.close()
                         }
-                        "leave" -> direct.leave()
-                        "echo" -> echo(intent.getStringExtra("to"), intent.getIntExtra("n", 200))
-                        "throughput" -> throughput(intent.getStringExtra("to"), intent.getIntExtra("mb", 20))
-                        "load" -> load(intent.getStringExtra("to"), intent.getIntExtra("sec", 10))
+                        "radio-leave" -> direct.leave()
+                        "radio-echo" -> echo(intent.getStringExtra("to"), intent.getIntExtra("n", 200))
+                        "radio-throughput" -> throughput(intent.getStringExtra("to"), intent.getIntExtra("mb", 20))
+                        "radio-load" -> load(intent.getStringExtra("to"), intent.getIntExtra("sec", 10))
                         "net" -> net()
                         "invite" -> put("result", invite(requireNotNull(intent.getStringExtra("peer")) { "exact peer name needed" }))
                         "discover" -> put("name", discover())
                     }
-                    if (cmd == "status" || cmd == "leave") {
+                    if (cmd == "radio-status" || cmd == "radio-leave") {
                         direct.state()?.let { direct(it) } ?: put("group", null as String?)
                         put("router", lan.routerFrequency); put("lan", lan.addresses().joinToString()); put("vpn", lan.vpn)
                     }
@@ -221,5 +244,106 @@ private object Probe {
         m.cancelConnect(ch, null); m.stopPeerDiscovery(ch, null); m.removeGroup(ch, null)
         ch.close()
         return "invited ${device.deviceName}, code $code"
+    }
+}
+
+/** The real engine and connector, with their own saved identity so that the app's pairings are not touched. */
+@SuppressLint("StaticFieldLeak") // application context only
+private object CrewProbe {
+    val commands = setOf("host", "join", "stream", "echo", "throughput", "drop", "status", "resume", "leave")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var started: Graph? = null
+
+    private class Graph(c: Context) {
+        val store = LinkStore(c, Device(c).name, File(c.noBackupFilesDir, "link-debug.bin"))
+        val engine = LinkEngine(store.identity, store)
+        val connector = Connector(c, engine, store)
+        val bench = LinkBench(engine)
+    }
+
+    private fun log(o: JsonObjectBuilder.() -> Unit) { Log.i("ToliLink", buildJsonObject { put("at", SystemClock.elapsedRealtime()); o() }.toString()) }
+
+    @Synchronized private fun graph(c: Context) = started ?: Graph(c).also { g ->
+        started = g
+        scope.launch { g.engine.pairRequests.collect { log { put("ev", "pair"); put("code", it.code) }; it.answer(true) } }
+        scope.launch {
+            var last = emptyMap<String, Any?>()
+            g.engine.peers.collect { all ->
+                val now = all.mapValues { it.value.path to it.value.moves }
+                if (now != last) { last = now; log { put("ev", "peer"); put("paths", all.values.joinToString { "${it.node.take(4)} ${it.path} moves ${it.moves}" }) } }
+            }
+        }
+        scope.launch { g.connector.status.map { it.line }.distinctUntilChanged().collect { log { put("ev", "status"); put("line", it.replace(Regex("(for|Joining|join) .*"), "$1 ...")) } } }
+        scope.launch {
+            // The receiving end of "stream": numbered small messages "i/of" (of is 0 until the last one) and 5 MB blobs.
+            var next = 0; var lastAt = 0L; var gap = 0L; var gapEnd = 0L; var wrong = 0; var blobs = 0; var badBlobs = 0
+            g.engine.inbox.collect { m ->
+                val now = SystemClock.elapsedRealtime()
+                when (val msg = m.msg) {
+                    is CrewMsg.BlobHere -> { if (msg.re == "$blobs" && m.blob?.let(::sha256) == msg.hash) blobs++ else badBlobs++ }
+                    is CrewMsg.Cancel -> {
+                        val (n, of) = msg.re.split('/').map(String::toInt)
+                        if (n == 0) { next = 0; gap = 0; wrong = 0; lastAt = now; blobs = 0; badBlobs = 0 }
+                        if (n != next) wrong++
+                        if (now - lastAt > gap) { gap = now - lastAt; gapEnd = now }
+                        next = n + 1; lastAt = now
+                        if (n == of - 1) log { put("ev", "received"); put("small", of); put("lostOrDoubled", wrong); put("blobs", blobs); put("badBlobs", badBlobs); put("longestGapMs", gap); put("gapEndedAt", gapEnd) }
+                    }
+                    else -> {}
+                }
+            }
+        }
+    }
+
+    /** Small messages every 20 ms for [sec] seconds and [blobs] blobs of 5 MB, with a path cut on this phone after [after] ms. */
+    private suspend fun stream(g: Graph, peer: String, sec: Int, blobs: Int, cut: String?, after: Long) = coroutineScope {
+        val small = async {
+            val end = SystemClock.elapsedRealtime() + sec * 1_000L; var i = 0
+            while (SystemClock.elapsedRealtime() < end) { g.engine.send(peer, CrewMsg.Cancel("${i++}/0")); delay(20) }
+            g.engine.send(peer, CrewMsg.Cancel("$i/${i + 1}"))
+            i + 1
+        }
+        delay(200)
+        launch { repeat(blobs) { val b = Random.nextBytes(5_000_000); g.engine.send(peer, CrewMsg.BlobHere("$it", sha256(b), true), b) } }
+        if (cut != null) {
+            delay(after)
+            log { put("ev", "cut"); put("what", cut); put("active", g.engine.peers.value[peer]?.path?.name) }
+            when (cut) {
+                "GROUP" -> Probe.dropGroup()
+                "BOTH" -> { g.engine.dropPath(peer, PathKind.WIFI_DIRECT); g.engine.dropPath(peer, PathKind.LAN) }
+                else -> g.engine.dropPath(peer, PathKind.valueOf(cut))
+            }
+        }
+        small.await()
+    }
+
+    fun run(c: Context, intent: Intent) {
+        val cmd = intent.getStringExtra("cmd")!!; val run = intent.getStringExtra("run") ?: ""
+        val g = graph(c)
+        scope.launch {
+            val t0 = SystemClock.elapsedRealtime()
+            try {
+                val peer = g.engine.peers.value.values.firstOrNull { it.up }?.node
+                val out: JsonObjectBuilder.() -> Unit = when (cmd) {
+                    "host" -> g.connector.host().let { { put("payload", it.payload()); put("mhz", it.frequency) } }
+                    "join" -> g.connector.join(intent.getStringExtra("payload").orEmpty()) { _, code -> log { put("ev", "code"); put("code", code) } }.let { { put("node", it) } }
+                    "resume" -> g.connector.resume().let { { put("resumed", it) } }
+                    "leave" -> g.connector.leave().let { {} }
+                    "drop" -> g.engine.dropPath(peer!!, PathKind.valueOf(intent.getStringExtra("path")!!)).let { {} }
+                    "echo" -> g.bench.echo(peer!!, intent.getIntExtra("n", 200)).let { { put("minUs", it.minUs); put("medianUs", it.medianUs); put("p95Us", it.p95Us); put("maxUs", it.maxUs) } }
+                    "throughput" -> g.bench.throughput(peer!!, intent.getIntExtra("mb", 10)).let { { put("mbps", it) } }
+                    "stream" -> stream(g, peer!!, intent.getIntExtra("sec", 10), intent.getIntExtra("blobs", 1), intent.getStringExtra("cut"), intent.getIntExtra("after", 500).toLong())
+                        .let { { put("sent", it) } }
+                    else -> ({
+                        put("line", g.connector.status.value.line.replace(Regex("(for|Joining) .*"), "$1 ...")); put("group", g.connector.status.value.direct?.frequency); put("fiveBeside24", g.store.fiveBeside24)
+                        put("peerAddrs", g.connector.members().filter { it.node != g.engine.self }.joinToString { it.addrs.toString() })
+                        g.engine.peers.value.values.firstOrNull()?.let { p -> put("path", p.path?.name); put("rttMs", p.rttMs); put("moves", p.moves) }
+                    })
+                }
+                log { put("cmd", cmd); put("run", run); put("ms", SystemClock.elapsedRealtime() - t0); out() }
+            } catch (e: Exception) {
+                log { put("cmd", cmd); put("run", run); put("ms", SystemClock.elapsedRealtime() - t0); put("error", "${e.javaClass.simpleName}: ${e.message}") }
+            }
+        }
     }
 }

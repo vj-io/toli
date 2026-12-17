@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import dev.toli.core.Hash
 import dev.toli.core.sha256
 import java.net.Inet4Address
@@ -13,7 +14,7 @@ import java.security.SecureRandom
  * Finds paired phones on the same Wi-Fi after their address changed. The service carries a salted tag instead of a name,
  * so only a phone that already knows the certificate hash can tell whose it is.
  */
-class LanFinder(context: Context) {
+class LanFinder(context: Context, private val lan: LanPath) {
     private val nsd = context.applicationContext.getSystemService(NsdManager::class.java)
     private var registration: NsdManager.RegistrationListener? = null
     private var discovery: NsdManager.DiscoveryListener? = null
@@ -62,7 +63,9 @@ class LanFinder(context: Context) {
             override fun onServiceResolved(r: NsdServiceInfo) {
                 val salt = r.attributes["s"]?.decodeToString() ?: return
                 val tag = r.attributes["t"]?.decodeToString() ?: return
-                val addr = (r.host as? Inet4Address)?.hostAddress ?: return
+                // Phones also answer inside the Wi-Fi Direct group. Such an address is not a second path.
+                val all = if (Build.VERSION.SDK_INT >= 34) r.hostAddresses else listOfNotNull(r.host)
+                val addr = all.firstOrNull { it is Inet4Address && lan.isHere(it) }?.hostAddress ?: return
                 friends().firstOrNull { tag(salt, it) == tag }?.let { found(it, addr, r.port) }
             }
             // Only one resolve may run at a time on older phones.

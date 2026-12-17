@@ -1,14 +1,19 @@
 package dev.toli.crew.runtime
 
 import android.graphics.BitmapFactory
-import android.util.Log
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.get
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.webkit.ProxyController
+import androidx.webkit.WebViewCompat
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
 import dev.toli.core.job.Step
@@ -38,16 +43,17 @@ import kotlin.coroutines.resume
 class WebAppDriverTest {
     private lateinit var screen: ActivityScenario<RunActivity>
     private lateinit var driver: WebAppDriver
+    private lateinit var stage: ViewGroup // kept, because asking the driver for its view takes it out of its place behind the screen
 
     @Before fun open() {
         screen = launchRun("test-host", "Host", page(""))
-        screen.onActivity { driver = WebAppDriver(it); it.setContentView(driver.view) }
+        screen.onActivity { driver = WebAppDriver(it); stage = driver.view as ViewGroup; it.setContentView(stage) }
     }
 
     @After fun shut() { runBlocking { driver.close() }; screen.close() }
 
     private fun run(app: AppBundle, vararg steps: Step): Outcome = runBlocking { driver.load(app); driver.run(Check("c", "check", steps = steps.toList())) }
-    private fun web() = (driver.view as ViewGroup).getChildAt(0) as WebView
+    private fun web() = stage.getChildAt(0) as WebView
     private suspend fun ask(code: String): String = withContext(Dispatchers.Main) { suspendCancellableCoroutine { c -> web().evaluateJavascript(code) { c.resume(it) } } }
 
     private fun Outcome.passes(errors: List<String> = emptyList()) {
@@ -66,17 +72,17 @@ class WebAppDriverTest {
 
     // ---- apps that work or do not ----
 
-    @Test fun aRightSplitterPasses() = run(
+    @Test fun aRightSplitterPasses(): Unit = run(
         fixture("splitter"),
         ExpectVisible("empty"), Type("what", "Dinner"), Type("amount", "1250.75"), Select("payer", "Bilal"), Select("shared", "false"), Tap("add"),
         ExpectNumber("total", 1250.75), ExpectNumber("share", 416.92), ExpectCount("item", 1), ExpectText("item#0", "Dinner: ₹ 1,250.75, paid by bilal, not shared"),
         ExpectHidden("details"), Tap("details-toggle"), ExpectVisible("details"), Reload, ExpectCount("item", 1), ExpectHidden("empty"),
     ).passes()
 
-    @Test fun wrongArithmeticFailsWithBothNumbers() =
+    @Test fun wrongArithmeticFailsWithBothNumbers(): Unit =
         run(fixture("wrong.html"), Type("amount", "1200"), Tap("add"), ExpectNumber("share", 400.0)).fails(2, "“share” shows 400", "It shows 600 (“₹600.00”)")
 
-    @Test fun aCoveredButtonFails() = run(fixture("covered.html"), Tap("save")).fails(0, "“save” can be tapped", "It is covered by “cookie-note”")
+    @Test fun aCoveredButtonFails(): Unit = run(fixture("covered.html"), Tap("save")).fails(0, "“save” can be tapped", "It is covered by “cookie-note”")
 
     @Test fun switchedOffSmallHiddenAndMissingThingsFail() {
         val app = fixture("disabled.html")
@@ -88,10 +94,10 @@ class WebAppDriverTest {
         run(app, ExpectHidden("state")).fails(0, "“state” is hidden", "It is still visible")
         run(app, ExpectCount("state", 2)).fails(0, "“state” appears 2 times", "It shows 1")
         run(app, ExpectText("state", "Ready")).fails(0, "“state” shows “Ready”", "It shows “Waiting”")
-        run(app, Tap("later"), ExpectText("state", "done")).passes() // becomes ready after 0.7 s
+        run(app, ExpectCount("ghost", 0), ExpectHidden("ghost"), ExpectHidden("nothing"), Tap("later"), ExpectText("state", "done")).passes() // "later" becomes ready after 0.7 s
     }
 
-    @Test fun dataLostOnReloadFails() = run(fixture("forgets.html"), Type("note", "Milk"), Tap("add"), ExpectCount("item", 1), Reload, ExpectCount("item", 1))
+    @Test fun dataLostOnReloadFails(): Unit = run(fixture("forgets.html"), Type("note", "Milk"), Tap("add"), ExpectCount("item", 1), Reload, ExpectCount("item", 1))
         .fails(4, "“item” appears 1 times", "It shows 0")
 
     @Test fun numbersOfEveryFormat() {
@@ -141,18 +147,33 @@ class WebAppDriverTest {
 
     @Test fun aGreedyAppFailsAndTheNextAppRuns() {
         val r = run(fixture("greedy.html"), Tap("go"), ExpectVisible("go")).result
-        Log.i("TOLIX", "greedy: $r")
+        note("greedy: $r")
         assertFalse(r.pass)
-        assertTrue(r.got, r.got in listOf("The app crashed", "The app used too much memory and was stopped", "The app froze and did not answer for 4 seconds"))
+        assertTrue(r.got, r.got in listOf("The app crashed", "Android stopped the app, perhaps because it used too much memory", "The app froze and did not answer for 4 seconds"))
         stillWorks()
     }
 
-    @Test fun aCrashFailsAndTheNextAppRuns() = runBlocking {
+    @Test fun aCrashFailsAndTheNextAppRuns(): Unit = runBlocking {
         driver.load(fixture("wrong.html"))
         val o = async { driver.run(Check("c", "check", steps = listOf(Wait(3000), ExpectVisible("add")))) }
         delay(1000)
         withContext(Dispatchers.Main) { web().loadUrl("chrome://crash") }
         o.await().fails(0, "The app keeps running", "The app crashed")
+        stillWorks()
+    }
+
+    /** Android stops pages when the phone is short of memory. terminate() ends the page in the same way, seen from the driver. */
+    @Test fun aPageStoppedByAndroidGetsOneMoreTry(): Unit = runBlocking {
+        fun stop() = screen.onActivity { WebViewCompat.getWebViewRenderProcess(web())!!.terminate() }
+        val check = Check("c", "check", steps = listOf(Wait(1500), ExpectVisible("add")))
+        driver.load(fixture("wrong.html"))
+        val once = async(Dispatchers.Default) { driver.run(check) }
+        delay(700); stop()
+        once.await().passes()
+        val twice = async(Dispatchers.Default) { driver.run(check) }
+        delay(700); stop()
+        delay(1700); stop()
+        twice.await().fails(0, "The app keeps running", "Android stopped the app, perhaps because it used too much memory")
         stillWorks()
     }
 
@@ -177,7 +198,7 @@ class WebAppDriverTest {
         val o = run(fixture("broken.html"), ExpectVisible("hello"))
         assertTrue(o.result.pass)
         assertEquals(2, o.consoleErrors.size)
-        assertEquals(listOf("Failed to load resource: the server responded with a status of 404 (Not in this app) (gone.js)"), run(page("<p data-testid=x>x</p><script src=gone.js></script>"), ExpectVisible("x")).consoleErrors)
+        assertEquals(listOf("The app asks for “gone.js”, a file it does not have."), run(page("<p data-testid=x>x</p><script src=gone.js></script>"), ExpectVisible("x")).consoleErrors)
         run(page("<p data-testid=x>x</p>"), ExpectVisible("x")).passes()
     }
 
@@ -198,18 +219,18 @@ class WebAppDriverTest {
                     }
                     loadUrl(site.url)
                 }
-                (driver.view as FrameLayout).addView(plain)
+                stage.addView(plain)
             }
             runBlocking { delay(1500); withContext(Dispatchers.Main) { plain.evaluateJavascript("document.querySelector('[data-testid=go]').click()", null) }; delay(4000) }
-            Log.i("TOLIX", "control heard ${ears.heard}")
+            note("control heard ${ears.heard}")
             assertTrue("${ears.heard}", ears.heard.containsAll(listOf("fetch", "xhr", "beacon", "socket", "image", "script", "style", "frame", "form", "ping", "preconnect", "prefetch", "worker", "workersocket", "framefetch", "udp")))
-            screen.onActivity { (driver.view as FrameLayout).removeView(plain); plain.destroy() }
+            screen.onActivity { stage.removeView(plain); plain.destroy() }
         }
         Ears().use { ears ->
             val o = run(ears.fill(fixture("network")), Tap("go"), Wait(4000), ExpectText("state", "tried 27"))
-            assertTrue("${o.result}", o.result.pass)
             assertEquals(emptySet<String>(), ears.heard.toSet())
-            Log.i("TOLIX", "driver errors ${o.consoleErrors.size}: ${o.consoleErrors.takeLast(4)}")
+            assertTrue("${o.result}", o.result.pass)
+            note("driver errors ${o.consoleErrors.size}: ${o.consoleErrors.takeLast(4)}")
             assertTrue(o.consoleErrors.isNotEmpty())
         }
     }
@@ -224,8 +245,7 @@ class WebAppDriverTest {
     }
 
     @Test fun motionSensorsAreOff() {
-        val o = run(page("<p data-testid=n>0</p><script>let n=0;addEventListener('devicemotion',()=>{n++;document.querySelector('p').textContent=n})</script>"), Wait(1500), ExpectText("n", "0"))
-        Log.i("TOLIX", "sensors ${o.consoleErrors}")
+        val o = run(page("<p data-testid=n>0</p><script>let n=0;addEventListener('devicemotion',()=>{n++;document.querySelector('p').textContent=n})</script>"), Wait(1500), ExpectNumber("n", 0.0))
         o.passes()
     }
 
@@ -250,7 +270,7 @@ class WebAppDriverTest {
 
     // ---- evidence ----
 
-    @Test fun screenshotShowsTheRealPixels() = runBlocking {
+    @Test fun screenshotShowsTheRealPixels(): Unit = runBlocking {
         driver.load(page("<style>body{margin:0;background:#c81e1e}</style>"))
         fun middle(b: ByteArray) = BitmapFactory.decodeByteArray(b, 0, b.size).let { assertTrue(it.width in 1..720); it[it.width / 2, it.height / 2] }
         fun near(c: Int) = assertArrayEquals(listOf(0xc8, 0x1e, 0x1e).map { it / 8 }.toIntArray(), listOf(c shr 16 and 255, c shr 8 and 255, c and 255).map { it / 8 }.toIntArray())
@@ -263,23 +283,38 @@ class WebAppDriverTest {
         stillWorks()
     }
 
-    @Test fun measures() = runBlocking {
+    @Test fun aComposeScreenCanShowHideAndShowIt(): Unit = runBlocking {
+        val shown = mutableStateOf(true)
+        screen.onActivity { it.setContent { if (shown.value) AndroidView({ driver.view }, Modifier.fillMaxSize()) } }
+        fun hosted(): Boolean { var h = false; screen.onActivity { h = web().isShown && stage.parent !== it.findViewById<ViewGroup>(android.R.id.content) }; return h }
+        stillWorks()
+        assertTrue(hosted())
+        screen.onActivity { shown.value = false }
+        delay(300)
+        run(fixture("wrong.html"), Type("amount", "10"), Tap("add"), ExpectNumber("share", 5.0)).passes() // behind the screen
+        screen.onActivity { shown.value = true }
+        delay(300)
+        assertTrue(hosted())
+        stillWorks()
+    }
+
+    @Test fun measures(): Unit = runBlocking {
         run(fixture("splitter"), Type("what", "Tea"), Type("amount", "30"), Tap("add"), ExpectNumber("share", 10.0)).passes()
         val m = driver.metrics()
-        Log.i("TOLIX", "$m")
+        note("$m")
         assertTrue("$m", m.loadMs in 1..8000 && m.frames!! > 0 && m.slowFrames!! in 0..m.frames!! && m.appPssKb!! > 10_000 && m.batteryTempC!! in 5f..60f && m.widthPx == web().width && m.heightPx == web().height)
         assertNull(m.jsHeapKb)
     }
 
     /** Not a limit, a record: the numbers go to the log with the phone's name. */
-    @Test fun speed() = runBlocking {
+    @Test fun speed(): Unit = runBlocking {
         val app = fixture("splitter").let { AppBundle(it.files + ("app.js" to it.files.getValue("app.js") + "\n" + "// filler to the size of a real app\n".repeat(1400))) }
-        Log.i("TOLIX", "app is ${app.files.values.sumOf { it.length }} characters")
+        note("app is ${app.files.values.sumOf { it.length }} characters")
         val steps = listOf(Type("what", "Tea"), Type("amount", "30"), Tap("add"), ExpectNumber("total", 30.0), ExpectNumber("share", 10.0), ExpectCount("item", 1))
         for (i in 1..6) {
             val t = System.nanoTime(); val l = driver.load(app); val t2 = System.nanoTime(); val o = driver.run(Check("c", "check", steps = steps)); val t3 = System.nanoTime()
             o.passes()
-            Log.i("TOLIX", "speed $i: page load ${l.loadMs} ms, load() ${(t2 - t) / 1_000_000} ms, run() with 6 steps ${(t3 - t2) / 1_000_000} ms")
+            note("speed $i: page load ${l.loadMs} ms, load() ${(t2 - t) / 1_000_000} ms, run() with 6 steps ${(t3 - t2) / 1_000_000} ms")
         }
     }
 }
