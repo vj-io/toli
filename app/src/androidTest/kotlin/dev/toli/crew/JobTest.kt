@@ -39,6 +39,8 @@ class JobTest {
             waitFor(120_000) { toli.state.value.brain is BrainUi.Ready }
             shot("home")
             ins.runOnMainSync { toli.ask(request) }
+            waitFor(5_000) { toli.state.value.job != null }
+            Log.i("ToliTest", "job ${toli.state.value.job!!.id}")
             val start = SystemClock.elapsedRealtime()
             var last = ""
             waitFor(args.getString("toliMinutes")?.toLong()?.times(60_000) ?: 900_000) {
