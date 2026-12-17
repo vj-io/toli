@@ -305,6 +305,27 @@ class OnePhoneTest {
         assertEquals("The total is right", a.events(job).all<JobEvent.Disputed>().single().reason)
     }
 
+    @Test fun `a check dropped on a finished app is dropped, and the app is tested on the rest`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script()); val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        val calls = model.asked.size
+        a.engine.dispute(job, "c2", "The total is wrong")
+        rig.until("tested again") { a.view(job).proofs.size == 2 }
+        val v = a.view(job)
+        assertEquals(listOf("Disputed", "Proved"), a.events(job).takeLast(2).names())
+        assertEquals(JobPhase.DONE, v.phase)
+        assertEquals(listOf("c1", "c3", "c4"), v.live.map { it.id })
+        assertEquals(v.live.map { it.id }, v.proofs.last().results.map { it.checkId })
+        assertTrue(a.state.checks(job).all { it.result?.pass == true }, "every check on the card has its result")
+        assertEquals(calls, model.asked.size, "no model is needed")
+        for (c in listOf("c1", "c3")) { a.engine.dispute(job, c, "wrong"); rig.until("dropped $c") { a.view(job).live.none { it.id == c } && a.view(job).proofs.last().results.none { it.checkId == c } } }
+        a.engine.dispute(job, "c4", "wrong")
+        rig.until("told why") { a.state.waiting[job] != null }
+        assertEquals(listOf("c4"), a.view(job).live.map { it.id }, "the last check of a finished app stays")
+        rig.checkLogs("a")
+    }
+
     @Test fun `a step that cannot be stored is not half there`() = runTest {
         val rig = Rig(this); val store = MemoryStore(); var full = true
         val a = rig.phone("a", ScriptModel("m", answer = script()), store = store)

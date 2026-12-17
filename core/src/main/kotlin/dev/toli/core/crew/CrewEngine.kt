@@ -248,6 +248,7 @@ class CrewEngine(
         if (attempt { append(wish.job, event, wish.at) }.onFailure { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() }.isFailure) return
         unstored -= wish.job
         paused -= wish.job
+        if (event is JobEvent.Disputed && views.getValue(wish.job).done != null) again += wish.job // The finished app is tested on what is left.
         interrupt(wish.job)
     }
 
