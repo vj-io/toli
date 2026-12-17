@@ -28,11 +28,12 @@ class HostileTest {
         fun bytes(vararg parts: Int) { val x = ByteBuffer.allocate(parts.size * 4); parts.forEach(x::putInt); wire.write(x) }
         fun data(lane: Int, at: Long, body: ByteBuffer.() -> Unit) = send(Frame.DATA) { put(lane.toByte()); putLong(at); body() }
 
-        /** True when the other side closes the connection soon. */
+        /** True when the other side closes the connection within a second. That is less than the silence limit. */
         fun refused(): Boolean {
-            raw.soTimeout = 1_500
-            return try { while (true) wire.read(b); @Suppress("UNREACHABLE_CODE") false }
-            catch (e: java.net.SocketTimeoutException) { false } catch (e: IOException) { true }
+            val end = System.nanoTime() + 1_000_000_000
+            raw.soTimeout = 1_000
+            return try { while (System.nanoTime() < end) wire.read(b); false }
+            catch (_: java.net.SocketTimeoutException) { false } catch (_: IOException) { true }
         }
 
         override fun close() = raw.close()

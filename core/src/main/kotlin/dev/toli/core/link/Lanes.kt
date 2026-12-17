@@ -58,7 +58,7 @@ internal class Outgoing(private val most: Long, private val delayNs: Long) {
     private var window = WINDOW_MIN
     private var probe = -1L
     private var probeTime = 0L
-    private var held = false // the window, not the sender, was the limit
+    private var probeBytes = 0L
 
     val waiting get() = minOf(end, limit, acked + window) - sent
 
@@ -72,7 +72,6 @@ internal class Outgoing(private val most: Long, private val delayNs: Long) {
 
     /** Adds one frame with up to [cap] bytes to [b]. */
     fun take(b: ByteBuffer, lane: Int, cap: Int, now: Long) {
-        if (end > acked + window) held = true
         val n = minOf(waiting, (b.remaining() - DATA_HEAD).toLong(), cap.toLong()).toInt()
         if (n <= 0) return
         b.frame(Frame.DATA) {
@@ -88,7 +87,7 @@ internal class Outgoing(private val most: Long, private val delayNs: Long) {
                 if (from + k == m.size) { atStart += m.size; at++ }
             }
         }
-        if (probe < 0) { probe = sent; probeTime = now }
+        if (probe < 0) { probe = sent; probeTime = now; probeBytes = sent - acked }
     }
 
     /** The peer has everything before [got] and takes bytes up to [newLimit]. */
@@ -98,11 +97,11 @@ internal class Outgoing(private val most: Long, private val delayNs: Long) {
         if (got <= acked) return
         acked = got
         if (probe in 0..acked) {
-            val took = now - probeTime
-            if (took > delayNs) window = maxOf(WINDOW_MIN, (window.toDouble() * delayNs / took).toLong())
-            else if (held) window = minOf(CREDIT, window * 2)
+            val took = (now - probeTime).coerceAtLeast(1)
+            val fits = (probeBytes.toDouble() * delayNs / took).toLong()
+            // A quick answer to a few bytes says little about the path, so it never shrinks the window.
+            window = (if (took > delayNs) fits else maxOf(window, fits)).coerceIn(WINDOW_MIN, CREDIT)
             probe = -1
-            held = false
         }
         while (queue.isNotEmpty() && start + queue.first().size <= acked) { start += queue.removeFirst().size; at-- }
         if (sent < acked) rewind()
@@ -126,18 +125,22 @@ internal class Incoming {
         private set
     /** Bytes of whole messages that wait for the collector. */
     val unread = AtomicLong()
-    val limit get() = got - unread.get() + CREDIT
+    /** The peer may send bytes before this position. Never goes back, because the peer may already have used it. */
+    @Volatile private var granted = CREDIT
 
     private val head = ByteBuffer.allocate(MESSAGE_HEAD)
     private var type: Byte = 0
     private var text: ByteBuffer? = null
     private var blob: ByteBuffer? = null
 
+    /** The limit to put into the next ack. Guarded by the session's lock. */
+    fun grant(): Long = maxOf(granted, got - unread.get() + CREDIT).also { granted = it }
+
     /** Takes the new part of [b], which starts at [position], and calls [done] for each message it completes. */
     fun feed(position: Long, b: ByteBuffer, done: (type: Byte, text: ByteArray, blob: ByteArray?, size: Int) -> Unit) {
         val known = got - position
         if (position < 0 || known < 0) throw ProtocolException("Gap in a lane")
-        if (position + b.remaining() > limit) throw ProtocolException("More than the agreed credit")
+        if (position + b.remaining() > granted) throw ProtocolException("More than the agreed credit")
         if (known >= b.remaining()) return
         b.position(b.position() + known.toInt())
         val fresh = b.remaining()

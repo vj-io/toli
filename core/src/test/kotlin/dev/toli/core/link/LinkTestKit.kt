@@ -138,7 +138,8 @@ class Proxy(private val target: Int) : AutoCloseable {
                     while (stalled && !from.isClosed) Thread.sleep(2)
                     val rate = bytesPerSecond
                     if (rate > 0) {
-                        free = maxOf(free, System.nanoTime()) + piece.bytes.size * 1_000_000_000L / rate
+                        free = maxOf(free, System.nanoTime() - 5_000_000) + // sleep is late by a little; catch up
+                            piece.bytes.size * 1_000_000_000L / rate
                         if (free - System.nanoTime() > 2_000_000) sleepUntil(free)
                     }
                     to.getOutputStream().write(piece.bytes)

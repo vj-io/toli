@@ -74,9 +74,9 @@ class LinkEngine(
     internal val waitNs = waitMs * 1_000_000
     internal val bulkDelayNs = bulkDelayMs * 1_000_000
 
-    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    /** For blocking sockets: two threads per path and one per unfinished handshake. */
-    internal val io = Dispatchers.IO.limitedParallelism(256)
+    /** Blocking sockets take two threads per path and one per unfinished handshake. Heartbeats run here too, because other work in the app may fill Dispatchers.Default. */
+    private val io = Dispatchers.IO.limitedParallelism(256)
+    internal val scope = CoroutineScope(SupervisorJob() + io)
     private val doors = SupervisorJob(scope.coroutineContext[Job])
     private val tls = Tls(identity)
     private val sessions = ConcurrentHashMap<NodeId, Session>()
@@ -137,7 +137,7 @@ class LinkEngine(
     // Paths
 
     /** Cancelling the returned job closes [server]. */
-    override fun accept(server: ServerSocket, kind: PathKind): Job = scope.launch(io + doors) {
+    override fun accept(server: ServerSocket, kind: PathKind): Job = scope.launch(doors) {
         val closer = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { server.close() } }
         while (isActive && !server.isClosed) {
             val raw = try { server.accept() } catch (_: IOException) { delay(50); continue } // closed, or out of file handles for now
@@ -145,7 +145,7 @@ class LinkEngine(
                 strangers += raw
                 if (strangers.size > MAX_STRANGERS) strangers.removeFirst().close()
             }
-            scope.launch(io) { runCatching { welcome(raw) } }
+            scope.launch { runCatching { welcome(raw) } }
         }
         closer.cancel()
     }
@@ -245,7 +245,7 @@ class LinkEngine(
     /** Runs blocking socket work. Closes the socket when time is up or the caller is cancelled, which ends the work. */
     private suspend fun <T> limited(raw: Socket, ms: Long, work: () -> T): T = withContext(io) {
         var done = false
-        val guard = launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { try { delay(ms) } finally { if (!done) raw.close() } }
+        val guard = launch(start = CoroutineStart.UNDISPATCHED) { try { delay(ms) } finally { if (!done) raw.close() } }
         try { work().also { done = true } } finally { guard.cancel() }
     }
 

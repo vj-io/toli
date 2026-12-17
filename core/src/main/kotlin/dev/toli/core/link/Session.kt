@@ -108,8 +108,8 @@ internal class Session(val node: NodeId, private var name: String, private val e
             if (twins.size >= PATHS_PER_KIND) lose(twins.minBy { it.heardAt })
             Path(wire, kind, lock.newCondition(), now, engine.pingNs).also { paths += it; choose() }
         }
-        engine.scope.launch(engine.io) { read(p) }
-        engine.scope.launch(engine.io) { write(p) }
+        engine.scope.launch { read(p) }
+        engine.scope.launch { write(p) }
         return true
     }
 
@@ -171,7 +171,7 @@ internal class Session(val node: NodeId, private var name: String, private val e
         val (small, bulk) = outs
         val bulkWaits = !ended && bulk.waiting > 0
         if (ackDue || (unacked > 0 && (bulkWaits || small.waiting > 0))) {
-            b.frame(Frame.ACK) { ins.forEach { putLong(it.got).putLong(it.limit) } }
+            b.frame(Frame.ACK) { ins.forEach { putLong(it.got).putLong(it.grant()) } }
             ackDue = false
             unacked = 0
         }
