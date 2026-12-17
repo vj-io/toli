@@ -4,8 +4,10 @@ import android.app.ActivityManager
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.toli.crew.ServiceRule
 import dev.toli.crew.Toli
 import dev.toli.crew.link.LinkService
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,5 +42,12 @@ class AloneServiceTest {
         repeat(3) { LinkService.show(context, "Phone B", false); controller.leaveCrew() }
         SystemClock.sleep(3_000)
         until("gone") { foreground() == null }
+    }
+
+    /** The notification ends when the others leave and no job runs, but the first empty value leaves alone a service that Android restarted for a crew. */
+    @Test fun theNoticeEndsOnlyAfterItWasShown() {
+        val rule = ServiceRule()
+        val steps = listOf("" to false, "Phone B" to false, "" to false, "" to false, "" to true, "" to false, "Phone B" to true, "" to true, "" to false)
+        assertEquals(listOf(null, true, false, null, true, false, true, true, false), steps.map { (names, working) -> rule.next(names, working) })
     }
 }

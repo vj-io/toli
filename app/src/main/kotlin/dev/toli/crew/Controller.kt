@@ -120,11 +120,14 @@ class Controller(private val app: Application, private val foreground: () -> Boo
                 .distinctUntilChanged().collect { if (it.members.size > 1) connector.use(it) }
         }
         scope.launch { // The service keeps Toli alive while a crew is together, and also while a job runs on this phone alone.
-            var alone = false
+            val rule = ServiceRule()
             engine.state.map { e -> e.phones.drop(1).joinToString { it.name } to e.jobs.values.any { !it.over && it.id !in e.waiting } }
                 .distinctUntilChanged().collect { (names, working) ->
-                    if (names.isNotEmpty() || working) { alone = names.isEmpty(); runCatching { LinkService.show(app, names, working) } }
-                    else if (alone) { alone = false; endService() }
+                    when (rule.next(names, working)) {
+                        true -> runCatching { LinkService.show(app, names, working) }
+                        false -> endService()
+                        null -> Unit
+                    }
                 }
         }
         resumeCrew()
@@ -286,4 +289,16 @@ private class Traced(private val link: CrewLink) : CrewLink by link {
     }
 
     private fun kind(m: CrewMsg) = "${m::class.simpleName} ${(m as? CrewMsg.Request)?.id?.takeLast(4) ?: (m as? CrewMsg.Reply)?.re?.takeLast(4) ?: ""}"
+}
+
+/** Decides the notification as the crew and the jobs of this phone change. It ends only after it was shown, so that the first empty value does not stop a service that Android restarted to resume a crew. */
+internal class ServiceRule {
+    private var shown = false
+
+    /** True: show it with these names. False: end it. Null: leave it as it is. */
+    fun next(names: String, working: Boolean): Boolean? = when {
+        names.isNotEmpty() || working -> true.also { shown = true }
+        shown -> false.also { shown = false }
+        else -> null
+    }
 }
