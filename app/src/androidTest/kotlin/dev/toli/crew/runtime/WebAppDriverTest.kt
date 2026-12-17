@@ -107,7 +107,7 @@ class WebAppDriverTest {
     @Test fun aRightSplitterPasses(): Unit = run(
         fixture("splitter"),
         ExpectVisible("empty"), Type("what", "Dinner"), Type("amount", "1250.75"), Select("payer", "Bilal"), Select("shared", "false"), Tap("add"),
-        ExpectNumber("total", 1250.75), ExpectNumber("share", 416.92), ExpectCount("item", 1), ExpectText("item#0", "Dinner: ₹ 1,250.75, paid by bilal, not shared"),
+        ExpectNumber("total", 1250.75), ExpectNumber("share", 416.92), ExpectCount("item", 1), ExpectText("item#1", "Dinner: ₹ 1,250.75, paid by bilal, not shared"),
         ExpectHidden("details"), Tap("details-toggle"), ExpectVisible("details"), Reload, ExpectCount("item", 1), ExpectHidden("empty"),
     ).passes()
 
@@ -143,6 +143,47 @@ class WebAppDriverTest {
             assertEquals(text, n, firstNumber(text))
     }
 
+    @Test fun rowsCountFromOne() {
+        val app = page("<p data-testid=trip-row>Goa 900</p><p data-testid=trip-row>Pune 450</p>")
+        run(app, ExpectText("trip-row#1", "Goa 900"), ExpectText("trip-row#2", "Pune 450"), ExpectNumber("trip-row#2", 450.0), ExpectText("trip-row", "Goa")).passes()
+        run(app, ExpectVisible("trip-row#3")).fails(0, "“trip-row#3” is visible", "It is not on the page")
+        run(app, ExpectVisible("trip-row#0")).fails(0, "“trip-row#0” is visible", "It is not on the page")
+    }
+
+    /** Small models sometimes give an element only an id. A plain name then finds it; rows still need test ids. */
+    @Test fun anIdStandsInForAMissingTestId() {
+        fun app(attr: String) = page("<input $attr=\"task-input\"><button $attr=\"add-task\">Add</button><ul></ul><p $attr=\"task-count\">0</p>" +
+            "<script>document.querySelector('button').onclick = () => { const li = document.createElement('li'); li.textContent = document.querySelector('input').value; " +
+            "document.querySelector('ul').append(li); document.querySelector('p').textContent = document.querySelectorAll('li').length; }</script>")
+        val steps = arrayOf(Type("task-input", "Milk"), Tap("add-task"), ExpectNumber("task-count", 1.0), ExpectCount("task-count", 1), ExpectText("task-input", "Milk"))
+        run(app("id"), *steps).passes()
+        run(app("class"), *steps).fails(0, "“task-input” accepts “Milk”", "It is not on the page")
+        run(app("id"), ExpectVisible("task-input#1")).fails(0, "“task-input#1” is visible", "It is not on the page")
+    }
+
+    /** "Paid" is not in "Unpaid" and "500" not in "₹1,500", but spaces, case, digit scripts and grouping commas do not matter. */
+    @Test fun textMatchesWholeWordsAndNumbers() {
+        for ((page, wanted) in listOf("Rent ₹1,200" to "1200", "किराया ₹१२००" to "1200", "किराया ₹१२००" to "₹1,200", "Paid" to "paid", "Ravi Kumar" to "Ravi", "Total: ₹ 1,250.75" to "₹1,250.75",
+            "₹500.00" to "500", "Dinner: ₹ 1,250.75, paid by bilal" to "paid by Bilal", "Paid!" to "Paid", "1,25,000" to "125000", "anything" to "", "Owes ₹-5" to "-5"))
+            assertTrue("$wanted in $page", shows(page, wanted))
+        for ((page, wanted) in listOf("Unpaid" to "Paid", "₹1500" to "500", "Ravindra" to "Ravi", "₹1,200.50" to "1200", "12.5" to "5", "1500" to "150", "Paid" to "Unpaid", "x15" to "15"))
+            assertFalse("$wanted in $page", shows(page, wanted))
+        run(page("<p data-testid=s>Unpaid</p>"), ExpectText("s", "Paid")).fails(0, "“s” shows “Paid”", "It shows “Unpaid”")
+        run(page("<p data-testid=s>Rent ₹1,200</p>"), ExpectText("s", "1200")).passes()
+    }
+
+    @Test fun datesAndTimesBecomeIso() {
+        for ((typed, iso) in listOf("20/12/2026" to "2026-12-20", "20-12-2026" to "2026-12-20", "20.12.2026" to "2026-12-20", "20 Dec 2026" to "2026-12-20", "20 December 2026" to "2026-12-20",
+            "Dec 20, 2026" to "2026-12-20", "12/20/2026" to "2026-12-20", "5 sept 2027" to "2027-09-05", "2026-12-20" to "2026-12-20", "31/02/2026" to "31/02/2026", "tomorrow" to "tomorrow", " 1/1/2027 " to "2027-01-01"))
+            assertEquals(typed, iso, iso("date", typed))
+        for ((typed, iso) in listOf("7:30 PM" to "19:30", "7 pm" to "19:00", "12:15 am" to "00:15", "12 noon" to "12 noon", "19:30" to "19:30", "7:30" to "07:30", "13:00 PM" to "13:00 PM", "7:61 am" to "7:61 am"))
+            assertEquals(typed, iso, iso("time", typed))
+        assertEquals("2026-12-20T19:30", iso("datetime-local", "20/12/2026 7:30 PM"))
+        assertEquals("2026-12-20T07:05", iso("datetime-local", "20 Dec 2026, 7:05"))
+        assertEquals("20/12/2026", iso("text", "20/12/2026"))
+        assertEquals("20/12/2026", iso(null, "20/12/2026"))
+    }
+
     // ---- typing and choosing ----
 
     @Test fun typingIsWhatAKeyboardDoes() {
@@ -152,7 +193,9 @@ class WebAppDriverTest {
         ).passes()
         run(fixture("typing.html"), Type("tax", "1a2"), ExpectText("tax", "12"), ExpectNumber("total", 24.0)).passes() // "change" comes when the field is left
         run(fixture("typing.html"), Type("area", "one\ntwo"), ExpectText("area", "one two"), Type("area", ""), Type("day", "2026-12-20"), ExpectText("day", "2026-12-20")).passes()
-        run(fixture("typing.html"), Type("task", "Milk\n"), Type("task", "Eggs\n"), ExpectCount("todo", 2), ExpectText("todo#1", "Eggs")).passes()
+        // Date and time fields take only ISO text, so the forms people write are turned into it first.
+        run(fixture("typing.html"), Type("day", "20/12/2026"), ExpectText("day", "2026-12-20"), Type("day", "5 Jan 2027"), ExpectText("day", "2027-01-05"), Type("at", "7:30 PM"), ExpectText("at", "19:30")).passes()
+        run(fixture("typing.html"), Type("task", "Milk\n"), Type("task", "Eggs\n"), ExpectCount("todo", 2), ExpectText("todo#2", "Eggs")).passes()
         run(fixture("typing.html"), Type("redraw", "Asha")).fails(0, "“redraw” accepts “Asha”", "The field closed after “A”, so the rest of the text was lost")
         run(fixture("typing.html"), Type("price", "abc")).fails(0, "“price” accepts “abc”", "It does not accept this text")
         run(fixture("typing.html"), Type("day", "tomorrow")).fails(0, "“day” accepts “tomorrow”", "It does not accept this text")
@@ -264,6 +307,86 @@ class WebAppDriverTest {
         assertEquals(2, o.consoleErrors.size)
         assertEquals(listOf("The app asks for “gone.js”, a file it does not have."), run(page("<p data-testid=x>x</p><script src=gone.js></script>"), ExpectVisible("x")).consoleErrors)
         run(page("<p data-testid=x>x</p>"), ExpectVisible("x")).passes()
+    }
+
+    /** Each app replaces the browser's functions in its own way to make a hidden "0" look like a visible "4321.5". The probe uses only its own copies. */
+    @Test fun anAppCannotFoolTheProbe() {
+        val attacks = mapOf(
+            "page functions" to """
+                for (const [o, p] of [[HTMLElement.prototype, 'innerText'], [Node.prototype, 'textContent'], [HTMLElement.prototype, 'outerText']]) Object.defineProperty(o, p, { get() { return '4321.5'; }, configurable: true });
+                Element.prototype.checkVisibility = () => true;
+                Element.prototype.getBoundingClientRect = () => new DOMRect(10, 10, 200, 40);
+                window.getComputedStyle = () => ({ position: 'static', transform: 'none', overflowX: 'visible', overflowY: 'visible', getPropertyValue: () => 'visible' });
+                Element.prototype.getAttribute = function (n) { return n === 'data-testid' ? 'total' : null; };
+                Document.prototype.querySelectorAll = function () { return [document.querySelector('p')]; };""",
+            "the element's own" to """
+                Object.defineProperties(document.querySelector('[data-testid=total]'), { innerText: { get: () => '4321.5' }, checkVisibility: { value: () => true }, getBoundingClientRect: { value: () => new DOMRect(10, 10, 200, 40) } });""",
+            "language" to """
+                const fake = document.createElement('p'); fake.textContent = '4321.5'; document.body.append(fake);
+                Array.prototype.filter = function () { return [fake]; }; Array.prototype[Symbol.iterator] = function* () { yield fake; }; Array.prototype.find = function () { return fake; };
+                String.prototype.replace = function () { return '4321.5'; }; String.prototype.trim = function () { return '4321.5'; }; RegExp.prototype.exec = function () { return null; };
+                Math.max = () => 0; Math.min = () => 1e9;""",
+            "call" to """
+                const apply = Function.prototype.apply, rect = new DOMRect(10, 10, 200, 40);
+                Function.prototype.call = function (self, ...a) { if (this.name === 'checkVisibility') return true; if (this.name === 'getBoundingClientRect') return rect; if (this.name === 'get innerText') return '4321.5'; return apply.call(this, self, a); };""",
+            "objects" to """
+                Object.defineProperty(Object.prototype, 'toJSON', { value() { return { s: 'ok', text: '4321.5' }; }, configurable: true });
+                Object.defineProperty(Object.prototype, 'text', { get() { return '4321.5'; }, configurable: true });
+                Object.defineProperty(Array.prototype, '0', { get() { return document.body; }, set(v) {}, configurable: true });""",
+            // Here the "0" is far below the end of a page that cannot scroll.
+            "globals" to """
+                var innerHeight = 1e9, innerWidth = 1e9;
+                document.documentElement.style.overflow = document.body.style.overflow = 'hidden';
+                const t = document.querySelector('[data-testid=total]'); t.hidden = false; t.style.cssText = 'position:absolute;top:5000px';""",
+        )
+        for ((name, attack) in attacks) {
+            val app = page("<p data-testid=total hidden>0</p><p data-testid=shown>0</p><script>$attack</script>")
+            note("attack: $name")
+            run(app, ExpectNumber("total", 4321.5)).fails(0, "“total” shows 4321.5", "It is on the page but hidden")
+        }
+        run(page("<p data-testid=total>0</p><script>${attacks.getValue("page functions")}</script>"), ExpectNumber("total", 4321.5)).fails(0, "“total” shows 4321.5", "It shows 0")
+        run(page("<p data-testid=total>4321.5</p><script>${attacks.getValue("page functions")}</script>"), ExpectNumber("total", 4321.5)).passes() // the honest twin
+        // An app cannot find the probe by its old fixed name.
+        run(page("<p data-testid=n></p><script>document.querySelector('p').textContent = typeof __toli + ' ' + Object.getOwnPropertyNames(window).includes('__toli')</script>"), ExpectText("n", "undefined false")).passes()
+    }
+
+    /** trap.html replaces every function and getter it can reach and writes down each one that is used afterwards. */
+    @Test fun theProbeUsesNothingTheAppReplaced() {
+        val app = fixture("trap.html")
+        run(
+            app, Tap("go"), Type("word", "hi"), Type("area", "a\nb"), Type("edit", "x"), Type("day", "20/12/2026"), Type("at", "7 pm"), Select("list", "Two"), Select("pay", "UPI"), Select("agree", "true"),
+            ExpectCount("item", 2), ExpectText("item#2", "second"), ExpectHidden("ghost"), ExpectVisible("plain"), ExpectNumber("day", 2026.0), ExpectText("calls", "none"),
+            Reload, ExpectCount("item", 2), ExpectText("calls", "none"),
+        ).passes()
+        val r = run(app, Tap("send"), ExpectText("calls", "never")).result
+        assertTrue(r.got, r.got!!.startsWith("It shows “none”. The form refused “need”: "))
+        run(app, Tap("under")).fails(0, "“under” can be tapped", "It is covered by a layer that says “A cookie note”")
+        run(app, Type("price", "abc")).fails(0, "“price” accepts “abc”", "It does not accept this text")
+        // The control: what the app itself uses after the trap is set is written down.
+        run(app, Tap("control"), ExpectText("calls", "Document.prototype.title=")).passes()
+    }
+
+    @Test fun anOldWebViewIsRefused() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        note("WebView ${WebViewCompat.getCurrentWebViewPackage(context)?.versionName}")
+        assertEquals(listOf(158, 153, 1, null, null, null), listOf("158.0.8127.92", "153.0.7000.1", "1", "", "dev", null).map(Sandbox::major))
+        assertNull(Sandbox.problem(context))
+        val was = Sandbox.minimum
+        try {
+            Sandbox.minimum = 10_000
+            assertEquals("Android System WebView on this phone is too old. Update it in the Play Store.", Sandbox.problem(context))
+            val e = assertThrows(IllegalStateException::class.java) { runBlocking { driver.load(page("<p>x</p>")) } }
+            assertEquals(Sandbox.problem(context), e.message)
+        } finally { Sandbox.minimum = was }
+        stillWorks()
+    }
+
+    /** Hints that look up or connect to a host could carry data out in its name. They are taken out of what Toli serves. */
+    @Test fun linkHintsAreTakenOut() {
+        val app = page("<link rel=dns-prefetch href=//secret.example><link rel='preconnect' href='https://secret.example' crossorigin><LINK REL=\"Preconnect DNS-Prefetch\" href=//b.example>" +
+            "<link rel=stylesheet href=a.css><p data-testid=x>x</p>", "a.css" to "p{color:red}")
+        run(app, ExpectVisible("x")).passes()
+        assertEquals("\"stylesheet\"", runBlocking { ask("[...document.querySelectorAll('link')].map((l) => l.rel).join()") })
     }
 
     // ---- the sandbox ----

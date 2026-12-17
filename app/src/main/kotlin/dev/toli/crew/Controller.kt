@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -35,6 +34,7 @@ import dev.toli.crew.model.Brains
 import dev.toli.crew.runtime.RunActivity
 import dev.toli.crew.runtime.WebAppDriver
 import dev.toli.crew.runtime.exportHtml
+import dev.toli.crew.runtime.picture
 import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.CrewUiState
 import dev.toli.crew.ui.Ink
@@ -116,9 +116,13 @@ class Controller(private val app: Application, private val foreground: () -> Boo
             engine.state.map { CrewMsg.Roster(it.term, it.lead, it.members, it.phones.associate { p -> p.node to p.roles }) }
                 .distinctUntilChanged().collect { if (it.members.size > 1) connector.use(it) }
         }
-        scope.launch {
+        scope.launch { // The service keeps Toli alive while a crew is together, and also while a job runs on this phone alone.
+            var alone = false
             engine.state.map { e -> e.phones.drop(1).joinToString { it.name } to e.jobs.values.any { !it.over && it.id !in e.waiting } }
-                .distinctUntilChanged().collect { (names, working) -> if (names.isNotEmpty()) runCatching { LinkService.show(app, names, working) } }
+                .distinctUntilChanged().collect { (names, working) ->
+                    if (names.isNotEmpty() || working) { alone = names.isEmpty(); runCatching { LinkService.show(app, names, working) } }
+                    else if (alone) { alone = false; LinkService.stop(app) }
+                }
         }
         resumeCrew()
     }
@@ -142,7 +146,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private fun onJob(act: (String) -> Unit) { local.value.open?.let { local.update { l -> l.copy(replay = null) }; act(it) } }
     private fun languageOf(text: String) = if (isDevanagari(text)) "hi" else "en"
 
-    suspend fun shot(hash: Hash): ImageBitmap? = engine.blob(hash)?.let { withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+    suspend fun shot(hash: Hash): ImageBitmap? = engine.blob(hash)?.let { withContext(Dispatchers.Default) { picture(it)?.asImageBitmap() } }
 
     // ---- Finished apps ----
 

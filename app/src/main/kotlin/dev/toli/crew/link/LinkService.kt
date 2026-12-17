@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
+import dev.toli.crew.R
 
 /**
  * Keeps Toli alive while a crew is together. The notification names the crew and has "Leave".
@@ -70,12 +71,13 @@ class LinkService : Service() {
         val open = packageManager.getLaunchIntentForPackage(packageName)
             ?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
         val leave = PendingIntent.getService(this, 1, Intent(this, LinkService::class.java).setAction(LEAVE), PendingIntent.FLAG_IMMUTABLE)
+        // Without a crew the service only keeps a job of this phone alive, so there is nothing to leave.
+        val alone = crew.isEmpty()
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-            .setContentTitle("In a crew with $crew")
-            .setContentText(if (working) "Working on a job" else "Linked and waiting")
+            .setContentTitle(if (alone) getString(R.string.link_working_alone) else "In a crew with $crew")
+            .apply { if (!alone) setContentText(if (working) "Working on a job" else "Linked and waiting").addAction(Notification.Action.Builder(null, "Leave", leave).build()) }
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Leave", leave).build())
             .setOngoing(true).setOnlyAlertOnce(true).build()
     }
 

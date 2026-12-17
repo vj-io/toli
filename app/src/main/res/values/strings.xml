@@ -286,4 +286,5 @@
     <string name="log_lead">%1$s took over from %2$s.</string>
     <string name="log_done">Done. Version %1$s is proven.</string>
     <string name="log_stopped">Stopped. %1$s</string>
+    <string name="link_working_alone">Working on a job</string>
 </resources>

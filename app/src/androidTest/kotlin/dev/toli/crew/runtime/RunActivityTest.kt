@@ -167,6 +167,16 @@ class RunActivityTest {
         until("closed") { s.state == Lifecycle.State.DESTROYED }
     }
 
+    /** On a phone whose WebView lacks a wall, "Open app" says how to update it instead of crashing. */
+    @Test fun anOldWebViewIsNamedNotACrash() {
+        val was = Sandbox.minimum
+        try {
+            Sandbox.minimum = 10_000
+            launchRun("old", "Old", counter).use { s -> until("closed") { s.state == Lifecycle.State.DESTROYED } }
+        } finally { Sandbox.minimum = was }
+        launchRun("old", "Old", counter).use { s -> until("open") { s.ask(text) != "null" } } // the control: the same app opens on this phone
+    }
+
     @Test fun exportRunsAsOneFile() {
         val app = AppBundle(mapOf(
             "index.html" to "<!DOCTYPE html><html><head><title>T</title><link rel='stylesheet' href='css/a.css'><script defer src=\"late.js\"></script></head><body><img src='pic.svg'><p>₹</p><script type=\"module\" src=\"./main.js\"></script></body></html>",

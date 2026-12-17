@@ -286,7 +286,7 @@ class WebAppDriver(context: Context) : AppDriver {
         }
         page.web.pretendFocus()
         while (true) {
-            val o = page.js("__toli.opened()") as? JsonObject
+            val o = page.toli("opened()") as? JsonObject
             val ms = o?.double("ms") ?: 0.0
             if (o?.text("host") == page.site?.host && ms > 0) return ms.roundToInt().toLong()
             if (SystemClock.elapsedRealtime() > end) throw Broken(NEVER_OPENED)
@@ -299,23 +299,23 @@ class WebAppDriver(context: Context) : AppDriver {
     private suspend fun perform(step: Step) {
         val page = page()
         when (step) {
-            is Step.Tap -> tap(page, step, "__toli.point(${step.target.js()})")
+            is Step.Tap -> tap(page, step, "point(${step.target.js()})")
             is Step.Type -> type(page, step)
-            is Step.Select -> tap(page, step, "__toli.choose(${step.target.js()},${step.value.js()})")
+            is Step.Select -> tap(page, step, "choose(${step.target.js()},${step.value.js()})")
             is Step.Wait -> { delay(step.ms.coerceIn(0, MAX_WAIT).toLong()); page.js("1") }
             Step.Reload -> settle(page) { page.web.reload() }
-            is Step.ExpectText -> read(page, step) { if (step.contains.loose() in it.loose()) null else showing(it) }
+            is Step.ExpectText -> read(page, step) { if (shows(it, step.contains)) null else showing(it) }
             is Step.ExpectNumber -> read(page, step) {
                 val n = firstNumber(it)
                 if (n == null) showing(it) + ", which has no number in it" else if (abs(n - step.value) <= step.tolerance + 1e-9) null else showing(it, n)
             }
             is Step.ExpectVisible -> read(page, step) { null }
             is Step.ExpectHidden -> expect(page, step) {
-                val o = page.js("__toli.read(${step.target.js()})") as? JsonObject
+                val o = page.toli("read(${step.target.js()})") as? JsonObject
                 if (o == null || o.text("s") == "loading") NO_ANSWER else if (o.text("s") == "ok") "It is still visible" else null
             }
             is Step.ExpectCount -> expect(page, step) {
-                val n = (page.js("__toli.count(${step.target.js()})") as? JsonPrimitive)?.intOrNull
+                val n = (page.toli("count(${step.target.js()})") as? JsonPrimitive)?.intOrNull
                 if (n == null) NO_ANSWER else if (n == step.count) null else "It shows $n"
             }
         }
@@ -328,7 +328,7 @@ class WebAppDriver(context: Context) : AppDriver {
     }
 
     private suspend fun read(page: Page, step: Step, wrong: (String) -> String?) = expect(page, step) {
-        val o = page.js("__toli.read(${step.target().js()})") as? JsonObject
+        val o = page.toli("read(${step.target().js()})") as? JsonObject
         if (o?.text("s") == "ok") wrong(o.text("text").orEmpty()) else trouble(o)
     }
 
@@ -341,22 +341,22 @@ class WebAppDriver(context: Context) : AppDriver {
             val got = wrong() ?: return
             val spent = SystemClock.elapsedRealtime() - start
             if (spent > STEP_LIMIT) {
-                val why = (page.js("__toli.refused()") as? JsonPrimitive)?.contentOrNull.orEmpty()
+                val why = (page.toli("refused()") as? JsonPrimitive)?.contentOrNull.orEmpty()
                 throw Failed(step.goal(), if (why.isEmpty()) got else "$got. $why")
             }
             // Some apps work out the result only when a field is left. A person would tap somewhere else by now.
-            if (!left && spent > STEP_LIMIT / 3) { left = true; page.js("__toli.leave()") }
+            if (!left && spent > STEP_LIMIT / 3) { left = true; page.toli("leave()") }
             delay(POLL)
         }
     }
 
-    /** Waits until [ask] gives a place that can be touched and that has stopped moving, then touches it. */
+    /** Waits until the probe's answer to [ask] gives a place that can be touched and that has stopped moving, then touches it. */
     private suspend fun tap(page: Page, step: Step, ask: String): JsonObject {
         val start = SystemClock.elapsedRealtime()
         var last: JsonObject? = null
         while (true) {
             page.popup?.let { throw Failed(step.goal(), it) }
-            val o = page.js(ask) as? JsonObject
+            val o = page.toli(ask) as? JsonObject
             val s = o?.text("s")
             if (s == "done") return o
             if (s == "ok") {
@@ -372,7 +372,7 @@ class WebAppDriver(context: Context) : AppDriver {
     private suspend fun touch(page: Page, step: Step, fx: Double, fy: Double) {
         val web = page.web
         val x = (fx * web.width).toFloat(); val y = (fy * web.height).toFloat()
-        val before = page.js("__toli.state()") as? JsonObject
+        val before = page.toli("state()") as? JsonObject
         box.ring(web.left + x, web.top + y)
         val down = SystemClock.uptimeMillis()
         web.finger(MotionEvent.ACTION_DOWN, down, x, y)
@@ -381,7 +381,7 @@ class WebAppDriver(context: Context) : AppDriver {
         // The next step must see what this touch did, so wait until the page has handled it. A page that is stuck fails here.
         val start = SystemClock.elapsedRealtime()
         while (true) {
-            val now = page.js("__toli.state()") as? JsonObject
+            val now = page.toli("state()") as? JsonObject
             val fresh = now?.double("boot") != before?.double("boot")
             if (fresh || now?.double("clicks") != before?.double("clicks")) return
             val touched = now?.double("touches") != before?.double("touches")
@@ -394,24 +394,24 @@ class WebAppDriver(context: Context) : AppDriver {
 
     private suspend fun type(page: Page, step: Step.Type) {
         val target = step.target.js()
-        val f = tap(page, step, "__toli.field($target)")
+        val f = tap(page, step, "field($target)")
         if (f["picker"] == JsonPrimitive(true)) {
-            val v = (page.js("__toli.pick($target,${step.text.js()})") as? JsonObject)?.text("value")
+            val v = (page.toli("pick($target,${iso(f.text("type"), step.text).js()})") as? JsonObject)?.text("value")
             if (v.isNullOrEmpty() && step.text.isNotEmpty()) throw Failed(step.goal(), "It does not accept this text")
             return
         }
         val enter = step.text.endsWith("\n") && f["lines"] != JsonPrimitive(true)
         val text = if (enter) step.text.trimEnd('\n') else step.text
-        page.js("__toli.type($target,${text.js()})")
+        page.toli("type($target,${text.js()})")
         val t = withTimeoutOrNull(STEP_LIMIT) {
             var r: JsonObject? = null
-            while (r == null) { r = page.js("__toli.typed()") as? JsonObject; if (r == null) delay(FRAME) }
+            while (r == null) { r = page.toli("typed()") as? JsonObject; if (r == null) delay(FRAME) }
             r
         } ?: throw Failed(step.goal(), "It does not take any text")
         if (t["lost"] == JsonPrimitive(true)) throw Failed(step.goal(), "The field closed after ${t.text("done").orEmpty().quoted()}, so the rest of the text was lost")
         if (text.isNotBlank() && t.text("value").isNullOrEmpty()) {
             // Either the app took the text away at once, or the field refuses it.
-            if ((page.js("document.activeElement && document.activeElement.type") as? JsonPrimitive)?.contentOrNull == "number") throw Failed(step.goal(), "It does not accept this text")
+            if (t["number"] == JsonPrimitive(true)) throw Failed(step.goal(), "It does not accept this text")
         }
         if (enter) for (a in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) page.web.dispatchKeyEvent(KeyEvent(a, KeyEvent.KEYCODE_ENTER))
     }
@@ -528,6 +528,8 @@ class WebAppDriver(context: Context) : AppDriver {
         /** A system box (alert, confirm, prompt) that the app opened. It would block a person, so it fails the check. */
         var popup: String? = null
         @Volatile var site: Site? = null
+        /** The probe's name in this page. It changes with each page, so that an app cannot tell by a fixed name that it is being tested. */
+        private val probe = "t" + UUID.randomUUID().toString().replace("-", "")
         private val errors = LinkedHashMap<String, String>()
 
         init {
@@ -535,7 +537,7 @@ class WebAppDriver(context: Context) : AppDriver {
                 val o = runCatching { ToliJson.parseToJsonElement(m.data.orEmpty()) }.getOrNull() as? JsonObject
                 if (o != null) error(o.text("message").orEmpty(), o.text("file"), o.double("line")?.toInt() ?: 0)
             }
-            WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js"), ORIGINS)
+            WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js").replace("'__toli'", "'$probe'"), ORIGINS)
             web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
                 override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) { loads++ }
                 override fun onPageFinished(view: WebView, url: String) { loads++; if (url.startsWith(site?.url ?: return)) finished?.complete(Unit) }
@@ -588,6 +590,9 @@ class WebAppDriver(context: Context) : AppDriver {
 
         fun kill() { WebViewCompat.getWebViewRenderProcess(web)?.terminate() }
 
+        /** Calls the probe, for example toli("read(\"total\")"). */
+        suspend fun toli(call: String) = js("$probe.$call")
+
         /** Every question to the page has a limit. A page that does not answer is stuck, unless it was just replaced: then the question is lost and the answer is null. */
         suspend fun js(code: String): JsonElement {
             val answer = CompletableDeferred<String?>()
@@ -609,7 +614,7 @@ class WebAppDriver(context: Context) : AppDriver {
 
     /** The words on the page. Null when it does not answer at once: they help to repair the app, but the result must not wait for them or change because of them. */
     private suspend fun Page.words(): String? = try {
-        withTimeoutOrNull(WORDS_LIMIT) { (js("__toli.words()") as? JsonPrimitive)?.contentOrNull }?.ifBlank { null }
+        withTimeoutOrNull(WORDS_LIMIT) { (toli("words()") as? JsonPrimitive)?.contentOrNull }?.ifBlank { null }
     } catch (_: Broken) { null }
 
     private class Failure(val expected: String, val got: String)

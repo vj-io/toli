@@ -60,6 +60,7 @@ class RunActivity : ComponentActivity() {
         if (saved == null) { say("This app is no longer on this phone."); finish(); return }
         title = saved.title
         site = Site("$key.toli.invalid", saved.bundle)
+        Sandbox.problem(this)?.let { say(it); finish(); return }
         web = Sandbox.close(WebView(this), PROFILE)
         WebViewCompat.addWebMessageListener(web, "toliAsk", ORIGINS) { _, _, _, _, reply ->
             ask("the motion sensors", " It starts again with the sensors on.") { yes ->
