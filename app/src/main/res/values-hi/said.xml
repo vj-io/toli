@@ -64,6 +64,16 @@
         <item>the app is larger than %1$s KB</item>
         <item>ऐप %1$s KB से बड़ा है</item>
 
+        <!-- How a phone tries to fix an app -->
+        <item>Make the smallest change that fixes the cause. Touch nothing else.</item>
+        <item>जितना कम हो सके उतना बदलकर असली वजह ठीक करें। और कुछ न छेड़ें।</item>
+        <item>Follow the data from the input to the screen, find the first wrong value and correct it there.</item>
+        <item>इनपुट से स्क्रीन तक डेटा को देखें, जहाँ पहली बार गलत हो वहीं ठीक करें।</item>
+        <item>Rewrite the function that produces the wrong result from scratch, in the simplest way.</item>
+        <item>जो हिस्सा गलत नतीजा देता है, उसे सबसे सीधे तरीके से नया लिखें।</item>
+        <item>Look at order and timing: when data is saved, when it is loaded, when the screen is drawn again.</item>
+        <item>क्रम और समय देखें: डेटा कब सेव होता है, कब खुलता है, स्क्रीन कब फिर से बनती है।</item>
+
         <!-- Model service -->
         <item>The limit or credit of the model service is used up. Try again later or choose another model.</item>
         <item>मॉडल सेवा की लिमिट या क्रेडिट खत्म है। बाद में फिर कोशिश करें या दूसरा मॉडल चुनें।</item>

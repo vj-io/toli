@@ -76,7 +76,7 @@ private fun CheckDetail(row: CheckRow, index: Int, of: Int, step: Int?, shot: su
                 IcoButton(R.drawable.ic_close, stringResource(R.string.close), onClose)
             }
             Column(Modifier.padding(horizontal = Edge.line).clip(Shapes.tile).verticalScroll(rememberScrollState()).padding(start = Space.m, end = Space.m, bottom = Space.l), Arrangement.spacedBy(Space.m)) {
-                Box(Modifier.fillMaxWidth().heightIn(min = Space.touch).tap(stringResource(R.string.close), onClick = onClose), Alignment.CenterStart) { Head(row.check.title) }
+                Box(Modifier.fillMaxWidth().heightIn(min = Space.touch).tap(stringResource(R.string.close), onClick = onClose), Alignment.CenterStart) { Head(checkTitle(row.check.title)) }
                 if (row.check.why.isNotEmpty()) Say(stringResource(R.string.check_why, row.check.why), Type.small)
                 if (row.check.source == "regression") Say(stringResource(R.string.check_kept), Type.small)
                 Steps(row, step)

@@ -265,12 +265,12 @@ private fun CheckTile(row: CheckRow, index: Int, of: Int, step: Int?, onOpen: ()
                 Say(stringResource(R.string.check_n_of, index + 1, of), Type.label, Modifier.weight(1f))
                 CheckBadge(row, face, step)
             }
-            Say(row.check.title, Type.strong)
+            Say(checkTitle(row.check.title), Type.strong)
             if (face == Face.WORK) step?.let { row.check.steps.getOrNull(it) }?.let { Say(stepWords(it), Type.small) }
             else ExpectedGot(row.result?.expected, row.result?.got)
         }
         else -> {
-            Say(row.check.title, Type.strong)
+            Say(checkTitle(row.check.title), Type.strong)
             CheckBadge(row, face, step)
         }
     }
@@ -315,7 +315,7 @@ private fun LaneTile(l: LaneUi, over: Boolean, modifier: Modifier) {
     Tile(modifier.semantics(mergeDescendants = true) {}, face) {
         if (l.kept) Badge(stringResource(R.string.lane_kept), Face.FIXED) else Say(l.state.ifEmpty { stringResource(R.string.doing_fix) }, Type.label)
         Say(l.phone, Type.strong, maxLines = 2)
-        Say(l.lane.strategy, Type.small)
+        Say(said(l.lane.strategy), Type.small)
         if (l.passed != null && l.of != null) provedWords(l.passed, l.of).let { words -> Say("${l.passed}/${l.of}", Type.number, Modifier.clearAndSetSemantics { contentDescription = words }) }
     }
 }

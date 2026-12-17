@@ -124,7 +124,7 @@ private fun EvidenceCard(
                 job.checks.forEach { row ->
                     key(row.check.id) {
                         Tile(bounds(row.check.id), if (faceOf(row) == Face.FIXED) Face.FIXED else Face.WAIT, onClick = { open(row.check.id) }, clickLabel = stringResource(R.string.open_check)) {
-                            Say(row.check.title, Type.strong)
+                            Say(checkTitle(row.check.title), Type.strong)
                             CheckBadge(row, faceOf(row), null)
                             if (faceOf(row) == Face.PROBLEM) ExpectedGot(row.result?.expected, row.result?.got)
                         }
@@ -202,7 +202,7 @@ private fun BugTile(bug: Bug, shot: suspend (Hash) -> ImageBitmap?, modifier: Mo
     val before by produceState<ImageBitmap?>(null, bug.before) { value = bug.before?.let { shot(it) } }
     val after by produceState<ImageBitmap?>(null, bug.after) { value = bug.after?.let { shot(it) } }
     Badge(stringResource(R.string.bug_fixed), Face.FIXED)
-    Head(bug.title)
+    Head(checkTitle(bug.title))
     ExpectedGot(bug.expected, bug.got)
     val old = before; val new = after
     if (old == null || new == null) return@Tile

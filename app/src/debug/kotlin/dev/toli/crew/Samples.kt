@@ -2,6 +2,7 @@ package dev.toli.crew
 
 import dev.toli.core.crew.NodeStatus
 import dev.toli.core.crew.Role
+import dev.toli.core.agent.Prompts
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
@@ -76,9 +77,9 @@ private val metrics = Metrics(loadMs = 312, appPssKb = 148_000, slowFrames = 2, 
 private fun proof(v: String, by: String, device: String, fail: Boolean = false) =
     Proof(v, by, "$device (${if (by == O) "OnePlus CPH2413" else "samsung SM-A176B"})", checks.map { if (fail && it.id == "c3") wrongShare else ok(it.id) }, metrics.copy(loadMs = if (by == O) 188 else 312, thermalStatus = if (by == O) 1 else 0), shot = shotHash)
 
-private val lane1 = Lane(0, A, "Divide by the number of people ticked, not by everyone")
-private val lane2 = Lane(1, O, "Work out shares in paise and give the remainder to the payer")
-private val lane3 = Lane(2, R3, "Rewrite the share calculation from the request")
+private val lane1 = Lane(0, A, Prompts.STRATEGIES[0])
+private val lane2 = Lane(1, O, Prompts.STRATEGIES[1])
+private val lane3 = Lane(2, R3, Prompts.STRATEGIES[2])
 
 private fun log(vararg events: Pair<String, JobEvent>): List<LogEntry> {
     val out = mutableListOf<LogEntry>()

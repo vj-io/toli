@@ -27,6 +27,10 @@ fun Resources.said(text: String): String = translated(text, getStringArray(R.arr
 @Composable
 fun said(text: String): String = LocalResources.current.let { here -> remember(text, here) { here.said(text) } }
 
+/** The model names the checks. One that it gave no name is called "Check 3", and only that is Toli's own word. */
+@Composable
+fun checkTitle(title: String): String = Regex("Check (\\d+)").matchEntire(title)?.let { stringResource(R.string.check_number, it.groupValues[1]) } ?: title
+
 // State turned into sentences. Everything a user reads comes from strings.xml, except text a model or another phone wrote.
 
 @Composable

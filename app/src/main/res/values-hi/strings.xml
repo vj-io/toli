@@ -133,6 +133,7 @@
     <string name="screenshot_then">इस जाँच के अंत का स्क्रीनशॉट</string>
     <string name="tested_on">%1$s पर टेस्ट हुआ</string>
     <string name="app_error">चलते समय ऐप में गड़बड़ी आई</string>
+    <string name="check_number">जाँच %1$s</string>
     <string name="check_wrong">यह जाँच गलत है</string>
     <string name="dispute_label">इसमें क्या गलत है?</string>
     <string name="dispute_send">यह जाँच हटाएँ</string>

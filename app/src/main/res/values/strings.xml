@@ -133,6 +133,7 @@
     <string name="screenshot_then">Screenshot at the end of this check</string>
     <string name="tested_on">Tested on %1$s</string>
     <string name="app_error">The app reported an error while it ran</string>
+    <string name="check_number">Check %1$s</string>
     <string name="check_wrong">This check is wrong</string>
     <string name="dispute_label">What is wrong with it?</string>
     <string name="dispute_send">Drop this check</string>

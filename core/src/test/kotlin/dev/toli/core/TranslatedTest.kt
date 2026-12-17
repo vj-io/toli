@@ -1,5 +1,6 @@
 package dev.toli.core
 
+import dev.toli.core.agent.Prompts
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.MAX_BUNDLE_BYTES
 import dev.toli.core.job.problem
@@ -17,7 +18,7 @@ class TranslatedTest {
 
     /** Files whose sentences no person reads on a screen of Toli. */
     private val notForPeople = setOf(
-        "agent/Prompts.kt", "agent/CheckParser.kt", "prove/CheckRules.kt", "agent/ReplyReader.kt", // read by the model
+        "agent/Prompts.kt", "agent/CheckParser.kt", "prove/CheckRules.kt", "agent/ReplyReader.kt", // read by the model; the few that are shown have their own test below
         "runtime/WebAppDriver.kt", "prove/Prover.kt", // what a check measured: stays English for now, the model reads it too
         "link/Lanes.kt", "link/Session.kt", "link/Link.kt", "link/Pairing.kt", "link/LinkBench.kt", "store/FileLogStore.kt", "link/LinkStore.kt", // only in the system log
     )
@@ -34,7 +35,7 @@ class TranslatedTest {
         "Bearer ◌", "text/event-stream, application/json", "model address must be https", "cannot move the model into place", "cannot save spend total",
         "Copy the text you are given, character for character, with no other words.", "You are a helpful assistant.", "Now write a function that sums an array of numbers.",
         "Rule ◌: the app is one HTML file with inline script and style, it must work offline, every button and input has an id and an accessible label, state survives a reload through localStorage, and numbers are shown with two decimals.",
-        "Write a JavaScript function that returns the sum of an array of numbers, and explain it in two sentences.", "Not in this app",
+        "Write a JavaScript function that returns the sum of an array of numbers, and explain it in two sentences.", "Not in this app", "Check (\\\\d+)",
         // ModelSheet takes the end off, because the model is on the other phone
         "◌ on this phone", "on this phone",
     )
@@ -55,7 +56,8 @@ class TranslatedTest {
         assertEquals(emptyList(), missing, "Add these to res/values-hi/said.xml, take them from R.string, or name them here with the reason")
     }
 
-    @Test fun whatIsWrongWithAnAppHasItsHindiToo() {
+    @Test fun whatTheSearchPassesOverHasItsHindiToo() {
+        for (said in Prompts.STRATEGIES) assertTrue(translated(said, hindi).any { it in 'ऀ'..'ॿ' }, said)
         val page = "index.html" to ""
         for (app in listOf(emptyMap(), List(99) { "f$it.js" to "" }.toMap() + page, mapOf(page, "No.js" to ""), mapOf("index.html" to "x".repeat(MAX_BUNDLE_BYTES + 1))))
             AppBundle(app).problem()!!.let { assertTrue(translated("The app cannot be run: $it.", hindi).none { c -> c in 'a'..'z' && "index.html" !in it }, it) }

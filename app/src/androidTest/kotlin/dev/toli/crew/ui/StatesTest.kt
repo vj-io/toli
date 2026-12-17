@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import dev.toli.core.job.JobEvent
 import dev.toli.core.job.LogEntry
@@ -58,9 +59,11 @@ class FaultsTest : OnScreen() {
     @Test fun aSentenceLeftInEnglishIsFound() {
         val log = listOf(JobEvent.Stopped("You stopped it."), JobEvent.Disputed("c1", "The new request replaces it.", "a"), JobEvent.Stopped("Something went wrong: timeout"))
         open("list", "hi")
-        draw { Column { log.forEach { Text(logWords(LogEntry("j", 0, 1, 0, "a", "", it)) { "OnePlus" }) } } }
+        draw { Column { log.forEach { Text(logWords(LogEntry("j", 0, 1, 0, "a", "", it)) { "OnePlus" }) }; Text(checkTitle("Check 3")); Text(checkTitle("Check the total")) } }
         assertEquals(emptyList<String>(), faults().second)
-        assertEquals(3, texts)
+        assertEquals(5, texts)
+        rule.onNodeWithText("जाँच 3").assertExists()
+        rule.onNodeWithText("Check the total").assertExists() // what a model wrote stays as it is
         draw { Text("Stopped: You stopped it.") }
         assertEquals(listOf("English: Stopped: You stopped it."), faults().second)
     }

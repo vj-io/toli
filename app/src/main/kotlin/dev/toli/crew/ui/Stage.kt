@@ -85,7 +85,7 @@ private fun UnderTest(job: JobUi, crew: Crew, actions: CrewActions, onLeave: () 
             Pips(job.checks.map(::faceOf), provedWords(proved(job.checks), job.checks.size), Modifier.weight(1f))
             CheckBadge(row, faceOf(row), crew.step)
         }
-        Head(row.check.title, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Head(checkTitle(row.check.title), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (faceOf(row) == Face.PROBLEM) ExpectedGot(row.result?.expected, row.result?.got)
         Steps(row, crew.step)
     }
