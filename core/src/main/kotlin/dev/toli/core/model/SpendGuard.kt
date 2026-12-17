@@ -2,6 +2,7 @@ package dev.toli.core.model
 
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -23,7 +24,8 @@ val ASSUMED_PRICE = Price(inPerMTok = 5.0, outPerMTok = 25.0)
  * Wraps a client and keeps a running total in [file]. Several guards on one file share the total.
  * Cost per call comes from the endpoint's own `usage.cost`, else tokens times the [prices] entry for the model name, else tokens
  * times [ASSUMED_PRICE]. Missing token counts, and a call cut off before the final usage chunk, are filled in from text length
- * (4 characters per token is an assumption, not a measurement); a cut-off call is charged only if some text had already arrived. Calls that run at the same time can overshoot the
+ * (4 characters per token is an assumption, not a measurement); a call that failed is charged only if some text had already arrived, a cancelled call always,
+ * because the question was most likely sent and its input is billed. Calls that run at the same time can overshoot the
  * cap by their own cost, because the cap is checked when a call starts. Local models cost nothing and pass straight through.
  */
 class SpendGuard(
@@ -46,6 +48,7 @@ class SpendGuard(
         }
         var sawChars = 0
         var ended = false
+        var cancelled = false
         val estIn = (req.system.length + req.messages.sumOf { it.text.length }) / 4
         try {
             emitAll(inner.stream(req).onEach {
@@ -55,8 +58,11 @@ class SpendGuard(
                     is ModelDelta.End -> { ended = true; charge(it.inputTokens ?: estIn, it.outputTokens ?: (sawChars / 4), it.costUsd) }
                 }
             })
+        } catch (e: CancellationException) {
+            cancelled = true
+            throw e
         } finally {
-            if (!ended && sawChars > 0) charge(estIn, sawChars / 4, null)
+            if (!ended && (sawChars > 0 || cancelled)) charge(estIn, sawChars / 4, null)
         }
     }
 

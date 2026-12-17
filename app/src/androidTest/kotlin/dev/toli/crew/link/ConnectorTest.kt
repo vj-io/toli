@@ -57,6 +57,8 @@ class ConnectorTest {
         assertEquals("and the crew is saved", connector.members().map { it.node }, store.crew?.members?.map { it.node })
         connector.closePairing()
         assertNull(connector.invite.value)
+        connector.leave()
+        assertTrue("leaving forgets the guest, so it needs a new code", store.all().isEmpty())
     }
 
     @Test fun aRosterIsCheckedBeforeItIsUsed() = runBlocking {

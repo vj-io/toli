@@ -88,6 +88,7 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
         if (c != null && c.anchor != self) {
             throw LinkFailed("Add phones from ${c.members.firstOrNull { it.node == c.anchor }?.name ?: "the other phone"}. It holds this crew together.")
         }
+        if (c == null) store.all().forEach { store.remove(it.node) } // A new crew: phones of an earlier one need a new code.
         say("Starting the link")
         open()
         val raised = try { raise() } catch (e: DirectFailed) {
@@ -129,6 +130,7 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
             say("Could not join ${ticket.name}")
             throw e
         }
+        store.all().forEach { if (it.certHash != ticket.cert) store.remove(it.node) } // Phones of an earlier crew need a new code.
         save(SavedCrew(host.node, listOf(host, me()), invite.frequency))
         jobs = keep()
         host.node
@@ -200,9 +202,10 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
         true
     }
 
-    /** Leaves the crew. Paired phones stay known. */
+    /** Leaves the crew and forgets every paired phone, also those only the roster named. Coming back takes a new code. */
     suspend fun leave() = turn.withLock {
         goodbye()
+        store.all().forEach { store.remove(it.node) }
         store.crew = null
         shut()
         say("Not in a crew")
