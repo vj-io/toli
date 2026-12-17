@@ -119,7 +119,8 @@ private object Probe {
                         "echo" -> echo(intent.getStringExtra("to"), intent.getIntExtra("n", 200))
                         "throughput" -> throughput(intent.getStringExtra("to"), intent.getIntExtra("mb", 20))
                         "net" -> net()
-                        "invite" -> put("result", invite(intent.getStringExtra("peer").orEmpty()))
+                        "invite" -> put("result", invite(requireNotNull(intent.getStringExtra("peer")) { "exact peer name needed" }))
+                        "discover" -> put("name", discover())
                     }
                     if (cmd == "status" || cmd == "leave") {
                         direct.state()?.let { direct(it) } ?: put("group", null as String?)
@@ -172,6 +173,15 @@ private object Probe {
         }
     }
 
+    /** Makes this phone visible to [invite] on the other phone and returns the name it shows there. */
+    @SuppressLint("MissingPermission")
+    private suspend fun discover(): String? {
+        val m = context.getSystemService(WifiP2pManager::class.java)
+        val ch = m.initialize(context, Looper.getMainLooper(), null)
+        m.discoverPeers(ch, null)
+        return suspendCancellableCoroutine { k -> m.requestDeviceInfo(ch) { k.resume(it?.deviceName) } }
+    }
+
     /** Positive control for the dialog watch: an ordinary invitation without credentials, which must raise a dialog on the peer. */
     @SuppressLint("MissingPermission")
     private suspend fun invite(peer: String): String {
@@ -181,7 +191,7 @@ private object Probe {
         val device = withTimeoutOrNull(20_000) {
             while (true) {
                 val found = suspendCancellableCoroutine { k -> m.requestPeers(ch) { k.resume(it.deviceList.toList()) } }
-                found.firstOrNull { it.deviceName.contains(peer, true) }?.let { return@withTimeoutOrNull it }
+                found.firstOrNull { it.deviceName == peer }?.let { return@withTimeoutOrNull it }
                 delay(500)
             }
             @Suppress("UNREACHABLE_CODE") null
