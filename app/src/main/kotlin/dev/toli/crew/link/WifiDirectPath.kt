@@ -27,6 +27,27 @@ data class DirectState(
 
 class DirectFailed(message: String) : Exception(message)
 
+sealed interface Radio {
+    data class Frequency(val mhz: Int) : Radio
+    data object Band5 : Radio
+    data object Auto : Radio
+}
+
+/**
+ * Where to raise a group, best first. This is the one place to change when a phone behaves differently.
+ *
+ * On a 5 GHz router the group asks for the router's channel, so that one radio serves both. That case comes from published
+ * measurements and was not measured by us. On a 2.4 GHz router it depends on the phone that hosts. With [dualBand] it runs
+ * both bands at once, and 5 GHz was faster. Without it the radio hops between the two channels, and the router's own
+ * channel was better (docs/bench/link.md).
+ */
+fun radiosFor(routerFrequency: Int?, dualBand: Boolean): List<Radio> = when {
+    routerFrequency == null -> listOf(Radio.Band5, Radio.Auto)
+    routerFrequency in 5150..5895 -> listOf(Radio.Frequency(routerFrequency), Radio.Band5, Radio.Auto)
+    dualBand -> listOf(Radio.Band5, Radio.Frequency(routerFrequency), Radio.Auto)
+    else -> listOf(Radio.Frequency(routerFrequency), Radio.Auto)
+}
+
 /**
  * Raises or joins a Wi-Fi Direct group whose name and passphrase are known in advance, which needs no system dialog.
  * The phone's normal Wi-Fi stays connected. Callers must hold NEARBY_WIFI_DEVICES (API 33+) or ACCESS_FINE_LOCATION.
@@ -43,14 +64,14 @@ class WifiDirectPath(context: Context) {
 
     val supported: Boolean get() = manager != null
 
-    /** Raises [group]. [routerFrequency] keeps the group on the channel the phone already uses. Returns the real state. */
-    suspend fun host(group: DirectGroup, routerFrequency: Int?): DirectState = lock.withLock {
+    /** Raises [group] on the first of [radios] that works and returns the real state. */
+    suspend fun host(group: DirectGroup, radios: List<Radio>): DirectState = lock.withLock {
         state()?.let { if (it.isOwner && it.ssid == group.ssid) return it }
         var why = ""
-        for (radio in listOfNotNull(routerFrequency?.let(Radio::Frequency), Radio.Band5, Radio.Auto)) {
+        for (radio in radios) {
             for (attempt in 0..2) {
                 clear()
-                val refused = act { createGroup(it.channel, radio.config(group), it.listener) }
+                val refused = act { createGroup(it.channel, config(group, radio), it.listener) }
                 if (refused == null) {
                     poll(HOST_LIMIT_MS) { state()?.takeIf { it.isOwner && it.ssid == group.ssid && it.ownerAddress != null } }
                         ?.let { return it }
@@ -75,9 +96,9 @@ class WifiDirectPath(context: Context) {
             var attempt = 0
             while (true) {
                 clear()
-                val refused = act { connect(it.channel, radio.config(group), it.listener) }
+                val refused = act { connect(it.channel, config(group, radio), it.listener) }
                 if (refused == null) {
-                    val slice = if (radio is Radio.Frequency) limitMs / 2 else limitMs
+                    val slice = if (radio is Radio.Frequency) HINT_LIMIT_MS else limitMs
                     poll(slice) { state()?.takeIf { !it.isOwner && it.ssid == group.ssid && it.ownerAddress != null } }
                         ?.let { return@withTimeoutOrNull it }
                     radio = Radio.Auto
@@ -161,25 +182,21 @@ class WifiDirectPath(context: Context) {
         else -> "the phone refused (is Wi-Fi on?)"
     }
 
-    private sealed interface Radio {
-        data class Frequency(val mhz: Int) : Radio
-        data object Band5 : Radio
-        data object Auto : Radio
-
-        fun config(group: DirectGroup): WifiP2pConfig = WifiP2pConfig.Builder()
-            .setNetworkName(group.ssid)
-            .setPassphrase(group.pass)
-            .apply {
-                when (val r = this@Radio) {
-                    is Frequency -> setGroupOperatingFrequency(r.mhz)
-                    Band5 -> setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ)
-                    Auto -> setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_AUTO)
-                }
-            }.build()
-    }
+    private fun config(group: DirectGroup, radio: Radio): WifiP2pConfig = WifiP2pConfig.Builder()
+        .setNetworkName(group.ssid)
+        .setPassphrase(group.pass)
+        .apply {
+            when (radio) {
+                is Radio.Frequency -> setGroupOperatingFrequency(radio.mhz)
+                Radio.Band5 -> setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ)
+                Radio.Auto -> setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_AUTO)
+            }
+        }.build()
 
     companion object {
         const val JOIN_LIMIT_MS = 12_000L
+        /** A join that works on the hinted channel took at most 3 s on the test phones. */
+        private const val HINT_LIMIT_MS = 4_000L
         private const val HOST_LIMIT_MS = 5_000L
         private const val CALL_LIMIT_MS = 3_000L
         private const val POLL_MS = 50L

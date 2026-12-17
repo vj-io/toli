@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
+import android.os.Build
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -34,6 +36,10 @@ class LanPath(context: Context) {
     /** The channel of the router link in MHz, so that a Wi-Fi Direct group can use the same one. Null when not connected. */
     val routerFrequency: Int?
         get() = (wifi()?.second?.transportInfo as? WifiInfo)?.frequency?.takeIf { it > 0 }
+
+    /** True when this phone says that it runs 2.4 and 5 GHz at the same time. Phones before Android 14 cannot say. */
+    val dualBand: Boolean = Build.VERSION.SDK_INT >= 34 &&
+        context.applicationContext.getSystemService(WifiManager::class.java).isDualBandSimultaneousSupported
 
     /** A VPN may swallow traffic to nearby phones. */
     @Suppress("DEPRECATION")

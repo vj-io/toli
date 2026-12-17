@@ -1,0 +1,184 @@
+package dev.toli.crew.link
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.content.ContextCompat
+
+/**
+ * Keeps Toli alive while a crew is together. The notification names the crew and has "Leave".
+ * Set [onLeave] and [onRestart] once in Application.onCreate: after the system killed the app it may start this service
+ * alone, and [onRestart] is then the place for Connector.resume().
+ */
+class LinkService : Service() {
+    private var cpu: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == LEAVE) {
+            onLeave()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        crew = intent?.getStringExtra(CREW) ?: crew
+        working = intent?.getBooleanExtra(WORKING, false) ?: false
+        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+        startForeground(ID, notification(), type)
+        hold(working)
+        if (intent == null) onRestart()
+        return START_STICKY
+    }
+
+    override fun onDestroy() = hold(false)
+
+    private fun notification(): Notification {
+        val channel = NotificationChannel(CHANNEL, "Crew link", NotificationManager.IMPORTANCE_LOW)
+            .apply { description = "Shown while this phone is in a crew"; setShowBadge(false) }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val open = packageManager.getLaunchIntentForPackage(packageName)
+            ?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
+        val leave = PendingIntent.getService(this, 1, Intent(this, LinkService::class.java).setAction(LEAVE), PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentTitle("In a crew with $crew")
+            .setContentText(if (working) "Working on a job" else "Linked and waiting")
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Leave", leave).build())
+            .setOngoing(true).setOnlyAlertOnce(true).build()
+    }
+
+    /** The processor and Wi-Fi stay at full speed only while a job runs. The limit covers a job whose end was missed. */
+    @Suppress("DEPRECATION") // HIGH_PERF still works up to API 33, where LOW_LATENCY needs the app in front.
+    private fun hold(on: Boolean) {
+        if (on) {
+            if (cpu == null) cpu = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "toli:job").apply { setReferenceCounted(false) }
+            cpu?.acquire(JOB_LIMIT_MS)
+            if (wifi == null) wifi = applicationContext.getSystemService(WifiManager::class.java)
+                .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "toli:job").apply { setReferenceCounted(false) }
+            wifi?.acquire()
+        } else {
+            cpu?.takeIf { it.isHeld }?.release()
+            wifi?.takeIf { it.isHeld }?.release()
+        }
+    }
+
+    companion object {
+        private const val CHANNEL = "crew"
+        private const val ID = 1
+        private const val LEAVE = "dev.toli.crew.LEAVE"
+        private const val CREW = "crew"
+        private const val WORKING = "working"
+        private const val JOB_LIMIT_MS = 30 * 60_000L
+        private var crew = "another phone"
+        private var working = false
+
+        var onLeave: () -> Unit = {}
+        var onRestart: () -> Unit = {}
+
+        /** Call when a crew forms, when its members change and when a job starts or ends. The app must be in front the first time. */
+        fun show(context: Context, crewNames: String, working: Boolean) {
+            ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java).putExtra(CREW, crewNames).putExtra(WORKING, working))
+        }
+
+        fun stop(context: Context) { context.stopService(Intent(context, LinkService::class.java)) }
+    }
+}
+
+/** A settings page that keeps the phone maker's battery saver from freezing Toli. */
+data class Hint(val title: String, val why: String, val intent: Intent)
+
+/** Only pages that exist on this phone and that Toli may open. Empty when nothing is left to do. */
+fun oemHints(context: Context): List<Hint> {
+    val self = Uri.fromParts("package", context.packageName, null)
+    val hints = mutableListOf<Hint>()
+    fun add(title: String, why: String, vararg intents: Intent) {
+        val i = intents.firstOrNull { context.canOpen(it) } ?: return
+        hints += Hint(title, why, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    if (!context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)) add(
+        "Let Toli run without battery limits",
+        "Otherwise the phone can cut the crew link when the screen is off.",
+        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self),
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+    )
+    val pages = AUTOSTART[Build.MANUFACTURER.lowercase()].orEmpty().map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
+    add("Let Toli start itself", "Then the crew link comes back after the phone has closed the app.", *pages.toTypedArray())
+    val sleep = SLEEP[Build.MANUFACTURER.lowercase()].orEmpty().map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
+    add("Keep Toli out of sleeping apps", "Sleeping apps lose the crew link.", *sleep.toTypedArray())
+    return hints
+}
+
+private fun Context.canOpen(i: Intent): Boolean {
+    val a = i.resolveActivity(packageManager)?.let { runCatching { packageManager.getActivityInfo(it, 0) }.getOrNull() } ?: return false
+    return a.exported && a.enabled && (a.permission == null || checkSelfPermission(a.permission) == PackageManager.PERMISSION_GRANTED)
+}
+
+private val VIVO = listOf(
+    "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+    "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager",
+    "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
+)
+private val OPLUS = listOf(
+    "com.oplus.battery" to "com.oplus.startupapp.view.StartupAppListActivity",
+    "com.oplus.safecenter" to "com.oplus.safecenter.startupapp.view.StartupAppListActivity",
+    "com.oneplus.security" to "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity",
+)
+private val AUTOSTART = mapOf("vivo" to VIVO, "iqoo" to VIVO, "oneplus" to OPLUS, "oppo" to OPLUS, "realme" to OPLUS)
+private val SLEEP = mapOf("samsung" to listOf(
+    "com.samsung.android.lool" to "com.samsung.android.sm.battery.ui.BatteryActivity",
+    "com.samsung.android.lool" to "com.samsung.android.sm.ui.battery.BatteryActivity",
+))
+
+/**
+ * Returns a function to call when the user taps "Add a phone" or "Join". It asks for what is missing, then reports whether the
+ * link may start. The notification question comes at the same moment, because the crew is what the notification is about;
+ * refusing it does not stop the link.
+ */
+@Composable
+fun rememberLinkPermission(onAnswer: (Boolean) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val answer by rememberUpdatedState(onAnswer)
+    val need = remember { if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION }
+    fun has(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answer(has(need)) }
+    return {
+        val missing = buildList {
+            add(need)
+            if (Build.VERSION.SDK_INT < 33) add(Manifest.permission.ACCESS_COARSE_LOCATION) // Android 12 wants both in one question
+            else add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filterNot(::has)
+        if (has(need) && (Build.VERSION.SDK_INT < 33 || missing.isEmpty())) answer(true) else ask.launch(missing.toTypedArray())
+    }
+}
+
+/** Keeps the screen on while [on]. Phone makers freeze apps soon after the screen goes off, so the screen that shows a job should say so. */
+@Composable
+fun KeepScreenOn(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(on) { view.keepScreenOn = on; onDispose { view.keepScreenOn = false } }
+}

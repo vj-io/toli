@@ -54,6 +54,8 @@ class LinkDebugActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(TextView(this).apply { text = "Toli link measurement"; textSize = 24f; setPadding(48, 200, 48, 48) })
         Probe.start(applicationContext)
+        // Without a foreground service Android cuts the sockets as soon as another app comes to the front.
+        LinkService.show(this, "a measurement", working = intent.getBooleanExtra("working", false))
         // Some phones (OnePlus) refuse `pm grant`, so the owner answers the normal dialog here.
         val need = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
         if (checkSelfPermission(need) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(need), 1)
@@ -102,8 +104,10 @@ private object Probe {
                     put("cmd", cmd); put("run", run)
                     when (cmd) {
                         "host" -> {
-                            val want = freq.takeIf { it > 0 } ?: lan.routerFrequency
-                            put("router", lan.routerFrequency); put("asked", want)
+                            // --es freqs 5035,2437 forces the channels to try, the first of them may be one the phone refuses
+                            val forced = intent.getStringExtra("freqs")?.split(',')?.map { Radio.Frequency(it.toInt()) }
+                            val want = forced ?: if (freq > 0) listOf(Radio.Frequency(freq)) else radiosFor(lan.routerFrequency, lan.dualBand)
+                            put("router", lan.routerFrequency); put("asked", want.first().toString())
                             direct(direct.host(group, want))
                             put("ms", SystemClock.elapsedRealtime() - t0)
                         }
@@ -118,13 +122,14 @@ private object Probe {
                         "leave" -> direct.leave()
                         "echo" -> echo(intent.getStringExtra("to"), intent.getIntExtra("n", 200))
                         "throughput" -> throughput(intent.getStringExtra("to"), intent.getIntExtra("mb", 20))
+                        "load" -> load(intent.getStringExtra("to"), intent.getIntExtra("sec", 10))
                         "net" -> net()
                         "invite" -> put("result", invite(requireNotNull(intent.getStringExtra("peer")) { "exact peer name needed" }))
                         "discover" -> put("name", discover())
                     }
                     if (cmd == "status" || cmd == "leave") {
                         direct.state()?.let { direct(it) } ?: put("group", null as String?)
-                        put("router", lan.routerFrequency); put("lan", lan.addresses().joinToString()); put("vpn", lan.vpn)
+                        put("router", lan.routerFrequency); put("lan", lan.addresses().joinToString()); put("vpn", lan.vpn); put("dualBand", lan.dualBand)
                     }
                 }
             }.getOrElse { e -> buildJsonObject { put("cmd", cmd); put("run", run); put("ms", SystemClock.elapsedRealtime() - t0); put("error", "${e.javaClass.simpleName}: ${e.message}") } }
@@ -158,6 +163,16 @@ private object Probe {
         val got = DataInputStream(s.getInputStream()).readLong()
         val sec = (System.nanoTime() - t) / 1e9
         put("path", if (to == null) "direct" else "lan"); put("bytes", got); put("sec", sec); put("mbps", got * 8 / 1e6 / sec)
+    }
+
+    /** Sends as fast as it can for [sec] seconds, so that other things can be measured meanwhile. */
+    private suspend fun JsonObjectBuilder.load(to: String?, sec: Int) = open(to).use { s ->
+        val o = s.getOutputStream(); val b = ByteArray(1 shl 16); val t = System.nanoTime()
+        o.write('T'.code)
+        while (System.nanoTime() - t < sec * 1_000_000_000L) o.write(b)
+        s.shutdownOutput()
+        val got = DataInputStream(s.getInputStream()).readLong(); val took = (System.nanoTime() - t) / 1e9
+        put("path", if (to == null) "direct" else "lan"); put("bytes", got); put("sec", took); put("mbps", got * 8 / 1e6 / took)
     }
 
     /** Internet through the normal Wi-Fi network object, so a group cannot answer for it. */
