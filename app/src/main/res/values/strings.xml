@@ -279,6 +279,7 @@
         <item quantity="one">Round %1$d: %2$d fix to try.</item>
         <item quantity="other">Round %1$d: %2$d different fixes to try.</item>
     </plurals>
+    <string name="log_kept_old">No fix was better. Kept version %1$s as it was.</string>
     <string name="log_kept">Kept the fix from %1$s: version %2$s.</string>
     <string name="log_disputed">%1$s dropped the check “%2$s”: %3$s</string>
     <string name="log_lead">%1$s took over from %2$s.</string>
