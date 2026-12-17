@@ -217,7 +217,7 @@ object Samples {
         "pair_host" to Sample(of(solo, pairing = PairingUi.Showing(QR, "", emptyList())), pair),
         "pair_joined" to Sample(of(leadOf3, pairing = PairingUi.Showing(QR, "", listOf("OnePlus 10T", LONG_NAME))), pair),
         "pair_scan" to Sample(of(solo, pairing = PairingUi.Scanning), pair),
-        "pair_joining" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "Looking for the other phone.")), pair),
+        "pair_joining" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "")), pair),
         "pair_joining_code" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "If OnePlus 10T shows the same four digits, tap Yes on that phone.", "4827")), pair),
         "pair_confirm" to Sample(of(solo, pairing = PairingUi.Confirm("OnePlus 10T", "4827")), pair),
         "pair_ask" to Sample(of(solo), pair),

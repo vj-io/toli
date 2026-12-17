@@ -81,7 +81,8 @@ class TouchTest : OnScreen() {
         press(share); assertEquals("a stopped job still takes one", 1, shown(s(R.string.check_wrong)))
         open("card_proven")
         press(share); assertEquals(0, shown(s(R.string.check_wrong)))
-        assertEquals("the check is open", 1, shown(s(R.string.check_n_of, 1, 6)))
+        val checks = sample("card_proven").job!!.checks
+        assertEquals("the check is open", 1, shown(s(R.string.check_n_of, checks.indexOfFirst { it.check.title == share } + 1, checks.size)))
     }
 
     @Test fun theSpendLimitIsSavedAndCountsAtOnce() {
