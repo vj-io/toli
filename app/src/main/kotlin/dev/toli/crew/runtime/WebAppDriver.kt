@@ -418,6 +418,7 @@ class WebAppDriver(context: Context) : AppDriver {
 
     private fun trouble(o: JsonObject?) = when (o?.text("s")) {
         "hidden" -> "It is on the page but hidden"
+        "empty" -> showing("")
         "disabled" -> "It is switched off"
         "small" -> "It is too small to tap (${o.text("w")} by ${o.text("h")})"
         "covered" -> "It is covered by ${o.text("by")}"

@@ -134,7 +134,8 @@
     point: (target) => { const el = find(target); return el ? point(el) : { s: 'missing' }; },
     read: (target) => {
       const el = find(target);
-      return !el ? { s: document.readyState === 'complete' ? 'missing' : 'loading' } : !seen(el, false) ? { s: 'hidden' } : { s: 'ok', text: squash(valueOf(el)).slice(0, 2000) };
+      return !el ? { s: document.readyState === 'complete' ? 'missing' : 'loading' } : !seen(el, false) ? { s: el.checkVisibility() && !el.children.length && !squash(valueOf(el)) ? 'empty' : 'hidden' } // an empty line has no height
+        : { s: 'ok', text: squash(valueOf(el)).slice(0, 2000) };
     },
     // What a page does not show can only be said when it is complete.
     count: (target) => document.readyState === 'complete' ? all(target).filter((e) => seen(e, false)).length : null,
