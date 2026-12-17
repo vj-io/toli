@@ -13,6 +13,7 @@ import androidx.core.graphics.get
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.webkit.ProxyController
+import androidx.webkit.WebViewCompat
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
 import dev.toli.core.job.Step
@@ -161,6 +162,21 @@ class WebAppDriverTest {
         stillWorks()
     }
 
+    /** Android stops pages when the phone is short of memory. terminate() ends the page in the same way, seen from the driver. */
+    @Test fun aPageStoppedByAndroidGetsOneMoreTry(): Unit = runBlocking {
+        fun stop() = screen.onActivity { WebViewCompat.getWebViewRenderProcess(web())!!.terminate() }
+        val check = Check("c", "check", steps = listOf(Wait(1500), ExpectVisible("add")))
+        driver.load(fixture("wrong.html"))
+        val once = async(Dispatchers.Default) { driver.run(check) }
+        delay(700); stop()
+        once.await().passes()
+        val twice = async(Dispatchers.Default) { driver.run(check) }
+        delay(700); stop()
+        delay(1700); stop()
+        twice.await().fails(0, "The app keeps running", "Android stopped the app, perhaps because it used too much memory")
+        stillWorks()
+    }
+
     @Test fun aPageThatNeverLoadsThrowsAndTheNextAppRuns() {
         val e = assertThrows(AppLoadException::class.java) { runBlocking { driver.load(fixture("never.html")) } }
         assertEquals("The app did not finish opening in 8 seconds", e.message)
@@ -212,21 +228,10 @@ class WebAppDriverTest {
         }
         Ears().use { ears ->
             val o = run(ears.fill(fixture("network")), Tap("go"), Wait(4000), ExpectText("state", "tried 27"))
-            assertTrue("${o.result}", o.result.pass)
             assertEquals(emptySet<String>(), ears.heard.toSet())
+            assertTrue("${o.result}", o.result.pass)
             note("driver errors ${o.consoleErrors.size}: ${o.consoleErrors.takeLast(4)}")
             assertTrue(o.consoleErrors.isNotEmpty())
-        }
-    }
-
-    @Test fun scratchEachWay() = runBlocking {
-        val app = fixture("network")
-        val names = Regex("(?m)^  (\\w+): \\(\\) =>").findAll(app.files.getValue("index.html")).map { it.groupValues[1] }.toList()
-        note("ways $names")
-        for (n in names) Ears().use { e ->
-            val one = AppBundle(app.files.mapValues { it.value.replace("Object.entries(tries)", "Object.entries(tries).filter(([k]) => k === '$n')") })
-            val r = run(e.fill(one), Tap("go"), Wait(1200), ExpectVisible("go")).result
-            note("way $n pass=${r.pass} got=${r.got} heard=${e.heard}")
         }
     }
 

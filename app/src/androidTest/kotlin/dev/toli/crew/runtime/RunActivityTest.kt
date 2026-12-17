@@ -92,7 +92,6 @@ class RunActivityTest {
         }
         launchRun("shake", "Shake", shaker).use { s ->
             press("Allow this time") // asked again: the answer is not remembered
-            for (i in 1..3) { SystemClock.sleep(400); note("motion n=" + s.ask(text) + " pagefocus=" + s.ask("document.hasFocus()")); s.onActivity { note("view focus ${find(it.findViewById(android.R.id.content))!!.isFocused} window ${it.hasWindowFocus()}") } }
             until("sensor events") { (s.ask(text).toIntOrNull() ?: 0) > 3 }
             assertEquals("granted", s.ask("document.querySelector('b').textContent"))
         }
