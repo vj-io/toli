@@ -1,6 +1,8 @@
 package dev.toli.crew.runtime
 
+import android.app.ActivityManager
 import android.graphics.BitmapFactory
+import android.os.Debug
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -12,13 +14,20 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.get
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
 import dev.toli.core.job.Step
 import dev.toli.core.job.Step.*
+import dev.toli.core.model.LocalModels
+import dev.toli.core.model.ModelMessage
+import dev.toli.core.model.ModelRequest
 import dev.toli.core.prove.Outcome
+import dev.toli.crew.model.LocalModel
+import java.util.concurrent.CountDownLatch
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -26,6 +35,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,10 +44,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
-import java.util.concurrent.CountDownLatch
-import kotlin.coroutines.resume
 
 @RunWith(AndroidJUnit4::class)
 class WebAppDriverTest {
@@ -50,7 +61,27 @@ class WebAppDriverTest {
         screen.onActivity { driver = WebAppDriver(it); stage = driver.view as ViewGroup; it.setContentView(stage) }
     }
 
-    @After fun shut() { runBlocking { driver.close() }; screen.close() }
+    @After fun shut() {
+        model?.let { m ->
+            val free = ActivityManager.MemoryInfo().also(InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(ActivityManager::class.java)::getMemoryInfo)
+            note("after ${name.methodName}: model loaded ${m.stats.value.loaded}, Toli ${Debug.getPss() / 1024} MB, phone ${free.availMem shr 20} MB free, short of memory ${free.lowMemory}")
+        }
+        runBlocking { driver.close() }; screen.close()
+    }
+
+    @get:Rule val name = TestName()
+
+    /** With `-e toliModel E2B` every test runs while the model on this phone is in memory, as in a job without a computer. */
+    companion object {
+        private var model: LocalModel? = null
+        @BeforeClass @JvmStatic fun loadModel() {
+            if (InstrumentationRegistry.getArguments().getString("toliModel") != "E2B") return
+            model = LocalModel(InstrumentationRegistry.getInstrumentation().targetContext, LocalModels.E2B)
+            runBlocking { model!!.stream(ModelRequest("Answer briefly.", listOf(ModelMessage("user", "Say hello.")), maxTokens = 8)).collect {} }
+            note("model: ${model!!.stats.value}")
+        }
+        @AfterClass @JvmStatic fun dropModel() { model?.unload() }
+    }
 
     private fun run(app: AppBundle, vararg steps: Step): Outcome = runBlocking { driver.load(app); driver.run(Check("c", "check", steps = steps.toList())) }
     private fun web() = stage.getChildAt(0) as WebView
