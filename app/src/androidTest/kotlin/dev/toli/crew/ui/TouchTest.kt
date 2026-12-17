@@ -253,11 +253,13 @@ class TouchTest : OnScreen() {
 
     private fun changes(still: Boolean): List<Long> {
         watch(done.job { copy(phase = Phase.PROVE, checks = checks.map { it.copy(result = null) }) }.copy(phones = proving.phones), still)
-        fun tile() = find(named("The total is right") and hasClickAction())
+        fun tile() = find( // apart from the tap, because scrolling to it takes time too
+            named("The total is right") and hasClickAction(),
+        )
         return listOf(
             moving { state = state.job { copy(checks = done.job!!.checks) } },
             moving { state = done }.also { assertEquals("card", 1, shown(s(R.string.open_app))) },
-            tile().let { moving { it.performTouchInput { click() } } } // found first, because scrolling to it takes time too.also { assertEquals("detail", 1, shown(s(R.string.check_wrong))) },
+            tile().let { t -> moving { t.performTouchInput { click() } } }.also { assertEquals("detail", 1, shown(s(R.string.check_wrong))) },
             moving { back() }.also { assertEquals("card again", 1, shown(s(R.string.open_app))) },
         )
     }
