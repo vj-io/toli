@@ -100,6 +100,7 @@ class WebAppDriver(context: Context) : AppDriver {
     private var parked = false
     private var frames = 0
     private var slow = 0
+    private var free = 0L to 0L // the phone's free memory when the app started, and the lowest since then
 
     private val lifecycle = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityResumed(a: Activity) { activity = a }
@@ -128,15 +129,16 @@ class WebAppDriver(context: Context) : AppDriver {
     override suspend fun load(bundle: AppBundle): LoadReport = onMain {
         this.bundle = bundle
         frames = 0; slow = 0
+        val stopWatching = watchMemory()
         try {
             var n = 1
-            while (true) try { loadMs = open(bundle); break } catch (e: Broken) { if (!e.bySystem || n++ == TRIES) throw e; again(e) }
+            while (true) try { loadMs = open(bundle); break } catch (e: Broken) { if (!e.bySystem || n++ >= tries()) throw e; again(e) }
             LoadReport(loadMs, page().errors())
         } catch (e: Broken) {
             val said = said(e)
             recover(e)
             throw AppLoadException(said)
-        }
+        } finally { stopWatching() }
     }
 
     /** Android may stop the page because the whole phone is short of memory. That says nothing about the app, so the app is tried again when there is room. */
@@ -147,15 +149,29 @@ class WebAppDriver(context: Context) : AppDriver {
         withTimeoutOrNull(ROOM_LIMIT) { while (memory().lowMemory) delay(100) }
     }
 
+    /** Toli may not read the memory of the app's own process. How far the phone's free memory falls while the app runs is what it can measure. */
+    private fun watchMemory(): () -> Unit {
+        val first = freeMemory()
+        free = first to first
+        val look = object : Runnable { override fun run() { free = first to minOf(free.second, freeMemory()); main.postDelayed(this, WATCH) } }
+        main.postDelayed(look, WATCH)
+        return { main.removeCallbacks(look) }
+    }
+
+    /** An app that uses up the memory itself gets one try less, because every try makes Android close more of the owner's other apps. */
+    private fun tries() = if (free.second < free.first / 2) TRIES - 1 else TRIES
+
+    /** In bytes. A test replaces it, because really using up the memory would close the owner's apps. */
+    internal var freeMemory: () -> Long = { memory().availMem }
+
     private fun memory() = ActivityManager.MemoryInfo().also(app.getSystemService(ActivityManager::class.java)::getMemoryInfo)
 
     /** For a page that was stopped from outside: what the phone recorded and measured. What is not known is called so. */
     private suspend fun said(e: Broken): String {
         if (!e.bySystem) return e.said
         val (why, page) = if (Build.VERSION.SDK_INT >= 30) record(e.at) else NO_RECORD
-        val m = memory()
         val toli = withContext(Dispatchers.Default) { Debug.getPss() } / 1024
-        return "$why. The whole browser process ended, not only the page. Memory: app $page, Toli $toli MB, phone ${m.availMem shr 20} MB free of ${m.totalMem shr 20} MB"
+        return "$why. The whole browser process ended, not only the page. While the app ran, the free memory of the phone went from ${free.first shr 20} MB to ${free.second shr 20} MB at the lowest, of ${memory().totalMem shr 20} MB. Toli used $toli MB, the app $page"
     }
 
     /** The phone's own record of the end of the browser process: the reason, and the memory it last used. The record comes a moment after the end. */
@@ -177,7 +193,7 @@ class WebAppDriver(context: Context) : AppDriver {
             else -> "Android stopped the app, reason ${exit.reason} (${exit.description})"
         }
         val used = maxOf(exit.rss, exit.pss)
-        return why to if (used > 0) "${used / 1024} MB" else "not measured by the phone"
+        return why to if (used > 0) "${used / 1024} MB" else NOT_MEASURED
     }
 
     override suspend fun run(check: Check): Outcome = onMain { (1..TRIES).firstNotNullOf { attempt(check, it) } }
@@ -189,8 +205,10 @@ class WebAppDriver(context: Context) : AppDriver {
         var step = -1
         var failure: Failure? = null
         var errors = emptyList<String>()
+        var words: String? = null
         box.busy = true
         val stopCounting = countFrames()
+        val stopWatching = watchMemory()
         try {
             open(bundle)
             page().popup?.let { throw Failed(OPENS, it) }
@@ -202,18 +220,20 @@ class WebAppDriver(context: Context) : AppDriver {
             }
         } catch (e: Failed) {
             failure = Failure(e.expected, e.got)
+            words = page?.words()
         } catch (e: Broken) {
-            if (e.bySystem && n < TRIES) { again(e); return null }
-            failure = Failure(if (step < 0) OPENS else check.steps[step].goal(), said(e) + if (e.bySystem) ". This happened $TRIES times in a row" else "")
+            if (e.bySystem && n < tries()) { again(e); return null }
+            failure = Failure(if (step < 0) OPENS else check.steps[step].goal(), said(e) + if (e.bySystem) ". This happened $n times in a row" else "")
             errors = page?.errors().orEmpty()
             recover(e)
         } finally {
             stopCounting()
+            stopWatching()
             box.busy = false
         }
         val shot = if (failure == null || page != null) runCatching { picture() }.getOrNull() else null
         return Outcome(
-            CheckResult(check.id, failure == null, step.takeIf { failure != null && it >= 0 }, failure?.expected, failure?.got, SystemClock.elapsedRealtime() - start, shot?.let(::sha256)),
+            CheckResult(check.id, failure == null, step.takeIf { failure != null && it >= 0 }, failure?.expected, failure?.got, SystemClock.elapsedRealtime() - start, shot?.let(::sha256), words),
             shot, page?.errors() ?: errors,
         )
     }
@@ -291,11 +311,12 @@ class WebAppDriver(context: Context) : AppDriver {
             }
             is Step.ExpectVisible -> read(page, step) { null }
             is Step.ExpectHidden -> expect(page, step) {
-                if ((page.js("__toli.read(${step.target.js()})") as? JsonObject)?.text("s") == "ok") "It is still visible" else null
+                val o = page.js("__toli.read(${step.target.js()})") as? JsonObject
+                if (o == null || o.text("s") == "loading") NO_ANSWER else if (o.text("s") == "ok") "It is still visible" else null
             }
             is Step.ExpectCount -> expect(page, step) {
-                val n = (page.js("__toli.count(${step.target.js()})") as? JsonPrimitive)?.intOrNull ?: 0
-                if (n == step.count) null else "It shows $n"
+                val n = (page.js("__toli.count(${step.target.js()})") as? JsonPrimitive)?.intOrNull
+                if (n == null) NO_ANSWER else if (n == step.count) null else "It shows $n"
             }
         }
     }
@@ -397,6 +418,7 @@ class WebAppDriver(context: Context) : AppDriver {
 
     private fun trouble(o: JsonObject?) = when (o?.text("s")) {
         "hidden" -> "It is on the page but hidden"
+        "empty" -> showing("")
         "disabled" -> "It is switched off"
         "small" -> "It is too small to tap (${o.text("w")} by ${o.text("h")})"
         "covered" -> "It is covered by ${o.text("by")}"
@@ -502,6 +524,7 @@ class WebAppDriver(context: Context) : AppDriver {
         val dead = CompletableDeferred<Broken>()
         private var stuck = false
         var finished: CompletableDeferred<Unit>? = null
+        private var loads = 0
         /** A system box (alert, confirm, prompt) that the app opened. It would block a person, so it fails the check. */
         var popup: String? = null
         @Volatile var site: Site? = null
@@ -514,7 +537,8 @@ class WebAppDriver(context: Context) : AppDriver {
             }
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js"), ORIGINS)
             web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
-                override fun onPageFinished(view: WebView, url: String) { if (url.startsWith(site?.url ?: return)) finished?.complete(Unit) }
+                override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) { loads++ }
+                override fun onPageFinished(view: WebView, url: String) { loads++; if (url.startsWith(site?.url ?: return)) finished?.complete(Unit) }
                 // The browser's own message about a missing file does not reach the console of a web view.
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                     if (site?.owns(request.url) == true) error("The app asks for ${request.url.path?.trimStart('/').orEmpty().quoted()}, a file it does not have.", null, 0)
@@ -564,17 +588,29 @@ class WebAppDriver(context: Context) : AppDriver {
 
         fun kill() { WebViewCompat.getWebViewRenderProcess(web)?.terminate() }
 
-        /** Every question to the page has a limit. A page that does not answer is stuck. */
+        /** Every question to the page has a limit. A page that does not answer is stuck, unless it was just replaced: then the question is lost and the answer is null. */
         suspend fun js(code: String): JsonElement {
             val answer = CompletableDeferred<String?>()
+            val asked = loads
+            val end = SystemClock.elapsedRealtime() + HANG_LIMIT
             web.evaluateJavascript(code) { answer.complete(it) }
-            return select {
-                answer.onAwait { it?.let(ToliJson::parseToJsonElement) ?: JsonNull }
-                dead.onAwait { throw it }
-                onTimeout(HANG_LIMIT) { throw Broken(FROZE) }
+            while (true) {
+                val a = select<JsonElement?> {
+                    answer.onAwait { it?.let(ToliJson::parseToJsonElement) ?: JsonNull }
+                    dead.onAwait { throw it }
+                    onTimeout(LOST) { null }
+                }
+                if (a != null) return a
+                if (loads != asked) return JsonNull
+                if (SystemClock.elapsedRealtime() >= end) throw Broken(FROZE)
             }
         }
     }
+
+    /** The words on the page. Null when it does not answer at once: they help to repair the app, but the result must not wait for them or change because of them. */
+    private suspend fun Page.words(): String? = try {
+        withTimeoutOrNull(WORDS_LIMIT) { (js("__toli.words()") as? JsonPrimitive)?.contentOrNull }?.ifBlank { null }
+    } catch (_: Broken) { null }
 
     private class Failure(val expected: String, val got: String)
     private class Failed(val expected: String, val got: String) : Exception(got)
@@ -598,10 +634,16 @@ class WebAppDriver(context: Context) : AppDriver {
         const val TRIES = 3
         const val PAUSE = 500L
         const val ROOM_LIMIT = 5_000L
+        const val WATCH = 100L
         const val RECORD_LIMIT = 1_000L
+        const val LOST = 250L
+        const val WORDS_LIMIT = 500L
+        const val NO_ANSWER = "The page is still loading"
         const val OPENS = "The app opens"
         const val STOPPED = "The app was stopped from outside"
-        val NO_RECORD = "$STOPPED and the phone recorded no reason" to "not measured by the phone"
+        const val NOT_MEASURED = "an amount that Toli cannot read"
+        // Seen on Android 16: after a real low-memory kill the phone does write a record, but keeps it where the app may not read it.
+        val NO_RECORD = "$STOPPED, and Android does not tell Toli why" to NOT_MEASURED
         const val FROZE = "The app froze and did not answer for ${HANG_LIMIT / 1000} seconds"
         const val NEVER_OPENED = "The app did not finish opening in ${LOAD_LIMIT / 1000} seconds"
     }
