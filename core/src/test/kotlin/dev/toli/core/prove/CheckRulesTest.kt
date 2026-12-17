@@ -2,6 +2,7 @@ package dev.toli.core.prove
 
 import dev.toli.core.job.Check
 import dev.toli.core.job.Step
+import dev.toli.core.job.UiId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -46,5 +47,17 @@ class CheckRulesTest {
         assertEquals(listOf("c1", "c2", "c3", "c4", "c5", "c6", "sum", "again"), kept.map { it.id })
         assertEquals(listOf("hostel", ""), choose(request, listOf(many[0], many[1].copy(why = "made up")), 4, 8).map { it.why }, "few checks: keep it without a false quote")
         assertEquals(4, choose(request, many.take(4) + check("bad", "made up", Step.ExpectVisible("x")), 4, 8).size)
+    }
+
+    @Test fun `a text that nobody told the builder is a guess`() {
+        val ask = "I type names and who paid how much, and it tells me who owes whom."
+        val typed = arrayOf(Step.Type("name", "Asha"), Step.Select("payer", "Ravi"))
+        fun look(text: String, ui: List<UiId> = emptyList()) = check("a", "who owes whom", *typed, Step.ExpectText("debt-row", text)).guess(ask, ui)
+        assertEquals(null, look("Ravi owes Asha 300")); assertEquals(null, look("₹1,200")); assertEquals(null, look("Ash"))
+        assertEquals("No one owes anyone", look("No one owes anyone"))
+        assertEquals(null, look("No one owes anyone", listOf(UiId("debt-row", "row", "who owes whom, or the words No one owes anyone"))))
+        val good = check("b", "who paid how much", Step.ExpectVisible("x")); val bad = check("a", "who owes whom", Step.ExpectText("debt-row", "All settled"))
+        assertTrue("All settled" in shortcomings(ask, listOf(good, bad), 2).first())
+        assertEquals(listOf(good), choose(ask, listOf(good, bad), 2, 8)); assertEquals(listOf(bad), choose(ask, listOf(bad), 2, 8), "better one guess than no check")
     }
 }

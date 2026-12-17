@@ -27,6 +27,7 @@ Reply with one JSON object and nothing else:
 - kind: input, number, date, select, checkbox, button, text or row.
 - All rows of a list share one id. "expense-row" is the first row, "expense-row#2" the second.
 - An element that shows a result shows that one number and its unit, nothing else. Its purpose says which number and how it is worked out from the inputs, like "distance divided by mileage, times price".
+- Such an element has one clear value in every check. When each person, item or day has its own result, use a row for it. Its purpose says what one row shows and in which order the rows stand, like "one trip: its name and its cost, in the order they were added". expectNumber then reads the one number in "trip-row#2".
 
 "steps" run in order on the empty, freshly opened app:
 {"t":"type","target":"amount","text":"900"}
@@ -43,7 +44,7 @@ Reply with one JSON object and nothing else:
 Rules:
 1. Write 4 to 8 checks. Test the main job of the app first.
 2. "why" copies the exact words of the request that the check tests, in the language of the request. No such words, no check.
-3. Do not invent features, limits, names or messages that the request does not ask for.
+3. Do not invent features, limits, names or messages that the request does not ask for. expectText looks only for something that was typed or chosen in this check, or for a word of the request: the builder cannot know your wording.
 4. Every check starts from an empty app, so it must enter all the data it needs.
 5. Every check ends with an expectation.
 6. If the app calculates anything, at least two checks use expectNumber on a calculated result. Choose inputs for which a wrong formula gives a different number. Write the calculation, not only the answer.

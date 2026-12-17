@@ -2,6 +2,7 @@ package dev.toli.core.prove
 
 import dev.toli.core.job.Check
 import dev.toli.core.job.Step
+import dev.toli.core.job.UiId
 import kotlin.math.abs
 
 private val word = Regex("""[\p{L}\p{M}\p{N}]+""")
@@ -43,16 +44,27 @@ fun Check.isComputed(): Boolean {
 
 fun Check.reloads(): Boolean = steps.dropWhile { it != Step.Reload }.drop(1).any { it !is Step.Reload && it !is Step.Wait }
 
+/** A text this check looks for although nobody told the builder: not typed, not chosen, not in the request, not in the purpose of the element. */
+fun Check.guess(request: String, ui: List<UiId>): String? {
+    val entered = steps.mapNotNull { (it as? Step.Type)?.text ?: (it as? Step.Select)?.value }
+    return steps.filterIsInstance<Step.ExpectText>().firstOrNull { e ->
+        val known = words((entered + request + ui.filter { it.id == e.target.substringBefore('#') }.map { it.purpose }).joinToString(" "))
+        words(e.contains).any { w -> w.none { it.isDigit() } && known.none { it.startsWith(w) || w.length >= 4 && it.length >= 4 && w.startsWith(it) } }
+    }?.contains
+}
+
 /** What a set of checks still lacks, in words for the model. Empty means good enough to use as it is. */
-fun shortcomings(request: String, checks: List<Check>, atLeast: Int): List<String> = buildList {
+fun shortcomings(request: String, checks: List<Check>, atLeast: Int, ui: List<UiId> = emptyList()): List<String> = buildList {
     if (checks.size < atLeast) add("Only ${checks.size} usable checks. Write at least $atLeast.")
     checks.filterNot { quotes(it.why, request) }.forEach { add("\"${it.title}\": \"why\" must copy words from the request exactly.") }
+    checks.forEach { c -> c.guess(request, ui)?.let { add("\"${c.title}\": nobody told the builder to write \"$it\". Look for a word that was typed, chosen or asked for, or check a number or a count of rows.") } }
     if (needsSum(request) && checks.none { it.isComputed() }) add("The app calculates something. Add a check with expectNumber on a calculated result.")
     if (needsSaving(request) && checks.none { it.reloads() }) add("The app has to keep data. Add a check that enters data, reloads and looks again.")
 }
 
-/** At most [most] checks, keeping the kinds that are easiest to lose. A quote that is not one is blanked, or its check goes when enough others are left. */
-fun choose(request: String, checks: List<Check>, atLeast: Int, most: Int): List<Check> {
+/** At most [most] checks, keeping the kinds that are easiest to lose. A check that looks for a guessed text goes, unless it would be the only one. A quote that is not one is blanked, or its check goes when enough others are left. */
+fun choose(request: String, all: List<Check>, atLeast: Int, most: Int, ui: List<UiId> = emptyList()): List<Check> {
+    val checks = all.filter { it.guess(request, ui) == null }.ifEmpty { all }
     val quoted = checks.filter { quotes(it.why, request) }
     val usable = if (quoted.size >= atLeast) quoted else checks.map { if (quotes(it.why, request)) it else it.copy(why = "") }
     val kept = usable.withIndex().sortedBy { (_, c) -> if (c.isComputed() || c.reloads()) 0 else 1 }.take(most).map { it.index }.toSet()

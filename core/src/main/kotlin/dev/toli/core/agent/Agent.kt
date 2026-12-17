@@ -35,13 +35,13 @@ class Agent(private val model: ModelClient, private val io: CoroutineContext, pr
         val question = ModelMessage("user", Prompts.checks(requests, oldUi, oldChecks))
         val first = ask(Prompts.CHECKS, listOf(question), json = true)
         var read = readChecks(first.text, oldUi)
-        val problems = shortcomings(request, read.checks, atLeast)
+        val problems = shortcomings(request, read.checks, atLeast, read.ui)
         if (problems.isNotEmpty()) {
             val again = listOf(question, ModelMessage("assistant", first.text), ModelMessage("user", Prompts.repairChecks(read.dropped + problems)))
             val second = readChecks(ask(Prompts.CHECKS, again, json = true).text, oldUi)
-            if (shortcomings(request, second.checks, atLeast).size <= problems.size && second.checks.isNotEmpty()) read = second
+            if (shortcomings(request, second.checks, atLeast, second.ui).size <= problems.size && second.checks.isNotEmpty()) read = second
         }
-        val checks = recompute(requests, read.ui, choose(request, read.checks, atLeast, if (oldChecks.isEmpty()) 8 else 5))
+        val checks = recompute(requests, read.ui, choose(request, read.checks, atLeast, if (oldChecks.isEmpty()) 8 else 5, read.ui))
         if (checks.isEmpty()) throw AgentFailure("The model could not write checks for this request. Say it again with more detail.")
         return ChecksDraft(read.ui, checks, read.drop)
     }
