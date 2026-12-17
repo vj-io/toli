@@ -38,6 +38,8 @@ class RolesTest {
         Row("a hot second phone still tests", listOf(phone("a"), phone("b", thermal = 4)), ab, ab),
         Row("a hot Prover swaps with the Stage", listOf(phone("a"), phone("b", thermal = 3), phone("c")), abc, mapOf("a" to listOf(LEAD), "b" to emptyList(), "c" to listOf(STAGE, PROVER))),
         Row("a Stage in the background gives way", listOf(phone("a"), phone("b"), phone("c", foreground = false)), abc, mapOf("a" to listOf(LEAD), "b" to listOf(STAGE, PROVER), "c" to listOf(HELPER))),
+        Row("a second phone in the background does not test while the Lead is in front", listOf(phone("a", 12_000), phone("b", 8_000, foreground = false)), emptyMap(), mapOf("a" to listOf(LEAD, STAGE, PROVER), "b" to listOf(HELPER))),
+        Row("with the Lead in the background too, the second phone still tests", listOf(phone("a", 12_000, foreground = false), phone("b", 8_000, foreground = false)), emptyMap(), mapOf("a" to listOf(LEAD), "b" to listOf(STAGE, PROVER))),
         Row("the Prover left", listOf(phone("a"), phone("c")), abc, mapOf("a" to listOf(LEAD), "c" to listOf(STAGE, PROVER))),
     )
 

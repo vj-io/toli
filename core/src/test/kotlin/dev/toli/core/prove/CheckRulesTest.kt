@@ -1,8 +1,14 @@
 package dev.toli.core.prove
 
+import dev.toli.core.agent.Agent
+import dev.toli.core.agent.readChecks
+import dev.toli.core.crew.CHECKS
+import dev.toli.core.crew.ScriptModel
 import dev.toli.core.job.Check
 import dev.toli.core.job.Step
 import dev.toli.core.job.UiId
+import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -47,6 +53,17 @@ class CheckRulesTest {
         assertEquals(listOf("c1", "c2", "c3", "c4", "c5", "c6", "sum", "again"), kept.map { it.id })
         assertEquals(listOf("hostel", ""), choose(request, listOf(many[0], many[1].copy(why = "made up")), 4, 8).map { it.why }, "few checks: keep it without a false quote")
         assertEquals(4, choose(request, many.take(4) + check("bad", "made up", Step.ExpectVisible("x")), 4, 8).size)
+    }
+
+    @Test fun `in a change, a word from an earlier request is not a guess`() = runTest {
+        val old = readChecks(CHECKS).let { it.ui to it.checks }
+        val requests = listOf("Udhaar book for my shop. Each customer is marked Paid or Pending", "Let me add a phone number for each customer")
+        val reply = """{"ui":[{"id":"phone","kind":"input","purpose":"phone number"},{"id":"mark","kind":"button","purpose":"marks the customer"}],"drop":[],"checks":[{"title":"Phone stays after marking","why":"add a phone number for each customer","steps":[
+            {"t":"type","target":"phone","text":"98100"},{"t":"tap","target":"add"},{"t":"tap","target":"mark"},{"t":"expectText","target":"row","contains":"98100"},{"t":"expectText","target":"row","contains":"Paid"}]}]}"""
+        val model = ScriptModel("m") { reply }
+        val draft = Agent(model, EmptyCoroutineContext) { _, _ -> }.writeChecks(requests, old.first, old.second)
+        assertEquals(1, model.asked.size, "no repair round: ${model.asked.last().messages.last().text}")
+        assertEquals(listOf("Phone stays after marking"), draft.checks.map { it.title })
     }
 
     @Test fun `a text that nobody told the builder is a guess`() {

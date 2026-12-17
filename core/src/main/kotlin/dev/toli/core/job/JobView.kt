@@ -25,7 +25,7 @@ data class Race(
  * Everything known about a job, folded from its log and from nothing else.
  *
  * A second [JobEvent.Pinned] in the same log is a follow-up request. When it repeats the last request of a stopped job
- * it is a retry: checks and code stay, rounds and budget start again.
+ * it is a retry: checks and code stay, rounds and budget start again. When every check was taken out, a retry writes new ones.
  */
 data class JobView(
     val id: String,
@@ -48,6 +48,8 @@ data class JobView(
     /** Index of the first proof that belongs to the current request or retry. */
     val freshFrom: Int = 0,
     val done: Hash? = null,
+    /** The version of the newest Done. It stays when a later change or test run fails, so that app can still be opened, shared and added to the home screen. */
+    val proven: Hash? = null,
     val stopped: String? = null,
     val spent: Spent = Spent(),
 ) {
@@ -87,7 +89,7 @@ data class JobView(
         return when (val ev = e.event) {
             is JobEvent.Pinned -> {
                 val again = v.copy(races = emptyList(), repaired = false, freshFrom = proofs.size, done = null, stopped = null, spent = Spent())
-                if (stopped != null && ev.hash == requests.last().hash) again
+                if (stopped != null && ev.hash == requests.last().hash) again.copy(checksReady = checksReady && live.isNotEmpty())
                 else again.copy(requests = requests + ev, checksReady = false, planned = false, built = false)
             }
             is JobEvent.ChecksReady -> v.copy(
@@ -115,7 +117,7 @@ data class JobView(
             // An open race loses its reason: what is left of the checks may pass as it is.
             is JobEvent.Disputed -> v.copy(disputed = disputed + ev.checkId, stopped = null, races = races.filter { it.kept != null })
             is JobEvent.LeadChanged -> v
-            is JobEvent.Done -> v.copy(done = ev.version, stopped = null)
+            is JobEvent.Done -> v.copy(done = ev.version, proven = ev.version, stopped = null)
             is JobEvent.Stopped -> v.copy(stopped = ev.why)
         }
     }

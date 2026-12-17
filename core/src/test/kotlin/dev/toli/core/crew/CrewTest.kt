@@ -356,6 +356,19 @@ class CrewTest {
 
     // ---- Two phones that meet ----
 
+    @Test fun `a job paused by leaving the crew goes on here with try again`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("checks") { a.view(job).checksReady }
+        a.engine.leave()
+        rig.until("paused") { "You left" in a.state.waiting[job].orEmpty() }
+        delay(30 * 60_000)
+        assertFalse(a.view(job).over, "control: it waits for the user")
+        a.engine.retry(job)
+        rig.done(job, "a")
+        assertEquals(null, a.state.waiting[job])
+    }
+
     @Test fun `a phone that joins does not disturb work in progress`() = runTest {
         val rig = Rig(this)
         val a = rig.phone("a", ScriptModel("ma", msPerPiece = 100, answer = script()), 4_000)
@@ -543,6 +556,21 @@ class CrewTest {
         val sizes = rig.sent<CrewMsg.Log>("a", "b").map { m -> dev.toli.core.ToliJson.encodeToString(CrewMsg.serializer(), m.msg).length }
         assertTrue(sizes.max() < 1_500_000 && sizes.sum() > 1_200_000, "$sizes")
         assertEquals(a.log(job).take(24), rig.phones.getValue("b").log(job).take(24))
+    }
+
+    @Test fun `a second phone with Toli in a pocket leaves the testing to the Lead`() = runTest {
+        // late: the second phone still says it is in front, and refuses the test when it is asked.
+        for (late in listOf(false, true)) {
+            val model = ScriptModel("ma", answer = script())
+            val rig = Rig(this); val a = rig.phone("a", model, 12_000); val b = rig.phone("b", null, 8_000)
+            b.driver.away = true
+            if (late) b.inFront = { true }
+            rig.connectAll(); rig.settled("a", "b")
+            val job = a.engine.ask(REQUEST, "en")
+            rig.done(job, "a")
+            assertEquals(listOf("a"), a.view(job).proofs.map { it.by }, "late $late: ${a.events(job).names()}")
+            assertEquals(0, model.asked.count { it.kind == Ask.FIX }, "late $late")
+        }
     }
 
     @Test fun `a Prover whose model fails does not stop the job`() = runTest {

@@ -52,6 +52,7 @@ import dev.toli.core.job.Metrics
 import dev.toli.core.job.Step
 import dev.toli.core.prove.AppDriver
 import dev.toli.core.prove.LoadReport
+import dev.toli.core.prove.NoScreen
 import dev.toli.core.prove.Outcome
 import dev.toli.core.sha256
 import kotlinx.coroutines.CompletableDeferred
@@ -435,7 +436,7 @@ class WebAppDriver(context: Context) : AppDriver {
     private suspend fun shown() {
         if (!box.isAttachedToWindow) {
             unpark() // a screen that has closed may still hold the view
-            val root = checkNotNull(activity) { "Toli is not open on this phone, so it cannot test the app." }.findViewById<ViewGroup>(android.R.id.content)
+            val root = (activity ?: throw NoScreen()).findViewById<ViewGroup>(android.R.id.content)
             box.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             root.addView(box, 0, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             parked = true
@@ -443,7 +444,7 @@ class WebAppDriver(context: Context) : AppDriver {
         }
         withTimeoutOrNull(SHOW_LIMIT) {
             while (!(box.isAttachedToWindow && box.isShown && box.windowVisibility == View.VISIBLE && box.width > 0 && box.height > 0)) delay(FRAME)
-        } ?: error("Toli is not on this phone's screen, so it cannot test the app.")
+        } ?: throw NoScreen()
     }
 
     private fun unpark() {
