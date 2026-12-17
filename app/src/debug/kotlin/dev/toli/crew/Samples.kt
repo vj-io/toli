@@ -1,0 +1,206 @@
+package dev.toli.crew
+
+import dev.toli.core.crew.NodeStatus
+import dev.toli.core.crew.Role
+import dev.toli.core.job.AppBundle
+import dev.toli.core.job.Check
+import dev.toli.core.job.CheckResult
+import dev.toli.core.job.JobEvent
+import dev.toli.core.job.Lane
+import dev.toli.core.job.LogEntry
+import dev.toli.core.job.Metrics
+import dev.toli.core.job.Proof
+import dev.toli.core.job.Step
+import dev.toli.core.link.PathKind
+import dev.toli.core.sha256
+import dev.toli.crew.ui.BrainUi
+import dev.toli.crew.ui.CheckRow
+import dev.toli.crew.ui.CrewUiState
+import dev.toli.crew.ui.JobRow
+import dev.toli.crew.ui.JobUi
+import dev.toli.crew.ui.LaneUi
+import dev.toli.crew.ui.Opening
+import dev.toli.crew.ui.Over
+import dev.toli.crew.ui.PairingUi
+import dev.toli.crew.ui.PermissionAsk
+import dev.toli.crew.ui.Phase
+import dev.toli.crew.ui.PhoneUi
+import dev.toli.crew.ui.VoiceUi
+
+/** One gallery entry. All names, numbers and texts here are made up to fill the screens. */
+class Sample(val state: CrewUiState, val opening: Opening = Opening(), val step: Int? = null)
+
+const val A = "a17a17a17a17a17a"
+const val O = "10t10t10t10t10t1"
+const val R3 = "3e3e3e3e3e3e3e3e"
+private const val LONG_NAME = "Ananya's very old and slow spare phone 2" // 40 characters
+
+private val now = System.currentTimeMillis()
+private fun ago(minutes: Int) = now - minutes * 60_000L
+
+private fun status(node: String, name: String, battery: Int, thermal: Int, charging: Boolean = false, brain: String? = null) =
+    NodeStatus(node, name, name, 6000, 2100, battery, charging, thermal, brain = brain)
+
+private fun phone(node: String, name: String, self: Boolean, vararg roles: Role, path: PathKind? = if (self) null else PathKind.LAN, rtt: Int? = if (self) null else 9, moves: Int = 0, doing: String = "", battery: Int = 64, thermal: Int = 0, charging: Boolean = false, brain: String? = null) =
+    PhoneUi(node, name, self, roles.toList(), status(node, name, battery, thermal, charging, brain), path, rtt, moves, doing)
+
+private val solo = listOf(phone(A, "Galaxy A17", true, Role.LEAD, Role.STAGE, Role.PROVER))
+private val leadOf2 = listOf(phone(A, "Galaxy A17", true, Role.LEAD), phone(O, "OnePlus 10T", false, Role.STAGE, Role.PROVER, brain = "Gemma 4 E2B"))
+private val proverOf2 = listOf(phone(A, "Galaxy A17", true, Role.STAGE, Role.PROVER), phone(O, "OnePlus 10T", false, Role.LEAD, brain = "Gemma 4 E2B"))
+private val leadOf3 = listOf(phone(A, "Galaxy A17", true, Role.LEAD), phone(O, "OnePlus 10T", false, Role.PROVER), phone(R3, "Redmi Note 13", false, Role.STAGE, Role.HELPER, path = PathKind.WIFI_DIRECT, rtt = 4, moves = 2, battery = 23, thermal = 2))
+private val stageOf3 = listOf(phone(A, "Galaxy A17", true, Role.STAGE), phone(O, "OnePlus 10T", false, Role.LEAD), phone(R3, "Redmi Note 13", false, Role.PROVER))
+
+private const val REQUEST = "An expense splitter for my hostel room. I add who paid and how much. Show what each person owes."
+private const val REQUEST_LONG = "An expense splitter for my hostel room with four people. I add the names first, then each expense with who paid, how much, what it was for and the date. Some expenses are only for two or three of us, so let me untick people. Show what each person owes or gets back, with the fewest payments needed to settle. Let me mark a payment as settled. Keep everything saved when I close the app, and use rupees with Indian commas."
+
+private val checks = listOf(
+    Check("c1", "An expense can be added", "I add who paid and how much", listOf(Step.Type("amount", "900"), Step.Select("payer", "Riya"), Step.Tap("add-expense"), Step.ExpectCount("expense-row", 1))),
+    Check("c2", "The total is right", "how much", listOf(Step.Type("amount", "900"), Step.Tap("add-expense"), Step.Type("amount", "600"), Step.Tap("add-expense"), Step.ExpectNumber("total", 1500.0))),
+    Check("c3", "Each person owes an equal share", "Show what each person owes", listOf(Step.Type("amount", "3000"), Step.Select("payer", "Riya"), Step.Tap("add-expense"), Step.ExpectNumber("owes#2", 750.0))),
+    Check("c4", "Expenses are still there after a restart", "Keep everything saved", listOf(Step.Type("amount", "900"), Step.Tap("add-expense"), Step.Reload, Step.ExpectCount("expense-row", 1))),
+    Check("c5", "An empty amount is refused", "how much", listOf(Step.Tap("add-expense"), Step.ExpectVisible("amount-error"), Step.ExpectCount("expense-row", 0))),
+    Check("c6", "An expense can be removed", "I add who paid", listOf(Step.Type("amount", "900"), Step.Tap("add-expense"), Step.Tap("remove"), Step.ExpectHidden("remove"))),
+)
+private fun ok(id: String) = CheckResult(id, true, ms = 640)
+private val wrongShare = CheckResult("c3", false, 3, "750", "700", 900)
+private val v1 = sha256("version 1"); private val v2 = sha256("version 2"); private val v3 = sha256("version 3")
+val shotHash = sha256("shot")
+
+private fun rows(done: Int, running: Int? = null, fail: String? = null, by: String = "OnePlus 10T") =
+    checks.mapIndexed { i, c -> CheckRow(c, i == running, if (i < done) (if (c.id == fail) wrongShare else ok(c.id)) else null, if (i < done) by else null) }
+
+private val metrics = Metrics(loadMs = 312, appPssKb = 148_000, slowFrames = 2, frames = 840, thermalStatus = 0, batteryTempC = 33.4f, widthPx = 1080, heightPx = 2340)
+private fun proof(v: String, by: String, device: String, fail: Boolean = false) =
+    Proof(v, by, device, checks.map { if (fail && it.id == "c3") wrongShare else ok(it.id) }, metrics.copy(loadMs = if (by == O) 188 else 312, thermalStatus = if (by == O) 1 else 0), shot = shotHash)
+
+private val lane1 = Lane(0, A, "Divide by the number of people ticked, not by everyone")
+private val lane2 = Lane(1, O, "Work out shares in paise and give the remainder to the payer")
+private val lane3 = Lane(2, R3, "Rewrite the share calculation from the request")
+
+private fun log(vararg events: Pair<String, JobEvent>): List<LogEntry> {
+    val out = mutableListOf<LogEntry>()
+    events.forEachIndexed { i, (node, e) -> out += LogEntry("j1", i, 1, ago(6) + i * 21_000L, node, out.lastOrNull()?.hash ?: "", e) }
+    return out
+}
+private fun built(v: String, by: String, round: Int = 0, lane: Int = 0) = by to JobEvent.Built(v, AppBundle(mapOf("index.html" to "<p>$v")), by, "", "Gemma 4 E2B", 48_000, round, lane)
+private val fullLog = log(
+    A to JobEvent.Pinned(REQUEST, sha256(REQUEST)), O to JobEvent.ChecksReady(O, emptyList(), checks, "Gemma 4 E2B", 9_000),
+    A to JobEvent.Planned("Hostel splitter", listOf("", "", "", ""), "Gemma 4 E2B", 4_000), built(v1, A), O to JobEvent.Proved(proof(v1, O, "OnePlus 10T", true)),
+    A to JobEvent.RaceStarted(1, v1, listOf(lane1, lane2)), built(v2, A, 1, 0), built(v3, O, 1, 1), O to JobEvent.Proved(proof(v3, O, "OnePlus 10T")),
+    A to JobEvent.FixKept(1, v3, 1, O), A to JobEvent.LeadChanged(A, O, "battery low"), O to JobEvent.Done(v3),
+)
+
+val code = """
+function shares(expenses, people) {
+  const owed = new Map(people.map(p => [p.id, 0]));
+  for (const e of expenses) {
+    const each = Math.round(e.amount * 100 / e.for.length);
+    for (const id of e.for) owed.set(id, owed.get(id) + each);
+    owed.set(e.paidBy, owed.get(e.paidBy) - e.amount * 100);
+  }
+  return owed;
+}
+
+function render() {
+  const total = state.expenses.reduce((sum, e) => sum + e.amount, 0);
+  byId('total').textContent = rupees(total);
+  for (const p of state.people) {
+    const row = document.createElement('li');
+    row.dataset.testid = 'owes';
+""".trimIndent()
+
+private val plan = listOf("A list of room-mates that can be changed", "A form for an expense: amount, who paid, for whom", "Work out what each person owes", "Save everything on the phone")
+
+private fun job(phase: Phase, checks: List<CheckRow> = rows(0), version: String? = null, plan: List<String> = Samples.planIf(phase), request: String = REQUEST, title: String = "Hostel splitter", round: Int = 0, lanes: List<LaneUi> = emptyList(), proofs: List<Proof> = emptyList(), log: List<LogEntry> = fullLog, why: String? = null) =
+    JobUi("j1", request, sha256(request), title, phase, plan, if (phase == Phase.BUILD) code else "", if (phase == Phase.BUILD) "app.js" else "", checks, version, round, lanes, proofs, log, why,
+        startedAt = if (phase == Phase.DONE || phase == Phase.STOPPED) ago(6) else now - 134_000, endedAt = if (phase == Phase.DONE || phase == Phase.STOPPED) ago(6) + 192_000 else null)
+
+private val history = listOf(
+    JobRow("j1", "Hostel splitter", Phase.DONE, ago(12), 6, 6),
+    JobRow("j2", "Tuition fees", Phase.BUILD, ago(2), 0, 5),
+    JobRow("j3", "Water reminder with a daily count and a very long title that does not fit on one line", Phase.STOPPED, ago(60 * 26), 3, 5),
+)
+private val cloud = BrainUi.Ready("gemini-2.5-flash", false)
+private val local = BrainUi.Ready("Gemma 4 E2B", true)
+
+object Samples {
+    fun planIf(phase: Phase) = if (phase == Phase.CHECKS || phase == Phase.PLAN) emptyList() else plan
+    private fun of(phones: List<PhoneUi>, lead: String? = A, brain: BrainUi = cloud, job: JobUi? = null, pairing: PairingUi = PairingUi.Idle, voice: VoiceUi = VoiceUi(), notice: String? = null, history: List<JobRow> = emptyList()) =
+        CrewUiState(A, "Galaxy A17", phones, lead, brain, pairing, job, history, voice, notice)
+
+    private val failed = rows(6, fail = "c3")
+    private val bad = proof(v1, O, "OnePlus 10T", true)
+    private val lanes2 = listOf(LaneUi(lane1, "Galaxy A17", "Writing app.js"), LaneUi(lane2, "OnePlus 10T", "Tested", 5, 6))
+    private val soloDone = job(Phase.DONE, rows(6, by = "Galaxy A17"), v3, proofs = listOf(proof(v1, A, "Galaxy A17", true), proof(v3, A, "Galaxy A17")))
+    private val pair = Opening(Over.PAIR)
+    private const val QR = "toli://join?v=1&n=10t10t10t10t10t1&c=5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d&a=172.20.10.4:41873&t=Q2hhbmdlTWVQbGVhc2VPbmNl"
+
+    val all: Map<String, Sample> = linkedMapOf(
+        "home_new" to Sample(of(solo, null, BrainUi.None)),
+        "home" to Sample(of(leadOf2, history = history)),
+        "home_long" to Sample(of(listOf(solo[0].copy(name = LONG_NAME), leadOf2[1].copy(name = LONG_NAME)), history = history), Opening(text = REQUEST_LONG)),
+        "home_voice" to Sample(of(solo, null, voice = VoiceUi(true, "an expense splitter for")), Opening(text = "An expense splitter for")),
+        "home_voice_error" to Sample(of(solo, null, voice = VoiceUi(error = "Speech is not available on this phone. Type the request instead."))),
+        "home_downloading" to Sample(of(solo, null, BrainUi.Downloading("Gemma 4 E2B", 812, 2482))),
+        "home_loading" to Sample(of(solo, null, BrainUi.Loading("Gemma 4 E2B"))),
+        "home_failed" to Sample(of(solo, null, BrainUi.Failed("The key was refused. Check it and enter it again."))),
+        "home_notice" to Sample(of(solo, null, local, notice = "Redmi Note 13 left the crew. Its work went to this phone.")),
+        "home_four" to Sample(of(leadOf3 + phone("f4", "Pixel 8a", false, Role.HELPER) + phone("f5", "Moto G85", false, Role.HELPER))),
+
+        "model_new" to Sample(of(solo, null, BrainUi.None), Opening(Over.MODEL, REQUEST, true)),
+        "model_downloading" to Sample(of(solo, null, BrainUi.Downloading("Gemma 4 E2B", 812, 2482)), Opening(Over.MODEL)),
+        "model_paused" to Sample(of(solo, null, BrainUi.Downloading("Gemma 4 E2B", 812, 2482, true)), Opening(Over.MODEL)),
+        "model_loading" to Sample(of(solo, null, BrainUi.Loading("Gemma 4 E2B")), Opening(Over.MODEL)),
+        "model_ready" to Sample(of(solo, null, cloud), Opening(Over.MODEL, REQUEST, true)),
+        "model_borrow" to Sample(of(leadOf2, O, BrainUi.None), Opening(Over.MODEL, REQUEST, true)),
+        "model_failed" to Sample(of(solo, null, BrainUi.Failed("The key was refused. Check it and enter it again.")), Opening(Over.MODEL)),
+
+        "job_checks" to Sample(of(leadOf2, job = job(Phase.CHECKS, emptyList(), title = ""))),
+        "job_plan" to Sample(of(leadOf2, job = job(Phase.PLAN, title = ""))),
+        "job_writing" to Sample(of(leadOf2, job = job(Phase.BUILD))),
+        "job_proving" to Sample(of(leadOf2, job = job(Phase.PROVE, rows(3, 3, "c3"), v1))),
+        "job_fixing" to Sample(of(leadOf2, job = job(Phase.FIX, failed, v1, round = 1, lanes = lanes2, proofs = listOf(bad)))),
+        "job_fixing_three" to Sample(of(leadOf3, job = job(Phase.FIX, failed, v1, round = 2, lanes = lanes2 + LaneUi(lane3, "Redmi Note 13", "Testing"), proofs = listOf(bad)))),
+        "job_kept" to Sample(of(leadOf2, job = job(Phase.FIX, rows(6), v3, round = 1, lanes = listOf(lanes2[0].copy(state = "Stopped"), lanes2[1].copy(passed = 6, kept = true)), proofs = listOf(bad, proof(v3, O, "OnePlus 10T"))))),
+        "job_app_error" to Sample(of(leadOf2, job = job(Phase.FIX, rows(6), v1, round = 1, lanes = lanes2, proofs = listOf(proof(v1, O, "OnePlus 10T").copy(consoleErrors = listOf("TypeError: Cannot read properties of undefined (reading 'amount') at app.js:41")))))),
+        "job_solo" to Sample(of(solo, job = job(Phase.BUILD))),
+        "job_solo_loading" to Sample(of(solo, brain = BrainUi.Loading("Gemma 4 E2B"), job = job(Phase.CHECKS, emptyList(), title = ""))),
+        "job_no_model" to Sample(of(solo, brain = BrainUi.Failed("The cloud model has no credit left."), job = job(Phase.BUILD))),
+        "job_long" to Sample(of(listOf(leadOf2[0].copy(name = LONG_NAME), leadOf2[1].copy(name = LONG_NAME)), job = job(Phase.FIX, failed, v1, request = REQUEST_LONG, round = 1, lanes = lanes2.map { it.copy(phone = LONG_NAME) }, proofs = listOf(bad)))),
+        "job_follow" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.CHECKS, emptyList(), title = ""))),
+
+        "stage_empty" to Sample(of(stageOf3, O, BrainUi.None, job(Phase.BUILD))),
+        "stage_live" to Sample(of(stageOf3, O, BrainUi.None, job(Phase.FIX, failed, v1, round = 1, lanes = listOf(LaneUi(lane2, "OnePlus 10T", "Writing")), proofs = listOf(bad)))),
+        "stage_proven" to Sample(of(stageOf3, O, BrainUi.None, soloDone)),
+
+        "prover_running" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.PROVE, rows(2, 2), v1)), step = 2),
+        "prover_no_step" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.PROVE, rows(2, 2), v1))),
+        "prover_failed" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.PROVE, rows(3, fail = "c3"), v1))),
+        "prover_passed" to Sample(of(proverOf2, O, BrainUi.None, job(Phase.PROVE, rows(6), v1))),
+        "prover_solo" to Sample(of(solo, job = job(Phase.PROVE, rows(4, 4, "c3", "Galaxy A17"), v1)), step = 1),
+
+        "card_proven" to Sample(of(solo, job = soloDone)),
+        "card_two" to Sample(of(leadOf2, job = soloDone.copy(proofs = listOf(bad, proof(v3, O, "OnePlus 10T"), proof(v3, A, "Galaxy A17"))))),
+        "card_stopped" to Sample(of(leadOf2, job = job(Phase.STOPPED, failed, v1, proofs = listOf(bad), why = "Three rounds of fixes did not make every check pass."))),
+        "card_stopped_early" to Sample(of(solo, job = job(Phase.STOPPED, emptyList(), plan = emptyList(), title = "", why = "You stopped it."))),
+        "card_long" to Sample(of(leadOf2, job = soloDone.copy(request = REQUEST_LONG, title = "Hostel expense splitter for four room-mates", proofs = listOf(bad, proof(v3, O, LONG_NAME), proof(v3, A, "Galaxy A17"))))),
+
+        "pair_starting" to Sample(of(solo, pairing = PairingUi.Starting), pair),
+        "pair_host" to Sample(of(solo, pairing = PairingUi.Showing(QR, "", emptyList())), pair),
+        "pair_joined" to Sample(of(leadOf3, pairing = PairingUi.Showing(QR, "", listOf("OnePlus 10T", LONG_NAME))), pair),
+        "pair_scan" to Sample(of(solo, pairing = PairingUi.Scanning), pair),
+        "pair_joining" to Sample(of(solo, pairing = PairingUi.Joining("OnePlus 10T", "Checking the key of the other phone")), pair),
+        "pair_confirm" to Sample(of(solo, pairing = PairingUi.Confirm("OnePlus 10T", "4827")), pair),
+        "pair_failed" to Sample(of(solo, pairing = PairingUi.Failed("The code is too old. Show a new one on the other phone.")), pair),
+
+        "phones" to Sample(of(leadOf3), Opening(Over.PHONES)),
+        "phones_away" to Sample(of(listOf(leadOf2[0], leadOf2[1].copy(name = LONG_NAME, path = null, rttMs = null)), job = job(Phase.PROVE, rows(3, 3), v1)), Opening(Over.PHONES)),
+        "ask_change" to Sample(of(leadOf2, job = soloDone), Opening(Over.CHANGE)),
+        "ask_dispute" to Sample(of(leadOf2, job = job(Phase.FIX, failed, v1, round = 1, lanes = lanes2, proofs = listOf(bad))), Opening(Over.DISPUTE, disputed = "c3")),
+        "ask_leave" to Sample(of(leadOf2), Opening(Over.LEAVE)),
+        "permission" to Sample(of(leadOf2, job = soloDone).copy(permissionAsk = PermissionAsk("Hostel splitter", "camera"))),
+        "log" to Sample(of(leadOf2, job = soloDone), Opening(Over.LOG)),
+        "log_broken" to Sample(of(leadOf2, job = soloDone.copy(log = fullLog - fullLog[4])), Opening(Over.LOG)),
+        "log_empty" to Sample(of(leadOf2, job = soloDone.copy(log = emptyList())), Opening(Over.LOG)),
+    )
+}

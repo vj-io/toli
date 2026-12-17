@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sheet">#0A2344</color>
+    <!-- The window is already the colour of the sheet before the first frame is drawn. -->
+    <style name="Theme.Toli" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/sheet</item>
+        <item name="android:colorBackground">@color/sheet</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+</resources>
