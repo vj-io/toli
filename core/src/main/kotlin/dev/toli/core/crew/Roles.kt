@@ -28,9 +28,9 @@ fun assignRoles(statuses: Collection<NodeStatus>, previous: Map<NodeId, List<Rol
             (old.tired && fit(it, Role.LEAD) && (it.brain != null) == (old.brain != null))
     }.maxWithOrNull(leadOrder) ?: old
 
-    // A tired second phone still tests: an independent Prover is worth more, and testing is light work.
+    // A tired second phone still tests: an independent Prover is worth more, and testing is light work. One in the background cannot test at all.
     val others = statuses.filter { it.node != lead.node }
-    val prover = others.maxWithOrNull(compareBy({ fit(it, Role.PROVER) && it.foreground }, { held(it, Role.PROVER) }, { it.ramMb }, { it.node })) ?: lead
+    val prover = others.filter { it.foreground || !lead.foreground }.maxWithOrNull(compareBy({ fit(it, Role.PROVER) && it.foreground }, { held(it, Role.PROVER) }, { it.ramMb }, { it.node })) ?: lead
     val stage = others.filter { it.node != prover.node && fit(it, Role.STAGE) && it.foreground }
         .maxWithOrNull(compareBy({ held(it, Role.STAGE) }, { it.ramMb }, { it.node })) ?: prover
 

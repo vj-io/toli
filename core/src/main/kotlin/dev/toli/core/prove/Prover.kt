@@ -40,6 +40,6 @@ suspend fun AppDriver.prove(
     return Proof(bundle.hash, by, device, results, metrics, errors.map { it.take(500) }.take(20), shot)
 }
 
-/** A driver's own time limit is a failure of the app. Every other cancellation is ours and goes on. */
+/** A driver's own time limit is a failure of the app. Every other cancellation is ours and goes on, and so does a missing screen. */
 private inline fun <T> attempt(block: () -> T): Result<T> =
-    runCatching(block).onFailure { if (it is CancellationException && it !is TimeoutCancellationException) throw it }
+    runCatching(block).onFailure { if (it is NoScreen || it is CancellationException && it !is TimeoutCancellationException) throw it }

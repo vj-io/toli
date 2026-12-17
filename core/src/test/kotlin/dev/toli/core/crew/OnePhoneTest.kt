@@ -5,6 +5,7 @@ import dev.toli.core.job.JobPhase
 import dev.toli.core.job.Limits
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.NO_MODEL
+import dev.toli.core.job.NO_SCREEN
 import dev.toli.core.job.OUT_OF_BUDGET
 import dev.toli.core.model.ModelClient
 import dev.toli.core.model.ModelDelta
@@ -91,6 +92,43 @@ class OnePhoneTest {
         assertEquals(6, events.all<JobEvent.Built>().filter { it.round > 0 }.size)
         assertTrue(events.last() is JobEvent.Stopped && events.none { it is JobEvent.Done })
         assertTrue("3 rounds" in a.view(job).stopped!!)
+    }
+
+    @Test fun `Toli in the background is not a broken app, the test waits for the screen`() = runTest {
+        // late: the phone still says it is in front, so the driver is the first to notice.
+        for (late in listOf(false, true)) {
+            val rig = Rig(this); val model = ScriptModel("m", answer = script()); val a = rig.phone("a", model)
+            a.driver.away = true
+            if (late) a.inFront = { true }
+            val job = a.engine.ask(REQUEST, "en")
+            rig.until("written") { a.view(job).built }
+            delay(10 * 60_000)
+            assertEquals(0, model.asked.count { it.kind == Ask.FIX }, "late $late: ${a.events(job).names()}")
+            assertTrue(a.view(job).proofs.isEmpty() && !a.view(job).over, "late $late: ${a.events(job).names()}")
+            if (!late) assertEquals(NO_SCREEN, a.state.waiting[job])
+            a.driver.away = false
+            rig.ended(a, job)
+            assertEquals(JobPhase.DONE, a.view(job).phase, "late $late: ${a.events(job).names()}")
+            assertEquals(1, a.view(job).proofs.size)
+        }
+    }
+
+    @Test fun `testing a finished app again from the background keeps its proof`() = runTest {
+        for (late in listOf(false, true)) {
+            val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script()))
+            val job = a.engine.ask(REQUEST, "en")
+            rig.ended(a, job)
+            a.driver.away = true
+            if (late) a.inFront = { true }
+            a.engine.proveAgain(job)
+            delay(60_000)
+            assertEquals(JobPhase.DONE, a.view(job).phase, "late $late: ${a.events(job).names()}")
+            assertEquals(1, a.view(job).proofs.size)
+            if (!late) assertEquals(NO_SCREEN, a.state.waiting[job])
+            a.driver.away = false
+            rig.until("tested again") { a.view(job).proofs.size == 2 }
+            assertEquals(JobPhase.DONE, a.view(job).phase)
+        }
     }
 
     @Test fun `a useless answer costs a turn, not the job`() = runTest {

@@ -514,6 +514,21 @@ class CrewTest {
         assertEquals(a.log(job).take(24), rig.phones.getValue("b").log(job).take(24))
     }
 
+    @Test fun `a second phone with Toli in a pocket leaves the testing to the Lead`() = runTest {
+        // late: the second phone still says it is in front, and refuses the test when it is asked.
+        for (late in listOf(false, true)) {
+            val model = ScriptModel("ma", answer = script())
+            val rig = Rig(this); val a = rig.phone("a", model, 12_000); val b = rig.phone("b", null, 8_000)
+            b.driver.away = true
+            if (late) b.inFront = { true }
+            rig.connectAll(); rig.settled("a", "b")
+            val job = a.engine.ask(REQUEST, "en")
+            rig.done(job, "a")
+            assertEquals(listOf("a"), a.view(job).proofs.map { it.by }, "late $late: ${a.events(job).names()}")
+            assertEquals(0, model.asked.count { it.kind == Ask.FIX }, "late $late")
+        }
+    }
+
     @Test fun `a Prover whose model fails does not stop the job`() = runTest {
         val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb") { "I would rather not." }); val a = rig.phones.getValue("a")
         val job = a.engine.ask(REQUEST, "en")
