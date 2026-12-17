@@ -159,7 +159,7 @@ class LocalModel(
                 val ms = measureTimeMillis { e.initialize() }
                 _stats.value = _stats.value.copy(loaded = true, backend = if (useGpu) "gpu" else "cpu", loadMs = ms, peakMemMb = peakMemMb())
             } catch (x: Exception) {
-                e.close()
+                runCatching { e.close() } // close() itself throws when initialize() never succeeded
                 throw ModelError("The model could not be loaded on this phone.", retryable = true, cause = x)
             }
             engine = e
