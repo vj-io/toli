@@ -55,7 +55,7 @@ import kotlin.coroutines.resume
  * Measurement commands for adb, debug build only. The DUMP permission keeps other apps out.
  *   adb shell am broadcast -n dev.toli.crew/.link.LinkDebugReceiver --es cmd host --es run r1
  *
- * With the engine: host, join (--es payload), stream (--ei sec, --ei blobs, --es cut GROUP|WIFI_DIRECT|LAN|BOTH, --ei after ms), echo (--ei n), throughput (--ei mb), drop (--es path LAN),
+ * With the engine: host, join (--es payload), stream (--ei sec, --es cut GROUP|WIFI_DIRECT|LAN, one or more with commas, --ei every ms), echo (--ei n), throughput (--ei mb), drop (--es path LAN),
  * status, resume, leave. The host answers yes to every pairing request, so use it only on your own phones.
  * Radio only, over plain sockets: radio-host, radio-join, radio-echo, radio-throughput, radio-load, radio-leave, radio-status, net, invite, discover.
  * Each command answers with one JSON line under the tag ToliLink. Every path change is logged as {"ev":"peer"}.
@@ -276,18 +276,19 @@ private object CrewProbe {
         scope.launch { g.connector.status.map { it.line }.distinctUntilChanged().collect { log { put("ev", "status"); put("line", it.replace(Regex("(for|Joining|join) .*"), "$1 ...")) } } }
         scope.launch {
             // The receiving end of "stream": numbered small messages "i/of" (of is 0 until the last one) and 5 MB blobs.
-            var next = 0; var lastAt = 0L; var gap = 0L; var gapEnd = 0L; var wrong = 0; var blobs = 0; var badBlobs = 0
+            var next = 0; var startAt = 0L; var lastAt = 0L; var wrong = 0; var blobs = 0; var badBlobs = 0
+            val events = ArrayList<String>() // "gap from+length" for every pause over 100 ms and "blob at", in ms since the first message
             g.engine.inbox.collect { m ->
                 val now = SystemClock.elapsedRealtime()
                 when (val msg = m.msg) {
-                    is CrewMsg.BlobHere -> { if (msg.re == "$blobs" && m.blob?.let(::sha256) == msg.hash) blobs++ else badBlobs++ }
+                    is CrewMsg.BlobHere -> { events += "blob ${now - startAt}"; if (msg.re == "$blobs" && m.blob?.let(::sha256) == msg.hash) blobs++ else badBlobs++ }
                     is CrewMsg.Cancel -> {
                         val (n, of) = msg.re.split('/').map(String::toInt)
-                        if (n == 0) { next = 0; gap = 0; wrong = 0; lastAt = now; blobs = 0; badBlobs = 0 }
+                        if (n == 0) { next = 0; wrong = 0; startAt = now; lastAt = now; blobs = 0; badBlobs = 0; events.clear() }
                         if (n != next) wrong++
-                        if (now - lastAt > gap) { gap = now - lastAt; gapEnd = now }
+                        if (now - lastAt > 100) events += "gap ${lastAt - startAt}+${now - lastAt}"
                         next = n + 1; lastAt = now
-                        if (n == of - 1) log { put("ev", "received"); put("small", of); put("lostOrDoubled", wrong); put("blobs", blobs); put("badBlobs", badBlobs); put("longestGapMs", gap); put("gapEndedAt", gapEnd) }
+                        if (n == of - 1) log { put("ev", "received"); put("small", of); put("lostOrDoubled", wrong); put("blobs", blobs); put("badBlobs", badBlobs); put("events", events.joinToString()) }
                     }
                     else -> {}
                 }
@@ -295,24 +296,22 @@ private object CrewProbe {
         }
     }
 
-    /** Small messages every 20 ms for [sec] seconds and [blobs] blobs of 5 MB, with a path cut on this phone after [after] ms. */
-    private suspend fun stream(g: Graph, peer: String, sec: Int, blobs: Int, cut: String?, after: Long) = coroutineScope {
+    /** Small messages every 20 ms for [sec] seconds. Every [every] ms it starts a blob of 5 MB, and 100 ms later it ends the next path in [cuts] on this phone. */
+    private suspend fun stream(g: Graph, peer: String, sec: Int, cuts: List<String>, every: Long) = coroutineScope {
+        val start = SystemClock.elapsedRealtime()
         val small = async {
-            val end = SystemClock.elapsedRealtime() + sec * 1_000L; var i = 0
-            while (SystemClock.elapsedRealtime() < end) { g.engine.send(peer, CrewMsg.Cancel("${i++}/0")); delay(20) }
+            var i = 0
+            while (SystemClock.elapsedRealtime() < start + sec * 1_000L) { g.engine.send(peer, CrewMsg.Cancel("${i++}/0")); delay(20) }
             g.engine.send(peer, CrewMsg.Cancel("$i/${i + 1}"))
             i + 1
         }
-        delay(200)
-        launch { repeat(blobs) { val b = Random.nextBytes(5_000_000); g.engine.send(peer, CrewMsg.BlobHere("$it", sha256(b), true), b) } }
-        if (cut != null) {
-            delay(after)
-            log { put("ev", "cut"); put("what", cut); put("active", g.engine.peers.value[peer]?.path?.name) }
-            when (cut) {
-                "GROUP" -> Probe.dropGroup()
-                "BOTH" -> { g.engine.dropPath(peer, PathKind.WIFI_DIRECT); g.engine.dropPath(peer, PathKind.LAN) }
-                else -> g.engine.dropPath(peer, PathKind.valueOf(cut))
-            }
+        cuts.forEachIndexed { n, cut ->
+            val b = Random.nextBytes(5_000_000); val hash = sha256(b)
+            delay(start + (n + 1) * every - SystemClock.elapsedRealtime())
+            g.engine.send(peer, CrewMsg.BlobHere("$n", hash, true), b)
+            delay(100)
+            log { put("ev", "cut"); put("what", cut); put("after", SystemClock.elapsedRealtime() - start); put("active", g.engine.peers.value[peer]?.path?.name) }
+            when (cut) { "NONE" -> {}; "GROUP" -> Probe.dropGroup(); else -> g.engine.dropPath(peer, PathKind.valueOf(cut)) }
         }
         small.await()
     }
@@ -332,7 +331,7 @@ private object CrewProbe {
                     "drop" -> g.engine.dropPath(peer!!, PathKind.valueOf(intent.getStringExtra("path")!!)).let { {} }
                     "echo" -> g.bench.echo(peer!!, intent.getIntExtra("n", 200)).let { { put("minUs", it.minUs); put("medianUs", it.medianUs); put("p95Us", it.p95Us); put("maxUs", it.maxUs) } }
                     "throughput" -> g.bench.throughput(peer!!, intent.getIntExtra("mb", 10)).let { { put("mbps", it) } }
-                    "stream" -> stream(g, peer!!, intent.getIntExtra("sec", 10), intent.getIntExtra("blobs", 1), intent.getStringExtra("cut"), intent.getIntExtra("after", 500).toLong())
+                    "stream" -> stream(g, peer!!, intent.getIntExtra("sec", 10), intent.getStringExtra("cut")?.split(',').orEmpty(), intent.getIntExtra("every", 2_000).toLong())
                         .let { { put("sent", it) } }
                     else -> ({
                         put("line", g.connector.status.value.line.replace(Regex("(for|Joining) .*"), "$1 ...")); put("group", g.connector.status.value.direct?.frequency); put("fiveBeside24", g.store.fiveBeside24)
