@@ -100,6 +100,7 @@ class WebAppDriver(context: Context) : AppDriver {
     private var parked = false
     private var frames = 0
     private var slow = 0
+    private var free = 0L to 0L // the phone's free memory when the app started, and the lowest since then
 
     private val lifecycle = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityResumed(a: Activity) { activity = a }
@@ -128,6 +129,7 @@ class WebAppDriver(context: Context) : AppDriver {
     override suspend fun load(bundle: AppBundle): LoadReport = onMain {
         this.bundle = bundle
         frames = 0; slow = 0
+        val stopWatching = watchMemory()
         try {
             var n = 1
             while (true) try { loadMs = open(bundle); break } catch (e: Broken) { if (!e.bySystem || n++ == TRIES) throw e; again(e) }
@@ -136,7 +138,7 @@ class WebAppDriver(context: Context) : AppDriver {
             val said = said(e)
             recover(e)
             throw AppLoadException(said)
-        }
+        } finally { stopWatching() }
     }
 
     /** Android may stop the page because the whole phone is short of memory. That says nothing about the app, so the app is tried again when there is room. */
@@ -147,15 +149,23 @@ class WebAppDriver(context: Context) : AppDriver {
         withTimeoutOrNull(ROOM_LIMIT) { while (memory().lowMemory) delay(100) }
     }
 
+    /** Toli may not read the memory of the app's own process. How far the phone's free memory falls while the app runs is what it can measure. */
+    private fun watchMemory(): () -> Unit {
+        val first = memory().availMem
+        free = first to first
+        val look = object : Runnable { override fun run() { free = first to minOf(free.second, memory().availMem); main.postDelayed(this, WATCH) } }
+        main.postDelayed(look, WATCH)
+        return { main.removeCallbacks(look) }
+    }
+
     private fun memory() = ActivityManager.MemoryInfo().also(app.getSystemService(ActivityManager::class.java)::getMemoryInfo)
 
     /** For a page that was stopped from outside: what the phone recorded and measured. What is not known is called so. */
     private suspend fun said(e: Broken): String {
         if (!e.bySystem) return e.said
         val (why, page) = if (Build.VERSION.SDK_INT >= 30) record(e.at) else NO_RECORD
-        val m = memory()
         val toli = withContext(Dispatchers.Default) { Debug.getPss() } / 1024
-        return "$why. The whole browser process ended, not only the page. Memory: app $page, Toli $toli MB, phone ${m.availMem shr 20} MB free of ${m.totalMem shr 20} MB"
+        return "$why. The whole browser process ended, not only the page. While the app ran, the free memory of the phone went from ${free.first shr 20} MB to ${free.second shr 20} MB at the lowest, of ${memory().totalMem shr 20} MB. Toli used $toli MB, the app $page"
     }
 
     /** The phone's own record of the end of the browser process: the reason, and the memory it last used. The record comes a moment after the end. */
@@ -177,7 +187,7 @@ class WebAppDriver(context: Context) : AppDriver {
             else -> "Android stopped the app, reason ${exit.reason} (${exit.description})"
         }
         val used = maxOf(exit.rss, exit.pss)
-        return why to if (used > 0) "${used / 1024} MB" else "not measured by the phone"
+        return why to if (used > 0) "${used / 1024} MB" else NOT_MEASURED
     }
 
     override suspend fun run(check: Check): Outcome = onMain { (1..TRIES).firstNotNullOf { attempt(check, it) } }
@@ -191,6 +201,7 @@ class WebAppDriver(context: Context) : AppDriver {
         var errors = emptyList<String>()
         box.busy = true
         val stopCounting = countFrames()
+        val stopWatching = watchMemory()
         try {
             open(bundle)
             page().popup?.let { throw Failed(OPENS, it) }
@@ -209,6 +220,7 @@ class WebAppDriver(context: Context) : AppDriver {
             recover(e)
         } finally {
             stopCounting()
+            stopWatching()
             box.busy = false
         }
         val shot = if (failure == null || page != null) runCatching { picture() }.getOrNull() else null
@@ -598,10 +610,13 @@ class WebAppDriver(context: Context) : AppDriver {
         const val TRIES = 3
         const val PAUSE = 500L
         const val ROOM_LIMIT = 5_000L
+        const val WATCH = 100L
         const val RECORD_LIMIT = 1_000L
         const val OPENS = "The app opens"
         const val STOPPED = "The app was stopped from outside"
-        val NO_RECORD = "$STOPPED and the phone recorded no reason" to "not measured by the phone"
+        const val NOT_MEASURED = "an amount that Toli cannot read"
+        // Seen on Android 16: after a real low-memory kill the phone does write a record, but keeps it where the app may not read it.
+        val NO_RECORD = "$STOPPED, and Android does not tell Toli why" to NOT_MEASURED
         const val FROZE = "The app froze and did not answer for ${HANG_LIMIT / 1000} seconds"
         const val NEVER_OPENED = "The app did not finish opening in ${LOAD_LIMIT / 1000} seconds"
     }

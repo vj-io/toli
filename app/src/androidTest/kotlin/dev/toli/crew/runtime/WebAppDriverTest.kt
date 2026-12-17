@@ -217,8 +217,10 @@ class WebAppDriverTest {
         val r = bad.await().result
         note("stopped: $r")
         assertEquals(listOf(false, 0, "The app keeps running"), listOf(r.pass, r.failedStep, r.expected))
-        val said = Regex("The browser stopped the app, not Android, and gave no reason\\. The whole browser process ended, not only the page\\. Memory: app (\\d+ MB|not measured by the phone), Toli (\\d+) MB, phone (\\d+) MB free of (\\d+) MB\\. This happened 3 times in a row").matchEntire(r.got!!)
-        assertTrue(r.got, said != null && said.groupValues[2].toInt() > 20 && said.groupValues[3].toInt() in 1 until said.groupValues[4].toInt())
+        val said = Regex("The browser stopped the app, not Android, and gave no reason\\. The whole browser process ended, not only the page\\. While the app ran, the free memory of the phone went from (\\d+) MB to (\\d+) MB at the lowest, of (\\d+) MB\\. Toli used (\\d+) MB, the app (\\d+ MB|an amount that Toli cannot read)\\. This happened 3 times in a row").matchEntire(r.got!!)
+        assertNotNull(r.got, said)
+        val (first, low, all, toli) = said!!.groupValues.drop(1).take(4).map(String::toInt)
+        assertTrue(r.got, low in 1..first && first < all && toli > 20)
         stillWorks()
     }
 
