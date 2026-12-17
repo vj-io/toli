@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 
 /** Plays a script. Throws after the script like the real client does when the connection drops. */
-private class Scripted(override val name: String = "m", private val script: List<ModelDelta>, private val failAfter: Boolean = false, private val hang: Boolean = false) : ModelClient {
+internal class Scripted(override val name: String = "m", private val script: List<ModelDelta>, private val failAfter: Boolean = false, private val hang: Boolean = false) : ModelClient {
     override val local = false
     var calls = 0
     override fun stream(req: ModelRequest): Flow<ModelDelta> = flow {
@@ -150,5 +150,25 @@ class SpendGuardTest {
             assertEquals("hi", run(g).filterIsInstance<ModelDelta.Text>().single().text)
             assertEquals(0.0123, g.status().usd, 1e-9)
         }
+    }
+}
+
+class SpendGuardMissingUsageTest {
+    private fun file() = File.createTempFile("spend", ".json").also { it.delete(); it.deleteOnExit() }
+    private val req = ModelRequest("s".repeat(40), listOf(ModelMessage("user", "u".repeat(40))))
+
+    @Test fun `End with no usage at all is still counted, priced from text length`() {
+        val f = file()
+        val prices = { mapOf("m" to Price(1_000_000.0, 1_000_000.0)) } // a dollar per token
+        val g = SpendGuard(Scripted(script = listOf(ModelDelta.Text("x".repeat(400)), ModelDelta.End())), 1e9, f, prices)
+        runBlocking { g.stream(req).toList() }
+        assertEquals(120.0, g.status().usd, 1e-6) // 80 input characters and 400 output characters at 4 per token
+    }
+
+    @Test fun `End with no usage and no price is counted as unknown tokens`() {
+        val f = file()
+        val g = SpendGuard(Scripted(script = listOf(ModelDelta.Text("x".repeat(400)), ModelDelta.End())), 1e9, f)
+        runBlocking { g.stream(req).toList() }
+        assertFalse(g.status().costKnown); assertEquals(120L, g.status().unknownTokens)
     }
 }

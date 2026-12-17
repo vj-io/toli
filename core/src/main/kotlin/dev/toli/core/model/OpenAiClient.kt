@@ -191,13 +191,16 @@ class OpenAiClient(
         var attempt = 0
         while (true) {
             attempt++
+            val k = key().trim()
+            // Header values with control or non-ASCII characters make the JDK throw an error that quotes the value.
+            if (k.any { it.code !in 0x21..0x7e }) throw ModelError("The API key contains characters that are not allowed. Enter it again in Settings.", retryable = false)
             val conn = URL(base + path).openConnection() as HttpURLConnection
             active.set(conn)
             try {
                 conn.connectTimeout = connectMs
                 conn.readTimeout = stallMs
                 conn.setRequestProperty("Accept", if (body == null) "application/json" else "text/event-stream, application/json")
-                key().takeIf { it.isNotBlank() }?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+                if (k.isNotEmpty()) conn.setRequestProperty("Authorization", "Bearer $k")
                 if (body != null) {
                     conn.requestMethod = "POST"
                     conn.doOutput = true

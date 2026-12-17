@@ -4,6 +4,7 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
@@ -15,6 +16,7 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import dev.toli.crew.BuildConfig
 import dev.toli.core.model.Mem
 import dev.toli.core.model.ModelClient
+import dev.toli.core.model.ModelDownload
 import dev.toli.core.model.ModelDelta
 import dev.toli.core.model.ModelError
 import dev.toli.core.model.ModelMessage
@@ -127,10 +129,11 @@ class LocalModel(
             ))
         } catch (e: Exception) { throw ModelError("The model on this phone could not start this request.", retryable = true, cause = e) }
         try {
-            conv.sendMessageAsync(last.text).collect { emit(ModelDelta.Text(it.toString())) }
-            val b = conv.getBenchmarkInfo()
-            _stats.value = _stats.value.copy(prefillTps = b.lastPrefillTokensPerSecond, decodeTps = b.lastDecodeTokensPerSecond, peakMemMb = peakMemMb())
-            emit(ModelDelta.End(b.lastPrefillTokenCount, b.lastDecodeTokenCount, null, cutOff = b.lastDecodeTokenCount >= req.maxTokens.coerceIn(1, MAX_OUTPUT)))
+            conv.sendMessageAsync(last.text).collect { m -> emit(ModelDelta.Text(m.text())) }
+            // Speeds are a bonus: a failure reading them must not turn a finished answer into an error.
+            val b = runCatching { conv.getBenchmarkInfo() }.getOrNull()
+            if (b != null) _stats.value = _stats.value.copy(prefillTps = b.lastPrefillTokensPerSecond, decodeTps = b.lastDecodeTokensPerSecond, peakMemMb = peakMemMb())
+            emit(ModelDelta.End(b?.lastPrefillTokenCount, b?.lastDecodeTokenCount, null, cutOff = (b?.lastDecodeTokenCount ?: 0) >= req.maxTokens.coerceIn(1, MAX_OUTPUT)))
         } catch (e: CancellationException) {
             throw e
         } catch (e: ModelError) {
@@ -146,6 +149,8 @@ class LocalModel(
     private suspend fun load(useGpu: Boolean): Engine {
         engine?.let { return it }
         if (!file.exists() || file.length() != spec.bytes) throw ModelError("The model is not downloaded on this phone yet.", retryable = false)
+        // A pushed or downloaded file is trusted only after ModelDownload checked its hash.
+        if (!ModelDownload.verified(spec, file.parentFile!!)) throw ModelError("The model file has not been checked yet. Run the model download step to verify it.", retryable = false)
         loadRefusal(readMem(), spec)?.let { throw ModelError(it, retryable = true) }
         return withContext(Dispatchers.IO) {
             ExperimentalFlags.enableBenchmark = true
@@ -183,8 +188,9 @@ class LocalModel(
      */
     suspend fun selfTestGpu(): Boolean = gate.withLock {
         closeEngine()
-        val ok = try { copyText(false) == copyText(true) && copyText(false).isNotBlank() } catch (e: Exception) { false }
-        prefs.edit().putBoolean(verdictKey, ok).apply()
+        prefs.edit().putBoolean(verdictKey, false).commit() // a native crash during the GPU run then leaves "not trusted", not "unknown"
+        val ok = try { copyText(false).let { cpu -> cpu.isNotBlank() && cpu == copyText(true) } } catch (e: Exception) { false }
+        prefs.edit().putBoolean(verdictKey, ok).commit()
         ok
     }
 
@@ -206,8 +212,10 @@ class LocalModel(
     suspend fun measure(): LocalStats {
         gate.withLock { closeEngine() }
         stream(ModelRequest("You are a helpful assistant.", listOf(ModelMessage("user", MEASURE_PROMPT)), temperature = 0.2, maxTokens = 96)).collect { }
-        return _stats.value
+        return _stats.value.also { unload() } // a trial instance should not stay in memory for the idle period
     }
+
+    private fun Message.text() = contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
 
     private fun peakMemMb(): Long? = runCatching {
         File("/proc/self/status").readLines().first { it.startsWith("VmHWM:") }.split(Regex("\\s+"))[1].toLong() / 1024

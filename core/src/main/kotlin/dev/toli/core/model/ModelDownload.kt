@@ -158,6 +158,11 @@ class ModelDownload(
     private fun stamp(f: File) = "${f.length()}:${f.lastModified()}"
 
     companion object {
+        /** True when [spec]'s file in [dir] passed the size and hash check (here or in an earlier run) and has not changed since. */
+        fun verified(spec: ModelSpec, dir: File): Boolean {
+            val f = File(dir, spec.fileName); val m = File(dir, spec.fileName + ".ok")
+            return f.exists() && f.length() == spec.bytes && m.exists() && m.readText() == "${f.length()}:${f.lastModified()}"
+        }
         private const val RESERVE = 64L shl 20
         private const val EMIT_EVERY = 1L shl 20
         fun sha256(f: File): String = MessageDigest.getInstance("SHA-256").also { hashInto(it, f) }.digest().hex()

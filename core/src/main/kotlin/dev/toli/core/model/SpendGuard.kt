@@ -19,8 +19,8 @@ data class SpendStatus(val usd: Double, val capUsd: Double, val unknownTokens: L
 /**
  * Wraps a client and keeps a running total in [file]. Several guards on one file share the total.
  * Cost per call comes from the endpoint's own `usage.cost`, else tokens times the [prices] entry for the model name, else it is
- * counted as unknown tokens. A call cut off before the final usage chunk is charged from text length (4 characters per token is
- * an assumption, not a measurement) but only if some text had already arrived. Calls that run at the same time can overshoot the
+ * counted as unknown tokens. Missing token counts, and a call cut off before the final usage chunk, are filled in from text length
+ * (4 characters per token is an assumption, not a measurement); a cut-off call is charged only if some text had already arrived. Calls that run at the same time can overshoot the
  * cap by their own cost, because the cap is checked when a call starts. Local models cost nothing and pass straight through.
  */
 class SpendGuard(
@@ -43,18 +43,17 @@ class SpendGuard(
         }
         var sawChars = 0
         var ended = false
+        val estIn = (req.system.length + req.messages.sumOf { it.text.length }) / 4
         try {
             emitAll(inner.stream(req).onEach {
                 when (it) {
                     is ModelDelta.Text -> sawChars += it.text.length
-                    is ModelDelta.End -> { ended = true; charge(it.inputTokens, it.outputTokens, it.costUsd) }
+                    // An endpoint that sends no usage (some drop stream_options) must still be counted, from text length.
+                    is ModelDelta.End -> { ended = true; charge(it.inputTokens ?: estIn, it.outputTokens ?: (sawChars / 4), it.costUsd) }
                 }
             })
         } finally {
-            if (!ended && sawChars > 0) {
-                val inChars = req.system.length + req.messages.sumOf { it.text.length }
-                charge(inChars / 4, sawChars / 4, null)
-            }
+            if (!ended && sawChars > 0) charge(estIn, sawChars / 4, null)
         }
     }
 

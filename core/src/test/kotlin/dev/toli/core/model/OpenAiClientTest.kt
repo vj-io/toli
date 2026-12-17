@@ -210,6 +210,21 @@ class OpenAiClientTest {
         }
     }
 
+    @Test fun `a key with control or non-ASCII characters is refused before sending and never quoted`() {
+        TestServer { Resp() }.use { s ->
+            for (bad in listOf("abc\ndef", "abc\r\nX-Evil: 1", "k\u00e9y", "ab cd")) {
+                val c = OpenAiClient(s.url, "m", { bad }, debugBuild = true)
+                val e = errOf { c.all() }
+                assertFalse(e.retryable); assertContains(e.message!!, "not allowed")
+                assertFalse("abc" in e.message!! || "evil" in e.message!!.lowercase())
+            }
+            assertEquals(0, s.requests.size)
+            // surrounding whitespace is trimmed, not rejected
+            val ok = TestServer { Resp(headers = STREAM, pieces = listOf((ev(chunk("a", "stop")) + "data: [DONE]\n").toByteArray())) }
+            ok.use { o -> runBlocking { OpenAiClient(o.url, "m", { "  tok  \n" }, debugBuild = true).all() }; assertEquals("Bearer tok", o.requests.single().headers["authorization"]) }
+        }
+    }
+
     @Test fun `address rules`() {
         fun make(u: String, debug: Boolean) = OpenAiClient(u, "m", { "" }, debugBuild = debug)
         make("https://api.example.com/v1", false)
