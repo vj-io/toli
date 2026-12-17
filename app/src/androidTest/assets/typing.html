@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:16px system-ui;margin:16px}button,input,select{min-height:48px;font-size:16px}</style></head><body>
+<input data-testid="a" value="old"><input data-testid="b"><textarea data-testid="area"></textarea><input data-testid="day" type="date">
+<input data-testid="tax" inputmode="numeric"><p data-testid="total">0</p><input data-testid="redraw"><form><input data-testid="task"></form><ol></ol>
+<form id="strict"><input data-testid="price" type="number"><button data-testid="buy">Buy</button></form><p data-testid="bought">no</p>
+<input type="radio" name="r" id="r1" value="cash"><label for="r1">Cash</label><input type="radio" name="r" id="r2" value="upi" data-testid="pay"><label for="r2">UPI</label>
+<select data-testid="list"><option value="1">One</option><option value="2">Two</option></select>
+<p data-testid="log"></p>
+<script>
+const $ = (id) => document.querySelector('[data-testid="' + id + '"]');
+const log = [];
+for (const t of ['focus', 'blur', 'change', 'input', 'keydown', 'beforeinput', 'click']) addEventListener(t, (e) => {
+  if (e.target === $('a')) { log.push(t + (t === 'click' ? ':' + e.isTrusted : '')); $('log').textContent = log.join(' '); }
+}, true);
+$('tax').addEventListener('beforeinput', (e) => { if (/\D/.test(e.data)) e.preventDefault(); });
+$('tax').addEventListener('change', () => { $('total').textContent = $('tax').value * 2; });
+$('redraw').addEventListener('input', (e) => { const n = e.target.cloneNode(); n.value = e.target.value; e.target.replaceWith(n); });
+document.forms[0].addEventListener('submit', (e) => { e.preventDefault(); const li = document.createElement('li'); li.dataset.testid = 'todo'; li.textContent = $('task').value; document.querySelector('ol').append(li); });
+document.forms[1].addEventListener('submit', (e) => { e.preventDefault(); $('bought').textContent = 'yes'; });
+</script></body></html>

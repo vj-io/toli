@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:16px system-ui;margin:16px}button,input,select{min-height:48px;font-size:16px}</style></head><body>
+<button data-testid="save">Save</button><button data-testid="delete">Delete</button><button data-testid="name">Name</button><p data-testid="state">Nothing yet</p>
+<script>
+const say = (t) => { document.querySelector('p').textContent = t; };
+const on = (id, f) => { document.querySelector('[data-testid=' + id + ']').onclick = f; };
+on('save', () => { alert('Saved!'); say('saved'); });
+on('delete', () => say(confirm('Delete everything?') ? 'deleted' : 'kept'));
+on('name', () => say('hello ' + prompt('Your name?')));
+</script></body></html>

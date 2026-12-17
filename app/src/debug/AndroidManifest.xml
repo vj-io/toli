@@ -1,11 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:icon="@mipmap/ic_launcher">
+    <application android:networkSecurityConfig="@xml/network">
         <activity
             android:name=".GalleryActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.Toli"
             android:windowSoftInputMode="adjustResize" />
+        <receiver
+            android:name="dev.toli.crew.link.LinkDebugReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="dev.toli.crew.LINK" />
+            </intent-filter>
+        </receiver>
+        <!-- Keeps the screen on and the app in front during measurements, also over the lock screen. -->
+        <activity
+            android:name="dev.toli.crew.link.LinkDebugActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
     </application>
 </manifest>

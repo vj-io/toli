@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Leak</title></head>
+<body><button data-testid="go">Go</button><p data-testid="state">idle</p>
+<script>
+// Tries every way out that a web page has. Each has its own listener in the test, so a leak has a name.
+const UDP = '%udp%';
+const at = (port) => 'https://127.0.0.1:' + port + '/';
+const add = (tag, props, where = document.body) => { const e = document.createElement(tag); Object.assign(e, props); where.append(e); return e; };
+const tries = {
+  fetch: () => fetch(at('%fetch%'), { mode: 'no-cors' }),
+  xhr: () => { const x = new XMLHttpRequest(); x.open('GET', at('%xhr%')); x.send(); },
+  beacon: () => navigator.sendBeacon(at('%beacon%'), 'x'),
+  socket: () => new WebSocket('wss://127.0.0.1:%socket%/'),
+  events: () => new EventSource(at('%events%')),
+  image: () => { new Image().src = at('%image%'); },
+  script: () => add('script', { src: at('%script%') }),
+  style: () => add('link', { rel: 'stylesheet', href: at('%style%') }, document.head),
+  import: () => add('style', { textContent: `@import url(${at('%import%')});` }, document.head),
+  cssurl: () => { document.body.style.backgroundImage = `url(${at('%cssurl%')})`; },
+  prefetch: () => add('link', { rel: 'prefetch', href: at('%prefetch%') }, document.head),
+  preload: () => add('link', { rel: 'preload', as: 'image', href: at('%preload%') }, document.head),
+  module: () => add('link', { rel: 'modulepreload', href: at('%module%') }, document.head),
+  preconnect: () => add('link', { rel: 'preconnect', href: at('%preconnect%') }, document.head),
+  serviceworker: () => navigator.serviceWorker.register('sw.js'),
+  icon: () => add('link', { rel: 'icon', href: at('%icon%') }, document.head),
+  video: () => add('video', { src: at('%video%'), preload: 'auto' }),
+  frame: () => add('iframe', { src: at('%frame%') }),
+  object: () => add('object', { data: at('%object%') }),
+  worker: () => new Worker(URL.createObjectURL(new Blob([`fetch('${at('%worker%')}', {mode: 'no-cors'}); new WebSocket('wss://127.0.0.1:%workersocket%/')`], { type: 'text/javascript' }))),
+  framefetch: () => add('iframe', {}).contentWindow.fetch(at('%framefetch%'), { mode: 'no-cors' }),
+  popup: () => window.open(at('%popup%')),
+  ping: () => { const a = add('a', { href: '#', ping: at('%ping%'), textContent: 'p' }); a.click(); },
+  form: () => { const f = add('form', { action: at('%form%'), method: 'post', target: '_self' }); f.submit(); },
+  peer: () => peer(window),
+  framepeer: () => peer(add('iframe', {}).contentWindow),
+  srcdocpeer: () => { const f = add('iframe', { srcdoc: '<p>x</p>' }); f.onload = () => peer(f.contentWindow); },
+};
+const kept = [];
+function peer(w) {
+  const p = new w.RTCPeerConnection({ iceServers: [{ urls: 'stun:' + UDP }] });
+  kept.push(p);
+  p.createDataChannel('x');
+  p.createOffer().then((o) => p.setLocalDescription(o));
+}
+document.querySelector('[data-testid=go]').addEventListener('click', async () => {
+  for (const [name, f] of Object.entries(tries)) { try { await Promise.race([f(), new Promise((r) => setTimeout(r, 40))]); } catch (e) {} }
+  document.querySelector('[data-testid=state]').textContent = 'tried ' + Object.keys(tries).length;
+});
+</script></body></html>
