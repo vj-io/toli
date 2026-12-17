@@ -138,6 +138,9 @@ class Brains(
                 }
             } catch (e: ModelError) {
                 fail(e.message.orEmpty())
+            } catch (e: Exception) { // a full disk or a refused rename must not take the app down with it
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                fail("The download stopped: ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 download = null
             }
