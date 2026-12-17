@@ -28,7 +28,7 @@ Router ping with no group, one run of 40 before each column: median 13 to 34 ms.
 
 What this says:
 
-- The channel choice depends on the phone that hosts. The OnePlus hosts better on 5 GHz next to a 2.4 GHz router. The Samsung answers about once per 100 ms there, so it is better on the router's channel.
+- The channel choice depends on the phone that hosts. The OnePlus hosts better on 5 GHz next to a 2.4 GHz router. The Samsung answers about once per 100 ms there, and on this day it was better on the router's channel. On the next day it answered just as slowly on the router's channel, see section 3.
 - Android's flag for running two bands at once (`isDualBandSimultaneousSupported`) says false on both phones, so it does not tell them apart. Toli measures instead: the first crew link starts on the router's channel and tries 5 GHz once.
 - A router on 5 GHz was not measured by us. Toli then asks for the router's own channel, which follows published measurements.
 - Forced fallback: when the first channel asked for was one the phone refuses (5035 MHz), the group came up on 2437 MHz in 5 of 5 runs on each phone.
@@ -55,7 +55,17 @@ The real engine (commit c76ae10, debug build) and the real connector, started fr
 - The first path was the normal Wi-Fi in all 5 runs. Wi-Fi Direct then takes over without a break in the session.
 - Five earlier runs with the OnePlus as host (engine 23ce467): first path 1123 ms (406 to 1829), Wi-Fi Direct 1829 ms (957 to 5394). During these runs the window lists of both phones were sampled 1579 times and no new window appeared.
 - The normal Wi-Fi kept its address on both phones in every run, and a web request over it answered each time.
-- The Samsung as host was much slower here than in section 1 on the same channel, over a plain socket too. Let the OnePlus host when there is a choice.
+- The Samsung as host was much slower here than in section 1 on the same channel, over a plain socket too, so the engine is not the cause. A third group on that day showed the same: plain echo 102 to 103 ms and 4.8 to 5.4 Mbps in 3 runs. The low-latency Wi-Fi lock that Toli holds during a job made no difference (1 run with it, 2 without). The reason is not known. Let the OnePlus host when there is a choice.
+- The engine adds about 15 ms to the median echo in this debug build. Pauses between packets explain little of it: with the OnePlus as host, a plain socket that waits 10 ms before each round trip had a median of 6.3 to 7.0 ms, and the engine had 21.8 to 23.7 ms (4 runs of 100 each, commit 45880cf).
+
+Plain sockets over the normal Wi-Fi with the foreground service running, 3 runs per direction:
+
+| | OnePlus to Samsung | Samsung to OnePlus |
+|---|---|---|
+| Echo, 100 round trips: median, ms | 11.4 (9.7 to 11.9) | 12.7 (12.4 to 15.4) |
+| Throughput, Mbps | 15.8 (10.6 to 16.0) | 17.0 (12.5 to 20.1) |
+
+So with the Samsung as host the normal Wi-Fi was the better path on that day. Toli prefers Wi-Fi Direct whenever it is up and does not compare the two.
 
 ## 4. Losing a path
 
@@ -68,13 +78,13 @@ The Samsung sends numbered small messages every 20 ms to the OnePlus, which host
 | The Wi-Fi Direct group | 3 | 201 (198 to 333) | 47 (34 to 161) |
 | The normal Wi-Fi path, while Wi-Fi Direct is still away | 2 | 316 and 828 | 563 and 5583 |
 | Wi-Fi switched off for about 4.3 s on the joining phone, both paths gone | 2 | 6599 and 7480 | no blob |
-| Wi-Fi switched off for about 4.3 s on the hosting phone, both paths gone | 2 | 6383 and 6510 | no blob |
+| Wi-Fi switched off for about 4.3 s on the hosting phone, both paths gone | 5 | 7131 (6383 to 16175) | no blob |
 
-- All 6299 numbered messages of these 10 streams arrived once and in order, and all 15 blobs arrived whole with the right hash.
+- All 8060 numbered messages of these 13 streams arrived once and in order, and all 15 blobs arrived whole with the right hash.
 - "0" means no pause over 100 ms was seen.
 - Android needs a moment to remove a group. The blob was then probably complete before the group was really gone, so that row shows the change of path and not a resumed blob.
 - In a third run Wi-Fi Direct was back before the normal Wi-Fi path was cut. That cut changed nothing: the pause was 104 ms.
-- After Wi-Fi came back on the hosting phone, data went over the normal Wi-Fi first. Wi-Fi Direct followed 11 and 12 s later. On the joining phone Wi-Fi Direct was the first path to return.
+- After Wi-Fi came back on the hosting phone, data went over the normal Wi-Fi first. Wi-Fi Direct followed 1 to 14 s later (5 runs). Dropping the old channel from later tries did not shorten this (3 of the 5 runs), so that change was taken out again. On the joining phone Wi-Fi Direct was the first path to return.
 - Both phones rejoined their network after every switch.
 
 ## 5. App killed and started again
@@ -101,4 +111,4 @@ The normal Wi-Fi carried the session during both trials.
 
 ## Not measured
 
-A router on 5 GHz, a crew of three phones, iQOO and vivo phones, a phone with a VPN, and the link with the screen off.
+A router on 5 GHz, a crew of three phones, iQOO and vivo phones, a phone with a VPN, and the link with the screen off. The scanner was checked on the Samsung only as far as the camera: it opened, delivered pictures and was released when another screen covered it. Reading a code from another phone's screen was not tried.

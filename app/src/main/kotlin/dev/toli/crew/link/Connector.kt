@@ -357,8 +357,7 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
                     lonelySince = 0
                     if (step > order.size) pause((1_000L * step).coerceAtMost(MAX_PAUSE_MS))
                     if (node == self) quietly { raise() }
-                    // The old channel is only worth a first try: a group that was raised again is often on another one.
-                    else c.members.first { it.node == node }.direct?.let { g -> quietly { direct.join(g, c.frequency.takeIf { it > 0 && step == 1 }) } }
+                    else c.members.first { it.node == node }.direct?.let { g -> quietly { direct.join(g, c.frequency.takeIf { it > 0 }) } }
                 }
             }
             delay(TICK_MS)
