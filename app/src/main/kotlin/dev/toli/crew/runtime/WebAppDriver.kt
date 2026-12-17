@@ -30,6 +30,8 @@ import android.view.Window
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.core.graphics.createBitmap
@@ -111,19 +113,19 @@ class WebAppDriver(context: Context) : AppDriver {
     init { (app as Application).registerActivityLifecycleCallbacks(lifecycle) }
 
     /** The app on screen. A host adds this view to its layout; it stays the same for the life of the driver. */
-    val view: View get() { if (parked) unpark(); return box }
+    val view: View get() { if (parked || !box.isAttachedToWindow) unpark(); return box }
 
     /** Optional. Starts the browser early, so that the first [load] is as fast as the next ones. */
     suspend fun warm() { onMain { page() } }
 
     /** Removes the app and everything it stored. The driver can be used again afterwards. */
-    suspend fun close() = onMain { page?.let(::discard); if (parked) unpark(); bundle = null; forget() }
+    suspend fun close() = onMain { page?.let(::discard); if (parked) unpark(); if (bundle != null) forget(); bundle = null }
 
     override suspend fun load(bundle: AppBundle): LoadReport = onMain {
         this.bundle = bundle
         frames = 0; slow = 0
         try {
-            loadMs = open(bundle)
+            loadMs = try { open(bundle) } catch (e: Broken) { if (!e.bySystem) throw e; again(e); open(bundle) }
             LoadReport(loadMs, page().errors())
         } catch (e: Broken) {
             recover(e)
@@ -131,7 +133,13 @@ class WebAppDriver(context: Context) : AppDriver {
         }
     }
 
-    override suspend fun run(check: Check): Outcome = onMain {
+    /** Android may stop the page because the whole phone is short of memory. That says nothing about the app, so it gets a second chance. */
+    private suspend fun again(e: Broken) { recover(e); delay(SECOND_CHANCE) }
+
+    override suspend fun run(check: Check): Outcome = onMain { attempt(check, last = false) ?: checkNotNull(attempt(check, last = true)) }
+
+    /** Null when Android stopped the page and this was not the [last] attempt. */
+    private suspend fun attempt(check: Check, last: Boolean): Outcome? {
         val bundle = checkNotNull(this.bundle) { "Load an app first." }
         val start = SystemClock.elapsedRealtime()
         var step = -1
@@ -151,6 +159,7 @@ class WebAppDriver(context: Context) : AppDriver {
         } catch (e: Failed) {
             failure = Failure(e.expected, e.got)
         } catch (e: Broken) {
+            if (e.bySystem && !last) { again(e); return null }
             failure = Failure(if (step < 0) OPENS else check.steps[step].goal(), e.said)
             errors = page?.errors().orEmpty()
             recover(e)
@@ -159,7 +168,7 @@ class WebAppDriver(context: Context) : AppDriver {
             box.busy = false
         }
         val shot = if (failure == null || page != null) runCatching { picture() }.getOrNull() else null
-        Outcome(
+        return Outcome(
             CheckResult(check.id, failure == null, step.takeIf { failure != null && it >= 0 }, failure?.expected, failure?.got, SystemClock.elapsedRealtime() - start, shot?.let(::sha256)),
             shot, page?.errors() ?: errors,
         )
@@ -186,6 +195,7 @@ class WebAppDriver(context: Context) : AppDriver {
     private suspend fun open(bundle: AppBundle): Long {
         shown()
         val page = page()
+        while (page.web.width == 0) delay(FRAME) // a new web view: the app must not measure a screen of size zero
         forget()
         val site = Site(UUID.randomUUID().toString().replace("-", "") + ".toli.invalid", bundle)
         page.clear()
@@ -207,7 +217,7 @@ class WebAppDriver(context: Context) : AppDriver {
         val end = SystemClock.elapsedRealtime() + LOAD_LIMIT
         select {
             finished.onAwait {}
-            page.dead.onAwait { throw Broken(it) }
+            page.dead.onAwait { throw it }
             onTimeout(LOAD_LIMIT) { throw Broken(NEVER_OPENED) }
         }
         page.web.pretendFocus()
@@ -357,7 +367,8 @@ class WebAppDriver(context: Context) : AppDriver {
 
     /** Makes sure the app is on a lit screen. Without one, nothing is drawn and no measurement would be true. */
     private suspend fun shown() {
-        if (box.parent == null) {
+        if (!box.isAttachedToWindow) {
+            unpark() // a screen that has closed may still hold the view
             val root = checkNotNull(activity) { "Toli is not open on this phone, so it cannot test the app." }.findViewById<ViewGroup>(android.R.id.content)
             box.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             root.addView(box, 0, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -444,7 +455,8 @@ class WebAppDriver(context: Context) : AppDriver {
     @SuppressLint("ViewConstructor")
     private inner class Page {
         val web = Sandbox.close(FingerWebView(app), PROFILE)
-        val dead = CompletableDeferred<String>()
+        val dead = CompletableDeferred<Broken>()
+        private var stuck = false
         var finished: CompletableDeferred<Unit>? = null
         /** A system box (alert, confirm, prompt) that the app opened. It would block a person, so it fails the check. */
         var popup: String? = null
@@ -459,8 +471,15 @@ class WebAppDriver(context: Context) : AppDriver {
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js"), ORIGINS)
             web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
                 override fun onPageFinished(view: WebView, url: String) { if (url.startsWith(site?.url ?: return)) finished?.complete(Unit) }
+                // The browser's own message about a missing file does not reach the console of a web view.
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (site?.owns(request.url) == true) error("The app asks for ${request.url.path?.trimStart('/').orEmpty().quoted()}, a file it does not have.", null, 0)
+                }
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    dead.complete(if (detail.didCrash()) "The app crashed" else "The app used too much memory and was stopped")
+                    dead.complete(
+                        if (stuck) Broken(FROZE) else if (detail.didCrash()) Broken("The app crashed")
+                        else Broken("Android stopped the app, perhaps because it used too much memory", bySystem = true)
+                    )
                     if (!turn.isLocked) main.post { if (page === this@Page) discard(this@Page) } // nobody is testing, so nobody else will clean up
                     return true
                 }
@@ -472,7 +491,7 @@ class WebAppDriver(context: Context) : AppDriver {
                 override fun onJsBeforeUnload(v: WebView, u: String, m: String?, r: JsResult): Boolean { r.confirm(); return true }
             }
             WebViewCompat.setWebViewRenderProcessClient(web, { it.run() }, object : WebViewRenderProcessClient() {
-                override fun onRenderProcessUnresponsive(view: WebView, renderer: WebViewRenderProcess?) { renderer?.terminate() }
+                override fun onRenderProcessUnresponsive(view: WebView, renderer: WebViewRenderProcess?) { stuck = true; renderer?.terminate() }
                 override fun onRenderProcessResponsive(view: WebView, renderer: WebViewRenderProcess?) {}
             })
             web.setDownloadListener { _, _, _, _, _ -> refused("The app tried to save a file. Downloads are refused.") }
@@ -507,15 +526,15 @@ class WebAppDriver(context: Context) : AppDriver {
             web.evaluateJavascript(code) { answer.complete(it) }
             return select {
                 answer.onAwait { it?.let(ToliJson::parseToJsonElement) ?: JsonNull }
-                dead.onAwait { throw Broken(it) }
-                onTimeout(HANG_LIMIT) { throw Broken("The app froze and did not answer for ${HANG_LIMIT / 1000} seconds") }
+                dead.onAwait { throw it }
+                onTimeout(HANG_LIMIT) { throw Broken(FROZE) }
             }
         }
     }
 
     private class Failure(val expected: String, val got: String)
     private class Failed(val expected: String, val got: String) : Exception(got)
-    private class Broken(val said: String) : Exception(said)
+    private class Broken(val said: String, val bySystem: Boolean = false) : Exception(said)
 
     private companion object {
         const val PROFILE = "toli-prover"
@@ -532,7 +551,9 @@ class WebAppDriver(context: Context) : AppDriver {
         const val MAX_WAIT = 10_000
         const val MAX_SHOT = 720
         const val MAX_ERRORS = 20
+        const val SECOND_CHANCE = 500L
         const val OPENS = "The app opens"
+        const val FROZE = "The app froze and did not answer for ${HANG_LIMIT / 1000} seconds"
         const val NEVER_OPENED = "The app did not finish opening in ${LOAD_LIMIT / 1000} seconds"
     }
 }
@@ -606,7 +627,7 @@ private class Box(context: Context) : FrameLayout(context) {
 }
 
 private class Ring(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFC857.toInt() } // Ink.work
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFC857.toInt() } // soft amber: used for nothing else on a screen
     private val dp = resources.displayMetrics.density
     private var x0 = 0f
     private var y0 = 0f

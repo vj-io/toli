@@ -1,6 +1,7 @@
 package dev.toli.crew.runtime
 
 import android.app.Activity
+import android.os.Bundle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -18,6 +19,9 @@ internal fun fixture(name: String) =
 internal fun page(body: String, vararg more: Pair<String, String>) = AppBundle(
     mapOf("index.html" to "<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport content=\"width=device-width\"></head><body>$body</body></html>") + more
 )
+
+/** Prints a measured value into the output of `am instrument`. Some phones hide the log of an app. */
+internal fun note(text: String) = InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "\nNOTE $text") })
 
 private var waking = false
 

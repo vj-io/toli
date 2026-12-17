@@ -1,8 +1,9 @@
 package dev.toli.crew.runtime
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.content.pm.PackageManager
 import android.os.SystemClock
-import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
@@ -18,8 +19,8 @@ import dev.toli.core.job.Check
 import dev.toli.core.job.Step
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -43,7 +44,13 @@ class RunActivityTest {
         while (!ok()) { assertTrue("Timed out: $what", SystemClock.elapsedRealtime() < end); SystemClock.sleep(50) }
     }
     private fun node(text: String): AccessibilityNodeInfo? = device.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.firstOrNull()
-    private fun press(text: String) { until("$text on screen") { node(text) != null }; assertTrue(node(text)!!.performAction(AccessibilityNodeInfo.ACTION_CLICK)) }
+    private fun press(text: String) {
+        runCatching { until("$text on screen") { node(text) != null } }.onFailure { e ->
+            val r = device.rootInActiveWindow; fun t(n: AccessibilityNodeInfo?): String = if (n == null) "" else "${n.text ?: ""}|" + (0 until n.childCount).joinToString("") { t(n.getChild(it)) }
+            note("on screen instead: ${r?.packageName} ${if (r?.packageName == context.packageName) t(r) else ""}"); throw e
+        }
+        assertTrue(node(text)!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
 
     private val counter = page("<p></p><script>localStorage.n=+(localStorage.n||0)+1;document.querySelector('p').textContent=localStorage.n</script>")
     private val text = "document.querySelector('p')?.textContent"
@@ -54,14 +61,14 @@ class RunActivityTest {
         launchRun("$id-other", "Counter", counter).use { s -> until("another app starts empty") { s.ask(text) == "1" } }
     }
 
-    @Test fun backReturns() = launchRun("back", "Back", counter).use { s ->
+    @Test fun backReturns(): Unit = launchRun("back", "Back", counter).use { s ->
         until("open") { s.ask(text) != "null" }
         until("focus") { device.rootInActiveWindow?.packageName == context.packageName }
         device.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         until("closed") { s.state == Lifecycle.State.DESTROYED }
     }
 
-    @Test fun staysClearOfTheSystemBars() = launchRun("bars", "Bars", page("<style>body{background:#c81e1e}</style>")).use { s ->
+    @Test fun staysClearOfTheSystemBars(): Unit = launchRun("bars", "Bars", page("<style>body{background:#c81e1e}</style>")).use { s ->
         until("open") { s.ask("document.readyState") == "complete" }
         s.onActivity { a ->
             val w = find(a.findViewById(android.R.id.content))!!
@@ -100,7 +107,20 @@ class RunActivityTest {
         }
     }
 
-    @Test fun aStuckTestDoesNotHurtTheRunningApp() = launchRun("side", "Side", counter).use { s ->
+    /** Runs only where the owner has already given Toli the camera or the microphone. The stream is stopped at once and nothing is kept. */
+    @Test fun anAllowedDeviceOpens() {
+        val given = listOf("{video:true}" to Manifest.permission.CAMERA, "{audio:true}" to Manifest.permission.RECORD_AUDIO)
+            .filter { context.checkSelfPermission(it.second) == PackageManager.PERMISSION_GRANTED }
+        note("owner has granted ${given.map { it.second }}")
+        assumeTrue("Toli has neither permission on this phone", given.isNotEmpty())
+        for ((what, _) in given) launchRun("cam", "Mirror", page("<p></p><script>navigator.mediaDevices.getUserMedia($what).then((s)=>{s.getTracks().forEach((t)=>t.stop());document.querySelector('p').textContent='on'},e=>{document.querySelector('p').textContent=e.name})</script>")).use { s ->
+            press("Allow this time")
+            until("$what answered") { s.ask(text).isNotEmpty() }
+            assertEquals("on", s.ask(text))
+        }
+    }
+
+    @Test fun aStuckTestDoesNotHurtTheRunningApp(): Unit = launchRun("side", "Side", counter).use { s ->
         until("open") { s.ask(text) != "null" }
         lateinit var d: WebAppDriver
         s.onActivity { d = WebAppDriver(it) }
@@ -114,7 +134,7 @@ class RunActivityTest {
         assertTrue(s.ask(text).toInt() > 0)
     }
 
-    @Test fun aCrashClosesTheApp() = launchRun("crash", "Crash", counter).use { s ->
+    @Test fun aCrashClosesTheApp(): Unit = launchRun("crash", "Crash", counter).use { s ->
         until("open") { s.ask(text) != "null" }
         s.onActivity { find(it.findViewById(android.R.id.content))!!.loadUrl("chrome://crash") }
         until("closed") { s.state == Lifecycle.State.DESTROYED }
@@ -135,7 +155,7 @@ class RunActivityTest {
             s.onActivity { a ->
                 a.setContentView(WebView(a).apply { settings.javaScriptEnabled = true; settings.allowFileAccess = true; loadUrl("file://$f") })
             }
-            val all = "[window.late,window.main,document.images[0]?.naturalWidth,getComputedStyle(document.querySelector('p')||document.body).color,getComputedStyle(document.querySelector('p')||document.body).backgroundImage.slice(0,23)].join(' ')"
+            val all = "[window.late,window.main,document.images[0]?.naturalWidth,getComputedStyle(document.querySelector('p')||document.body).color,getComputedStyle(document.querySelector('p')||document.body).backgroundImage.slice(0,24)].join(' ')"
             var last = ""
             runCatching { until("export") { last = s.ask(all); last.startsWith("₹") && "42" in last } }
             assertEquals("₹\\u003C/script> 42 7 rgb(1, 2, 3) url(\\\"data:image/svg+xml;", last)
