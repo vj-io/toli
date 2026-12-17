@@ -357,9 +357,16 @@ class OnePhoneTest {
         assertTrue(a.state.checks(job).all { it.result?.pass == true }, "every check on the card has its result")
         assertEquals(calls, model.asked.size, "no model is needed")
         for (c in listOf("c1", "c3")) { a.engine.dispute(job, c, "wrong"); rig.until("dropped $c") { a.view(job).live.none { it.id == c } && a.view(job).proofs.last().results.none { it.checkId == c } } }
+        val entries = a.log(job).size
         a.engine.dispute(job, "c4", "wrong")
-        rig.until("told why") { a.state.waiting[job] != null }
+        delay(60_000)
         assertEquals(listOf("c4"), a.view(job).live.map { it.id }, "the last check of a finished app stays")
+        assertEquals(entries, a.log(job).size)
+        assertEquals(null, a.state.waiting[job], "a wish the log refuses leaves no reason behind")
+        a.engine.stop(job)
+        delay(60_000)
+        assertEquals(JobPhase.DONE, a.view(job).phase)
+        assertEquals(null, a.state.waiting[job], "nor does a stop that came after the end")
         rig.checkLogs("a")
     }
 

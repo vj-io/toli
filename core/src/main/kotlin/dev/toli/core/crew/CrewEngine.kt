@@ -144,7 +144,7 @@ class CrewEngine(
     private val tries = HashMap<String, Int>()
     private val shunned = HashSet<NodeId>()
     private val waiting = HashMap<String, String>()
-    /** Wishes this phone could not write to the log, by job. Shown as waiting until a wish for that job is written. */
+    /** Why this phone could not store a wish, by job. Shown as waiting until an entry of that job is stored. A wish the log refuses is not kept here. */
     private val unstored = HashMap<String, String>()
 
     // Working
@@ -246,8 +246,7 @@ class CrewEngine(
             is JobEvent.Disputed -> {}
             else -> return
         }
-        if (attempt { append(wish.job, event, wish.at) }.onFailure { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() }.isFailure) return
-        unstored -= wish.job
+        if (attempt { append(wish.job, event, wish.at) }.onFailure { if (it !is Refused) { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() } }.isFailure) return
         paused -= wish.job
         if (event is JobEvent.Disputed && views.getValue(wish.job).done != null) again += wish.job // The finished app is tested on what is left.
         interrupt(wish.job)
@@ -304,7 +303,7 @@ class CrewEngine(
         val last = view.log.lastOrNull()
         if (last != null && last.node != self && last.term >= term) raise(last.term + 1) else if (last != null && last.term > term) raise(last.term)
         val entry = LogEntry(job, view.log.size, term, at, self, last?.hash ?: genesis(job), event)
-        view.refuses(entry)?.let { throw IllegalStateException(it) }
+        view.refuses(entry)?.let { throw Refused(it) }
         try { store.append(job, listOf(entry)) } catch (e: Exception) { // Full storage, for example. Leave no half-recorded step behind.
             attempt { store.truncate(job, entry.seq) }
             throw e
@@ -312,6 +311,7 @@ class CrewEngine(
         views[job] = view + entry
         if (event is JobEvent.Proved) partial -= event.proof.version
         tries -= job
+        unstored -= job
         shunned.clear()
         sessions().forEach { sendLog(it, listOf(entry)) }
         publish()
@@ -965,6 +965,8 @@ class CrewEngine(
     }
 
     private class WorkerFailed(val node: NodeId, message: String) : Exception(message)
+    /** The log does not take this entry. */
+    private class Refused(why: String) : IllegalStateException(why)
 
     private fun plain(e: Throwable): String = when (e) {
         is ModelError, is AgentFailure, is WorkerFailed, is NoScreen -> e.message.orEmpty()
