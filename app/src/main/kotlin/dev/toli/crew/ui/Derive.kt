@@ -109,9 +109,15 @@ fun bugsFixed(job: JobUi): List<Bug> {
         .map { (r, shot) -> Bug(r.checkId, titles[r.checkId] ?: r.checkId, r.expected, r.got, r.shot ?: shot, last.getValue(r.checkId).let { it.first.shot ?: it.second }) }
 }
 
-/** One proof per phone for the version on the card, newest last. */
-fun finalProofs(job: JobUi): List<Proof> =
-    job.proofs.filter { it.version == job.version }.associateBy { it.by }.values.toList()
+/**
+ * One proof per phone for the version on the card, newest last. A failed test run that a later run passed again no longer counts,
+ * also when the phone that failed it has left: the engine judges by the newest run, and so does the card.
+ */
+fun finalProofs(job: JobUi): List<Proof> {
+    val all = job.proofs.filter { it.version == job.version }
+    val lastFailed = all.indexOfLast { !it.pass }
+    return (if (lastFailed in 0 until all.lastIndex) all.drop(lastFailed + 1) else all).associateBy { it.by }.values.toList()
+}
 
 /** Whether this phone runs the checks. Two phones of one model often have the same name, so the engine's word counts before the name does. */
 fun testsHere(job: JobUi, phones: List<PhoneUi>): Boolean {
@@ -120,7 +126,7 @@ fun testsHere(job: JobUi, phones: List<PhoneUi>): Boolean {
     return told(self)?.let { it == Doing.TEST } ?: (by == null || by == self.name)
 }
 
-/** "Proved" is shown only when this exact version was tested and the newest proof of every phone that tested it passed. */
+/** "Proved" is shown only when this exact version was tested and the newest proof of every phone that tested it since its last failure passed. */
 fun isProved(job: JobUi): Boolean = job.phase == Phase.DONE && finalProofs(job).let { p -> p.isNotEmpty() && p.all { it.pass } }
 
 /** A finished app whose checks are running once more. */
