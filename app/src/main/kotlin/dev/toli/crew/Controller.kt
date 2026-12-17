@@ -74,7 +74,7 @@ private fun jobsFolder(app: Application) = File(app.filesDir, "crew").also { job
 }
 
 /** What only this phone's screen knows. */
-data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null)
+data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet())
 
 /** Joins the link, the crew engine, the sandbox and the models, and turns their state into what the screens draw. Use it from the main thread. */
 class Controller(private val app: Application, private val foreground: () -> Boolean) : CrewActions {
@@ -96,7 +96,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     /** A job that is not over and moved in the last ten minutes. */
     private fun jobRunning(): Boolean = engine.state.value.jobs.values.any { !it.over && (it.log.lastOrNull()?.at ?: 0) > System.currentTimeMillis() - 600_000 }
 
-    private val local = MutableStateFlow(Local())
+    private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet()))
     private val words = Words(app)
     val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state) { e, l, b, v -> crewUi(e, l, b, v, words) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, CrewUiState(link.self, device.name))
