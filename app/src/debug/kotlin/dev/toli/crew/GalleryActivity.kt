@@ -3,6 +3,7 @@ package dev.toli.crew
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -76,7 +77,8 @@ class GalleryActivity : ComponentActivity() {
 
     override fun attachBaseContext(base: Context) {
         val c = Configuration()
-        look.lang?.let { c.setLocale(Locale.forLanguageTag(it)); Locale.setDefault(Locale.forLanguageTag(it)) }
+        val locale = look.lang?.let(Locale::forLanguageTag) ?: Resources.getSystem().configuration.locales[0]
+        c.setLocale(locale); Locale.setDefault(locale)
         if (look.font > 0) c.fontScale = look.font
         if (look.widthDp > 0) c.densityDpi = base.resources.displayMetrics.run { minOf(widthPixels, heightPixels) } * 160 / look.widthDp
         super.attachBaseContext(base.createConfigurationContext(c))

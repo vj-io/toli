@@ -144,10 +144,10 @@ class TouchTest : OnScreen() {
         val text = "typed before turning"
         type(text, field?.let { s(it) })
         gone.forEach { type("secret", s(it)) }
-        val kept = { shown(hasSetTextAction() and hasText(text)) }
-        turn(true); assertEquals("lying", 1, kept())
-        turn(false); assertEquals("upright again", 1, kept())
-        recreate(); assertEquals("after the activity was made anew", 1, kept())
+        val kept = { after: String -> remains(after, hasSetTextAction() and hasText(text)) }
+        turn(true); kept("lying")
+        turn(false); kept("upright again")
+        recreate(); kept("after the activity was made anew")
         gone.forEach { assertEquals("a key is not written into saved state", "", find(hasSetTextAction() and named(s(it))).fetchSemanticsNode().config[SemanticsProperties.EditableText].text) }
         expect()
     }
@@ -359,6 +359,16 @@ class TouchTest : OnScreen() {
         assertEquals("the board", 1, shown(s(R.string.stop_hold)))
         GalleryActivity.calls.clear(); now(alone.copy(pairing = PairingUi.Confirm("Redmi Note 13", "1111"), job = proving.job, phones = two)); now(proving.copy(phones = three))
         press(s(R.string.done)); expect("cancelPairing()"); assertEquals("the board again", 1, shown(s(R.string.stop_hold)))
+    }
+
+    @Test fun onlyAJobThatCameWithTheAppIsMarked() {
+        val job = sample("home_examples").history.first()
+        fun rows(example: Boolean) = shown(hasClickAction() and hasText(job.title) and if (example) hasText(s(R.string.example)) else !hasText(s(R.string.example)))
+        watch(sample("home_examples").copy(history = listOf(job, job.copy(id = "own", example = false))), still = true)
+        assertEquals("marked and not marked, as one part each for TalkBack", 1 to 1, rows(true) to rows(false))
+        assertEquals("an owner with an own job knows what Toli does", 0, shown(s(R.string.home_about)))
+        now(state.copy(history = listOf(job))); assertEquals("an owner with examples only is told", 1, shown(s(R.string.home_about)))
+        press(job.title); expect("openJob(${job.id})") // without a model and alone
     }
 
     @Test fun aPhoneThatWantsToJoinComesToTheFront() {

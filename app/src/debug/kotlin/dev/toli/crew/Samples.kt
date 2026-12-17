@@ -153,6 +153,7 @@ object Samples {
 
     val all: Map<String, Sample> = linkedMapOf(
         "home_new" to Sample(of(solo, null, BrainUi.None)),
+        "home_examples" to Sample(of(solo, null, BrainUi.None, history = history.take(1).map { it.copy(example = true) } + history[2].copy(example = true))),
         "home" to Sample(of(leadOf2, history = history)),
         "home_long" to Sample(of(listOf(solo[0].copy(name = LONG_NAME), leadOf2[1].copy(name = LONG_NAME)), history = history), Opening(text = REQUEST_LONG)),
         "home_voice" to Sample(of(solo, null, voice = VoiceUi(true, "an expense splitter for")), Opening(text = "An expense splitter for")),

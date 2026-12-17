@@ -27,6 +27,7 @@
     <string name="home_hint">अपने शब्दों में बताइए, कैसा ऐप चाहिए</string>
     <string name="home_try">या इनमें से किसी से शुरू करें</string>
     <string name="home_apps">आपके ऐप</string>
+    <string name="example">उदाहरण</string>
     <string name="build_it">बनाओ</string>
     <string name="example_use">यही माँग लिखें</string>
     <string name="example_split">हॉस्टल का खर्च रूममेट्स में बाँटना</string>
@@ -87,7 +88,7 @@
     <string name="model_loading">%1$s तैयार हो रहा है</string>
     <string name="model_failed">मॉडल काम नहीं कर रहा। %1$s</string>
     <string name="model_gone">कोई मॉडल नहीं चुना है, इसलिए कुछ लिखा नहीं जा सकता। अब तक का काम सेव है।</string>
-    <string name="model_mb">%2$d में से %1$d MB</string>
+    <string name="model_mb">%2$d में से %1$d\u00A0MB</string>
     <string name="cloud_address">पता (URL)</string>
     <string name="cloud_address_bad">पता https:// से शुरू होना चाहिए</string>
     <string name="cloud_model">मॉडल का नाम</string>
@@ -163,12 +164,12 @@
     <string name="no_check_ran">कोई भी जाँच चलने से पहले ही काम रुक गया।</string>
     <string name="screenshot_of">%1$s पर ऐप का स्क्रीनशॉट</string>
     <string name="loaded_in">खुलने में</string>
-    <string name="in_ms">%1$d ms</string>
+    <string name="in_ms">%1$d\u00A0ms</string>
     <string name="memory">मेमोरी</string>
     <string name="memory_page">पेज की मेमोरी</string>
-    <string name="in_mb">%1$s MB</string>
+    <string name="in_mb">%1$s\u00A0MB</string>
     <string name="heat">गर्मी</string>
-    <string name="heat_with_temp">%1$s, बैटरी %2$d °C</string>
+    <string name="heat_with_temp">%1$s, बैटरी %2$d\u00A0°C</string>
     <string name="took">%1$s लगे</string>
     <string name="seconds">%1$d सेकंड</string>
     <string name="minutes_seconds">%1$d मिनट %2$d सेकंड</string>

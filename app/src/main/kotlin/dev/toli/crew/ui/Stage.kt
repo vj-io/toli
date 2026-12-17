@@ -47,7 +47,7 @@ fun StageScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, o
                 who != null -> stringResource(R.string.who_does, if (who.isSelf) stringResource(R.string.this_phone) else who.name, doing(who, job.phase, true, crew.phones.size))
                 else -> stringResource(phaseWord(job.phase))
             }
-            Box(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+            Box(Modifier.weight(1f).padding(vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite }) {
                 if (job.phase.ended) Badge(words, if (isProved(job)) Face.FIXED else Face.PROBLEM) else Say(words, Type.small.copy(color = Ink.ink), maxLines = 2)
             }
             Box(Modifier.heightIn(min = Space.touch).tap(null, androidx.compose.ui.semantics.Role.Button, onClick = onLeave).padding(horizontal = Space.l), Alignment.Center) { Say(stringResource(R.string.leave), Type.button) }
@@ -61,9 +61,10 @@ fun ProverScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, 
     TopRow(actions::closeJob, label = stringResource(R.string.back), title = job.title.ifEmpty { stringResource(R.string.untitled) }) { Overflow(onLog) }
     BoxWithConstraints(Modifier.weight(1f)) {
         if (maxWidth < 600.dp) Column {
-            Box(Modifier.weight(0.62f).fillMaxWidth()) { stage(Modifier.fillMaxSize()) }
+            // The part below has to show a title of two lines with expected and got, also above a bar with three buttons.
+            Box(Modifier.weight(0.55f).fillMaxWidth()) { stage(Modifier.fillMaxSize()) }
             Rule()
-            UnderTest(job, crew, actions, onLeave, onStop, Modifier.weight(0.38f).fillMaxWidth())
+            UnderTest(job, crew, actions, onLeave, onStop, Modifier.weight(0.45f).fillMaxWidth())
         } else Row {
             Box(Modifier.weight(0.6f).fillMaxHeight()) { stage(Modifier.fillMaxSize()) }
             VerticalDivider(thickness = Edge.line, color = Ink.ink)
