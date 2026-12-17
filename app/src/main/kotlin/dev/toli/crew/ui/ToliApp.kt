@@ -7,11 +7,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -65,9 +70,11 @@ fun ToliApp(
     val stageNow = rememberUpdatedState(stage)
     val oneStage = remember { movableContentOf<Modifier> { stageNow.value(it) } } // the live page survives a change of screen
     val ring = remember { Ring() }
-    Box(Modifier.fillMaxSize().desk().drawWithContent { drawContent(); drawRing(ring) }.windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Box(Modifier.fillMaxSize().desk().drawWithContent { drawContent(); drawRing(ring) }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
         Screens(s, writing, actions, ring, oneStage, scanner, shot, localModelMb, runningStep)
-        s.notice?.let { Notice(it, actions::dismissNotice, Modifier.align(Alignment.BottomCenter)) }
+        s.notice?.let { Notice(it, actions::dismissNotice, Modifier.align(Alignment.BottomCenter).clearOfBar()) }
+        // With three navigation buttons, what scrolls behind them is veiled. The gesture line needs no veil and has no such inset.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.tappableElement).background(Ink.paper.copy(alpha = 0.92f)))
     }
     s.permissionAsk?.let { ask ->
         Question(stringResource(R.string.permission_title, ask.appTitle, capability(ask.what)), stringResource(R.string.permission_about), stringResource(R.string.allow_once), stringResource(R.string.dont_allow), false,

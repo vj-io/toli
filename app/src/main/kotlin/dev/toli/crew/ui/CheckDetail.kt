@@ -65,7 +65,7 @@ fun WithDetail(job: JobUi, step: Int?, shot: suspend (Hash) -> ImageBitmap?, act
 @Composable
 private fun CheckDetail(row: CheckRow, index: Int, of: Int, step: Int?, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions, onClose: () -> Unit, bounds: Modifier) {
     val face = faceOf(row)
-    Column(Modifier.fillMaxSize().padding(Space.l)) {
+    Column(Modifier.fillMaxSize().clearOfBar().padding(Space.l)) {
         Tile(Modifier.weight(1f, fill = false).then(bounds).fillMaxWidth(), if (face == Face.FIXED) Face.FIXED else Face.WAIT, PaddingValues(0.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = Space.m), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
                 Say(stringResource(R.string.check_n_of, index + 1, of), Type.label, Modifier.weight(1f))

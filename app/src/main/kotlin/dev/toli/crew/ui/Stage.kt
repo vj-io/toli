@@ -39,7 +39,7 @@ fun StageScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, o
     }
     val who = crew.phones.filter { it.node in crew.working }.let { w -> w.firstOrNull { !it.isSelf } ?: w.firstOrNull() }
     CompositionLocalProvider(LocalGround provides Ground.INK) {
-        Row(Modifier.fillMaxWidth().background(Ink.ink).heightIn(min = Space.touch).padding(start = Space.l), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Ink.ink).clearOfBar().heightIn(min = Space.touch).padding(start = Space.l), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             job.version?.let { Say(short(it), Type.label) }
             val words = when {
                 job.phase.ended -> stringResource(if (isProved(job)) R.string.proved else R.string.not_proved)
@@ -87,7 +87,7 @@ private fun UnderTest(job: JobUi, crew: Crew, actions: CrewActions, onLeave: () 
         if (faceOf(row) == Face.PROBLEM) ExpectedGot(row.result?.expected, row.result?.got)
         Steps(row, crew.step)
     }
-    Box(Modifier.padding(start = Space.l, end = Space.l - Edge.hard, bottom = Space.s)) {
+    Box(Modifier.clearOfBar().padding(start = Space.l, end = Space.l - Edge.hard, bottom = Space.s)) {
         if (crew.leads) HoldButton(stringResource(R.string.stop_hold), stringResource(R.string.stop_hint), actions::stopJob, onStop, Modifier.fillMaxWidth())
         else DeskButton(stringResource(R.string.leave_crew), onLeave, Modifier.fillMaxWidth())
     }

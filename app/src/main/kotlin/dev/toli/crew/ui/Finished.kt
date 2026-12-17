@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -221,7 +223,7 @@ private fun Scrubber(job: JobUi, name: (NodeId) -> String, actions: CrewActions)
     BackHandler(job.replay != null) { actions.replay(null) }
     val words = full.getOrNull(step - 1)?.let { logWords(it, name) }.orEmpty()
     val label = stringResource(R.string.replay)
-    Column(Modifier.fillMaxWidth().background(Ink.tile).drawBehind { drawLine(Ink.ink, Offset.Zero, Offset(size.width, 0f), Edge.line.toPx()) }.padding(horizontal = Space.l, vertical = Space.s)) {
+    Column(Modifier.fillMaxWidth().background(Ink.tile).drawBehind { drawLine(Ink.ink, Offset.Zero, Offset(size.width, 0f), Edge.line.toPx()) }.clearOfBar().padding(horizontal = Space.l, vertical = Space.s)) {
         if (step < total || finger != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Say(stringResource(R.string.replay_step, step, total), Type.label)
@@ -234,7 +236,7 @@ private fun Scrubber(job: JobUi, name: (NodeId) -> String, actions: CrewActions)
                 val to = v.roundToInt()
                 if (to != step) { finger = to; haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); actions.replay(to) }
             },
-            Modifier.fillMaxWidth().height(Space.touch).semantics { contentDescription = label; stateDescription = words }, onValueChangeFinished = { finger?.let { actions.replay(replayStep(it, total)) }; finger = null },
+            Modifier.fillMaxWidth().height(Space.touch).semantics { contentDescription = label; stateDescription = words }, onValueChangeFinished = { finger?.let { if (replayStep(it, total) == null) actions.replay(null) }; finger = null },
             valueRange = 1f..total.toFloat(), steps = (total - 2).coerceAtLeast(0),
             thumb = { Box(Modifier.size(30.dp).background(Ink.tile, Shapes.pill).border(Edge.heavy, Ink.ink, Shapes.pill)) },
             track = {
@@ -253,7 +255,7 @@ private fun Confetti() {
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) { t.animateTo(1f, tween(Motion.ring * 3, easing = LinearEasing)) }
     val bits = remember { List(44) { i -> val r = kotlin.random.Random(i); floatArrayOf(r.nextFloat() * 2 - 1, r.nextFloat(), r.nextFloat() * 360, 6 + r.nextFloat() * 8) } }
-    if (t.value < 1f) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+    if (t.value < 1f) Canvas(Modifier.fillMaxSize().testTag("confetti")) {
         val s = t.value * 1.5f
         bits.forEachIndexed { i, (side, up, turn, big) ->
             val c = Offset(size.width * (0.5f + side * 0.6f * s), size.height * (0.35f - (0.5f + up * 0.6f) * s + 0.75f * s * s))

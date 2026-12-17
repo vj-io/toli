@@ -27,9 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,7 +71,7 @@ fun BoardScreen(
     Column(Modifier.fillMaxSize()) {
         TopRow(actions::closeJob, label = stringResource(R.string.back)) { Elapsed(job.startedAt); Overflow(onLog, onModel.takeIf { crew.leads }) }
         Board(job, writing, crew, open, bounds, onPhone, onModel, Modifier.weight(1f))
-        Box(Modifier.padding(start = Space.l, end = Space.l - Edge.hard, top = Space.s, bottom = Space.s)) {
+        Box(Modifier.clearOfBar().padding(start = Space.l, end = Space.l - Edge.hard, top = Space.s, bottom = Space.s)) {
             if (crew.leads) HoldButton(stringResource(R.string.stop_hold), stringResource(R.string.stop_hint), actions::stopJob, onStop, Modifier.fillMaxWidth())
             else DeskButton(stringResource(R.string.leave_crew), onLeave, Modifier.fillMaxWidth())
         }
@@ -111,15 +113,20 @@ fun Board(
     })
 }
 
-/** One scrolling column on a phone held upright, two next to each other when there is room. */
+/** One scrolling column on a phone held upright, two next to each other when there is room. [last] when no bar stands below it. */
 @Composable
-fun TwoPane(modifier: Modifier = Modifier, gap: Dp = Space.m, start: @Composable ColumnScope.() -> Unit, end: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(modifier.fillMaxSize()) {
+fun TwoPane(modifier: Modifier = Modifier, gap: Dp = Space.m, last: Boolean = false, start: @Composable ColumnScope.() -> Unit, end: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(modifier.fillMaxSize()) {
     val first = rememberScrollState(); val second = rememberScrollState()
+    // Turning the phone moves both halves to another parent. They stay the same halves, so nothing typed or opened in them is lost.
+    val startNow by rememberUpdatedState(start); val endNow by rememberUpdatedState(end)
+    val one = remember { movableContentOf<ColumnScope> { startNow(it) } }
+    val two = remember { movableContentOf<ColumnScope> { endNow(it) } }
     val space = Arrangement.spacedBy(gap)
-    if (maxWidth < 600.dp) Column(Modifier.fillMaxSize().verticalScroll(first).padding(top = Space.xs, bottom = Space.xl), space) { start(); end() }
+    val edge = if (last) Modifier.clearOfBar() else Modifier
+    if (maxWidth < 600.dp) Column(Modifier.fillMaxSize().verticalScroll(first).then(edge).padding(top = Space.xs, bottom = Space.xl), space) { one(this); two(this) }
     else Row(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).verticalScroll(first).padding(top = Space.xs, bottom = Space.xl), space, content = start)
-        Column(Modifier.weight(1f).verticalScroll(second).padding(top = Space.xs, bottom = Space.xl), space, content = end)
+        Column(Modifier.weight(1f).verticalScroll(first).then(edge).padding(top = Space.xs, bottom = Space.xl), space) { one(this) }
+        Column(Modifier.weight(1f).verticalScroll(second).then(edge).padding(top = Space.xs, bottom = Space.xl), space) { two(this) }
     }
 }
 

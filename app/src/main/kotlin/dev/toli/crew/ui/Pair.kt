@@ -50,7 +50,7 @@ fun PairScreen(pairing: PairingUi, scanner: @Composable (Modifier) -> Unit, acti
     TopRow(onClose, label = stringResource(R.string.back), title = stringResource(if (pairing == PairingUi.Scanning || pairing is PairingUi.Joining) R.string.join_title else R.string.add_phone))
     val side = Modifier.padding(horizontal = Space.l)
     val wide = Modifier.fillMaxWidth()
-    TwoPane(Modifier.weight(1f), Space.l, start = {
+    TwoPane(Modifier.weight(1f), Space.l, last = true, start = {
         when (pairing) {
             PairingUi.Idle, PairingUi.Starting -> Tile(side.fillMaxWidth(), Face.WORK) { Say(stringResource(R.string.pair_starting), Type.strong) }
             is PairingUi.Showing -> Box(side.fillMaxWidth(), Alignment.Center) { QrCode(pairing.qr, Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f)) }

@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Bundle
 import android.util.Log
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -87,6 +88,7 @@ class GalleryActivity : ComponentActivity() {
         if (want != look) { look = want; super.onCreate(null); recreate(); return }
         super.onCreate(savedInstanceState)
         requestedOrientation = if (intent.getBooleanExtra("land", false)) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         screen = intent.getStringExtra("screen") ?: "list"
         setContent {
             CompositionLocalProvider(LocalStill provides intent.getBooleanExtra("still", false)) {

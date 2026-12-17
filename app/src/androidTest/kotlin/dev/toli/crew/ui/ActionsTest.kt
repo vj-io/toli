@@ -1,0 +1,63 @@
+package dev.toli.crew.ui
+
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.performSemanticsAction
+import dev.toli.crew.R
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+
+/** [steps] ends with the tap that must cause [call], once, also when that tap is a double tap. */
+class Way(val call: String, val screen: String, val steps: OnScreen.(twice: Boolean) -> Unit) { override fun toString() = "$screen $call" }
+
+private val ways = listOf(
+    Way("ask(a tip calculator)", "home") { type("a tip calculator"); press(s(R.string.build_it), it) },
+    Way("openJob(j1)", "home") { press("Hostel splitter", it) },
+    Way("closeJob()", "job_writing") { press(s(R.string.back), it) },
+    Way("stopJob()", "job_writing") {
+        // What a screen reader does: the button is an ordinary one and leads to a question.
+        find(named(s(R.string.stop_hold)) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
+        press(s(R.string.stop), it)
+    },
+    Way("retryJob()", "card_stopped") { press(s(R.string.try_again), it) },
+    Way("changeJob(larger text)", "card_proven") { press(s(R.string.change_app)); type("larger text"); press(s(R.string.change_send), it) },
+    Way("replay(5)", "card_proven") { find(named(s(R.string.replay))).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) } },
+    Way("dropCheck(c3, the payer counts too)", "job_fixing") { press("Each person owes an equal share"); press(s(R.string.check_wrong)); type("the payer counts too"); press(s(R.string.dispute_send), it) },
+    Way("runApp(j1)", "card_proven") { press(s(R.string.open_app), it) },
+    Way("shareApp(j1)", "card_proven") { press(s(R.string.share), it) },
+    Way("pinApp(j1)", "card_proven") { press(s(R.string.add_to_home), it) },
+    Way("hostCrew()", "home_new") { press(s(R.string.add_phone), it) },
+    Way("scanToJoin()", "pair_starting") { press(s(R.string.scan_code), it) },
+    Way("joinWith(toli://join?x=1)", "pair_scan") { press(s(R.string.paste_link)); type("toli://join?x=1"); press(s(R.string.join), it) },
+    Way("confirmPair(true)", "pair_confirm") { press(s(R.string.yes_same), it) },
+    Way("confirmPair(false)", "pair_confirm") { press(s(R.string.no_different), it) },
+    Way("leaveCrew()", "phones") { press(s(R.string.leave_crew)); press(s(R.string.leave_crew), it) },
+    Way("setCloudModel(https://example.test/v1, some-model, made-up-key)", "model_new") {
+        press(s(R.string.model_cloud_open))
+        type("https://example.test/v1", s(R.string.cloud_address)); type("some-model", s(R.string.cloud_model)); type("made-up-key", s(R.string.cloud_key))
+        press(s(R.string.cloud_use), it)
+    },
+    Way("downloadLocalModel()", "model_new") { press(s(R.string.model_phone_get), it) },
+    Way("pauseDownload()", "model_downloading") { press(s(R.string.pause), it) },
+    Way("downloadLocalModel()", "model_paused") { press(s(R.string.resume), it) },
+    Way("useLocalModel()", "model_ready") { press(s(R.string.model_phone_use), it) },
+    Way("listen(en-IN)", "home_new") { press(s(R.string.voice_start), it) },
+    Way("stopListening()", "home_voice") { press(s(R.string.voice_stop), it) },
+    Way("answerPermission(true)", "permission") { press(s(R.string.allow_once), it) },
+    Way("answerPermission(false)", "permission") { press(s(R.string.dont_allow), it) },
+    Way("dismissNotice()", "home_notice") { press(s(R.string.close), it) },
+)
+
+@RunWith(Parameterized::class)
+class ActionsTest(private val way: Way) : OnScreen() {
+    @Test fun oneTapAsksOnce() { open(way.screen); way.steps(this, false); expect(way.call) }
+    @Test fun aDoubleTapAsksOnce() { open(way.screen); way.steps(this, true); expect(way.call) }
+
+    companion object { @JvmStatic @Parameterized.Parameters(name = "{0}") fun all() = ways }
+}
+
+class AllActionsTest {
+    @Test fun noActionIsLeftOut() = assertEquals(CrewActions::class.java.declaredMethods.map { it.name }.toSortedSet(), ways.map { it.call.substringBefore("(") }.toSortedSet())
+}

@@ -58,7 +58,7 @@ fun HomeScreen(
     onAsk: () -> Unit, onModel: () -> Unit, onPhone: (NodeId) -> Unit, onAdd: () -> Unit,
 ) {
     val side = Modifier.padding(horizontal = Space.l)
-    TwoPane(gap = Space.l, start = {
+    TwoPane(gap = Space.l, last = true, start = {
         Head(stringResource(R.string.home_question), side.padding(top = Space.xl), Type.hero)
         if (history.isEmpty()) Say(stringResource(R.string.home_about), modifier = side)
         Column(side, Arrangement.spacedBy(Space.s)) {
