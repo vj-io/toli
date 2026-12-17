@@ -40,6 +40,7 @@ import dev.toli.crew.ui.CrewUiState
 import dev.toli.crew.ui.Ink
 import dev.toli.crew.ui.PairingUi
 import dev.toli.crew.ui.isDevanagari
+import dev.toli.crew.ui.said
 import dev.toli.crew.voice.Voice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -150,7 +151,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         val view = engine.state.value.jobs[id] ?: return
         val bundle = view.bundle ?: return
         scope.launch {
-            try { act(view.title.ifBlank { app.getString(R.string.app_untitled) }, bundle) } catch (e: CancellationException) { throw e } catch (e: Exception) { notice(app.getString(R.string.app_failed, e.message.orEmpty())) }
+            try { act(view.title.ifBlank { app.getString(R.string.app_untitled) }, bundle) } catch (e: CancellationException) { throw e } catch (e: Exception) { notice(app.getString(R.string.app_failed, app.resources.said(e.message.orEmpty()))) }
         }
     }
 
@@ -222,7 +223,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private fun pair(steps: suspend () -> Unit) {
         stopPairing()
         pairing = scope.launch {
-            try { steps() } catch (e: CancellationException) { throw e } catch (e: LinkFailed) { show(PairingUi.Failed(e.message.orEmpty())) } catch (e: Exception) { show(PairingUi.Failed(app.getString(R.string.link_failed, e.message.orEmpty()))) }
+            try { steps() } catch (e: CancellationException) { throw e } catch (e: LinkFailed) { show(PairingUi.Failed(e.message.orEmpty())) } catch (e: Exception) { show(PairingUi.Failed(app.getString(R.string.link_failed, app.resources.said(e.message.orEmpty())))) }
         }
     }
 

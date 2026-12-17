@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.toli.crew.GalleryActivity
+import dev.toli.crew.R
 import org.junit.After
 import org.junit.Rule
 
@@ -121,6 +122,8 @@ abstract class OnScreen {
             }
             walk(root, false, false)
         }
+        // On a Hindi screen no sentence of the engine may stand in English. On an English one this list is empty.
+        val english = res.getStringArray(R.array.said).filterIndexed { i, _ -> i % 2 == 0 }.map { it.split("%1\$s", "%2\$s").maxBy(String::length) }.filter { it.length > 12 }
         // Text is looked at piece by piece: a tile that is read out as one thing would only give its first text.
         rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and SemanticsMatcher.keyNotDefined(SemanticsProperties.EditableText), useUnmergedTree = true).fetchSemanticsNodes().forEach { n -> // a field scrolls what does not fit
             val r = mutableListOf<TextLayoutResult>()
@@ -129,6 +132,7 @@ abstract class OnScreen {
             val t = r.first().layoutInput
             val full = TextMeasurer(t.fontFamilyResolver, n.layoutInfo.density, t.layoutDirection).measure(t.text, t.style, softWrap = t.softWrap, constraints = Constraints(maxWidth = n.size.width))
             texts++
+            if (english.any { it in t.text.text }) out += "English: ${t.text.text.take(50)}"
             if (t.maxLines == Int.MAX_VALUE && full.size.height > n.size.height + 1) out += "cut text: ${t.text.text.take(50)}"
         }
         return clickable to out

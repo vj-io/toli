@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Empty: what the engine says is English already. Every other language lists the sentences in its own said.xml. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string-array name="said" tools:ignore="InconsistentArrays" />
+</resources>

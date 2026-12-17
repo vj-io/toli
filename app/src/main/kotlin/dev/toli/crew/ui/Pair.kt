@@ -110,7 +110,7 @@ fun PairScreen(
                 is PairingUi.Failed -> Tile(side.fillMaxWidth()) {
                     Badge(stringResource(R.string.problem), Face.PROBLEM)
                     Head(stringResource(R.string.pair_failed))
-                    Say(pairing.why)
+                    Say(said(pairing.why))
                 }
             }
         }, end = {

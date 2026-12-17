@@ -219,7 +219,7 @@ private fun NowTile(job: JobUi, crew: Crew, onModel: () -> Unit, modifier: Modif
     val brain = crew.brain
     if (crew.stuck || job.why != null) return Tile(modifier.fillMaxWidth()) {
         Badge(stringResource(R.string.problem), Face.PROBLEM)
-        Say(if (crew.stuck && brain is BrainUi.Failed) stringResource(R.string.model_failed, brain.why) else job.why ?: stringResource(R.string.model_gone), Type.strong)
+        Say(if (crew.stuck && brain is BrainUi.Failed) stringResource(R.string.model_failed, said(brain.why)) else job.why?.let { said(it) } ?: stringResource(R.string.model_gone), Type.strong)
         if (crew.stuck) DeskButton(stringResource(R.string.model_title), onModel, look = Look.MAIN)
     }
     val words = when {

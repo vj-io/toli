@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.toli.core.job.JobEvent
+import dev.toli.core.job.LogEntry
 import dev.toli.crew.Samples
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,6 +53,16 @@ class FaultsTest : OnScreen() {
         val (n, faults) = faults()
         assertEquals(1, n)
         assertEquals(listOf("no name", "too small"), faults.map { it.substringBefore(":") })
+    }
+
+    @Test fun aSentenceLeftInEnglishIsFound() {
+        val log = listOf(JobEvent.Stopped("You stopped it."), JobEvent.Disputed("c1", "The new request replaces it.", "a"), JobEvent.Stopped("Something went wrong: timeout"))
+        open("list", "hi")
+        draw { Column { log.forEach { Text(logWords(LogEntry("j", 0, 1, 0, "a", "", it)) { "OnePlus" }) } } }
+        assertEquals(emptyList<String>(), faults().second)
+        assertEquals(3, texts)
+        draw { Text("Stopped: You stopped it.") }
+        assertEquals(listOf("English: Stopped: You stopped it."), faults().second)
     }
 
     @Test fun onlyTextThatIsCutIsFound() {

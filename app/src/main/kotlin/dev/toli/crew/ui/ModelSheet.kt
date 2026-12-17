@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 fun ModelSheet(brain: BrainUi, lender: String?, localModelMb: Int?, waiting: Boolean, actions: CrewActions, onBuild: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
     Head(stringResource(R.string.model_title))
     Say(stringResource(R.string.model_about))
-    if (brain is BrainUi.Failed) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(stringResource(R.string.model_failed, brain.why), Type.strong) }
+    if (brain is BrainUi.Failed) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(stringResource(R.string.model_failed, said(brain.why)), Type.strong) }
     if (brain is BrainUi.Ready) {
         Line(Face.DONE) { Say(stringResource(R.string.model_in_use, brainWords(brain).orEmpty()), Type.strong) }
         if (waiting) DeskButton(stringResource(R.string.build_it), onBuild, Modifier.fillMaxWidth(), Look.MAIN)
@@ -111,11 +111,11 @@ val BrainUi.Downloading.part get() = if (totalMb > 0) (doneMb.toFloat() / totalM
 fun brainWords(brain: BrainUi): String? = when (brain) {
     BrainUi.None -> null
     is BrainUi.Ready -> when {
-        brain.borrowedFrom != null -> stringResource(R.string.model_borrowed, brain.name, brain.borrowedFrom)
+        brain.borrowedFrom != null -> stringResource(R.string.model_borrowed, brain.name.removeSuffix(" on this phone"), brain.borrowedFrom)
         brain.local -> stringResource(R.string.model_local, brain.name)
         else -> stringResource(R.string.model_cloud, brain.name)
     }
     is BrainUi.Downloading -> stringResource(if (brain.paused) R.string.model_paused else R.string.model_downloading, brain.name, (brain.part * 100).toInt())
     is BrainUi.Loading -> stringResource(R.string.model_loading, brain.name)
-    is BrainUi.Failed -> stringResource(R.string.model_failed, brain.why)
+    is BrainUi.Failed -> stringResource(R.string.model_failed, said(brain.why))
 }

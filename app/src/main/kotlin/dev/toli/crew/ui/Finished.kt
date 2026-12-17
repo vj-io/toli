@@ -113,7 +113,7 @@ private fun EvidenceCard(
     val side = Modifier.padding(horizontal = Space.l)
     TwoPane(gap = Space.l, start = {
         Tile(side.fillMaxWidth(), if (good) Face.FIXED else Face.WAIT, PaddingValues(Space.l)) { CardFace(job, good, celebrate, shot) }
-        if (!good) job.why?.let { Tile(side.fillMaxWidth()) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(it, Type.strong) } }
+        if (!good) job.why?.let { Tile(side.fillMaxWidth()) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(said(it), Type.strong) } }
         CardButtons(job, good, actions, onChange, side)
     }, end = {
         if (!good) AppErrors(job, side)

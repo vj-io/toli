@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,6 +47,7 @@ import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.ReaderException
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
+import dev.toli.crew.R
 import java.util.concurrent.Executors
 
 /** Camera preview that calls [onFound] on the main thread with the text of each QR code it sees, once per new text. Works offline. */
@@ -61,14 +63,14 @@ fun QrScanner(modifier: Modifier = Modifier, onFound: (String) -> Unit) {
     Box(modifier, contentAlignment = Alignment.Center) {
         if (allowed) Viewfinder(onFound)
         else Column(Modifier.padding(24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-            Text("Toli uses the camera only to read the code on the other phone. Pictures are not kept.", textAlign = TextAlign.Center)
+            Text(stringResource(R.string.scan_about), textAlign = TextAlign.Center)
             val activity = LocalActivity.current
             // After a second refusal Android no longer shows its question, so the only way is the settings page.
             val blocked = refused && activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false
             Button(onClick = {
                 if (blocked) context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
                 else ask.launch(Manifest.permission.CAMERA)
-            }) { Text(if (blocked) "Open settings" else "Allow camera") }
+            }) { Text(stringResource(if (blocked) R.string.open_settings else R.string.scan_allow)) }
         }
     }
 }
@@ -81,7 +83,7 @@ private fun Viewfinder(onFound: (String) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val found by rememberUpdatedState(onFound)
-    val view = remember { PreviewView(context).apply { contentDescription = "Camera. Point it at the code on the other phone." } }
+    val view = remember { PreviewView(context).apply { contentDescription = context.getString(R.string.scan_label) } }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var problem by remember { mutableStateOf(false) }
     var torch by remember { mutableStateOf(false) }
@@ -117,7 +119,7 @@ private fun Viewfinder(onFound: (String) -> Unit) {
     LaunchedEffect(camera, torch) { camera?.cameraControl?.enableTorch(torch) }
 
     if (problem) {
-        Text("The camera is not available. Paste the link instead.", Modifier.padding(24.dp), textAlign = TextAlign.Center)
+        Text(stringResource(R.string.scan_problem), Modifier.padding(24.dp), textAlign = TextAlign.Center)
         return
     }
     Box {
@@ -126,7 +128,7 @@ private fun Viewfinder(onFound: (String) -> Unit) {
             Surface(
                 Modifier.align(Alignment.BottomEnd).padding(16.dp).toggleable(torch, role = Role.Switch) { torch = it },
                 shape = androidx.compose.foundation.shape.CircleShape,
-            ) { Text(if (torch) "Light off" else "Light on", Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) }
+            ) { Text(stringResource(if (torch) R.string.light_off else R.string.light_on), Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) }
         }
     }
 }

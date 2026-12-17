@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    What the engine, the link and the models say in English, each line followed by the Hindi. The English must be word for word as in the code;
+    TranslatedTest compares them. The first line that fits wins, so a special sentence stands before a general one.
+-->
+<resources>
+    <string-array name="said">
+
+        <!-- Jobs -->
+        <item>You stopped it.</item>
+        <item>आपने काम रोका।</item>
+        <item>You left the crew that was working on this.</item>
+        <item>जो टोली यह काम कर रही थी, आपने उसे छोड़ दिया।</item>
+        <item>The checks cannot be used.</item>
+        <item>लिखी गई जाँचें काम की नहीं हैं।</item>
+        <item>The new request replaces it.</item>
+        <item>नई माँग ने इसकी जगह ले ली।</item>
+        <item>The proof is for something else.</item>
+        <item>जाँच का नतीजा किसी और वर्शन का है।</item>
+        <item>No phone could write a fix.</item>
+        <item>कोई फ़ोन सुधार नहीं लिख पाया।</item>
+        <item>The Lead did not answer.</item>
+        <item>काम संभालने वाले फ़ोन ने जवाब नहीं दिया।</item>
+        <item>This phone follows another Lead.</item>
+        <item>यह फ़ोन किसी और फ़ोन के साथ काम कर रहा है।</item>
+        <item>The request did not arrive.</item>
+        <item>माँग इस फ़ोन तक नहीं पहुँची।</item>
+        <item>The app does not match its version.</item>
+        <item>ऐप अपने वर्शन से मेल नहीं खाता।</item>
+        <item>The Lead\'s model is busy.</item>
+        <item>काम संभालने वाले फ़ोन का मॉडल अभी व्यस्त है।</item>
+        <item>The answer is too long for this model.</item>
+        <item>जवाब इस मॉडल के लिए बहुत लंबा है।</item>
+        <item>no checks</item>
+        <item>जाँचें नहीं मिलीं</item>
+        <item>no proof</item>
+        <item>जाँच का नतीजा नहीं मिला</item>
+        <item>no fix</item>
+        <item>सुधार नहीं मिला</item>
+        <item>an unexpected answer</item>
+        <item>दूसरे फ़ोन का जवाब समझ नहीं आया</item>
+        <item>It passed before, but the newest test run did not.</item>
+        <item>पहले सब साबित हुआ था, पर सबसे नए टेस्ट में नहीं।</item>
+        <item>No phone here has a model. Add one, or bring a phone that has one.</item>
+        <item>यहाँ किसी फ़ोन पर मॉडल नहीं है। मॉडल चुनें, या ऐसा फ़ोन जोड़ें जिस पर मॉडल हो।</item>
+        <item>The limit for model use on one request was reached.</item>
+        <item>एक माँग पर मॉडल जितना चल सकता है, उतना चल चुका।</item>
+        <item>Every check was removed, so nothing can prove this app.</item>
+        <item>सारी जाँचें हटा दी गईं, इसलिए इस ऐप को साबित नहीं किया जा सकता।</item>
+        <item>The model could not write checks for this request. Say it again with more detail.</item>
+        <item>मॉडल इस माँग के लिए जाँच नहीं लिख पाया। थोड़ा और खुलकर बताइए।</item>
+        <item>The app is too long for this model.</item>
+        <item>ऐप इस मॉडल के लिए बहुत लंबा है।</item>
+        <item>The model did not write any files.</item>
+        <item>मॉडल ने कोई फ़ाइल नहीं लिखी।</item>
+        <item>The model changed nothing.</item>
+        <item>मॉडल ने कुछ नहीं बदला।</item>
+        <item>index.html is missing</item>
+        <item>index.html नहीं है</item>
+        <item>more than %1$s files</item>
+        <item>%1$s से ज़्यादा फ़ाइलें हैं</item>
+        <item>a file name is not allowed</item>
+        <item>एक फ़ाइल का नाम ठीक नहीं है</item>
+        <item>the app is larger than %1$s KB</item>
+        <item>ऐप %1$s KB से बड़ा है</item>
+
+        <!-- Model service -->
+        <item>The limit or credit of the model service is used up. Try again later or choose another model.</item>
+        <item>मॉडल सेवा की लिमिट या क्रेडिट खत्म है। बाद में फिर कोशिश करें या दूसरा मॉडल चुनें।</item>
+        <item>The API key was refused. Check the key.</item>
+        <item>API key नहीं मानी गई। Key जाँचें।</item>
+        <item>The model address must start with https://.</item>
+        <item>मॉडल का पता https:// से शुरू होना चाहिए।</item>
+        <item>The model service rejected the request (HTTP %1$s).</item>
+        <item>मॉडल सेवा ने माँग नहीं मानी (HTTP %1$s)।</item>
+        <item>The connection to the model service was lost.</item>
+        <item>मॉडल सेवा से कनेक्शन टूट गया।</item>
+        <item>The model service sent a reply that could not be read.</item>
+        <item>मॉडल सेवा का जवाब पढ़ा नहीं जा सका।</item>
+        <item>The model service reported an error while answering.</item>
+        <item>जवाब देते समय मॉडल सेवा में गड़बड़ी आई।</item>
+        <item>The model service stopped sending data for %1$s seconds.</item>
+        <item>मॉडल सेवा से %1$s सेकंड तक कुछ नहीं आया।</item>
+        <item>The model service ended the answer early.</item>
+        <item>मॉडल सेवा ने जवाब बीच में ही छोड़ दिया।</item>
+        <item>The API key contains characters that are not allowed. Enter it again in Settings.</item>
+        <item>API key में ऐसे अक्षर हैं जो चल नहीं सकते। Key फिर से डालें।</item>
+        <item>Model not found. Check the model name in Settings.</item>
+        <item>यह मॉडल नहीं मिला। मॉडल का नाम जाँचें।</item>
+        <item>Too many requests. Try again in a moment.</item>
+        <item>एक साथ बहुत सारी माँगें गईं। थोड़ी देर में फिर कोशिश करें।</item>
+        <item>The model service is having trouble. Try again soon.</item>
+        <item>मॉडल सेवा में दिक्कत है। थोड़ी देर में फिर कोशिश करें।</item>
+        <item>The model service did not answer in time.</item>
+        <item>मॉडल सेवा ने समय पर जवाब नहीं दिया।</item>
+        <item>No network connection to the model service.</item>
+        <item>मॉडल सेवा तक इंटरनेट नहीं पहुँच रहा।</item>
+        <item>Spend limit reached: $%1$s of $%2$s used. Raise the limit in Settings to continue.</item>
+        <item>खर्च की लिमिट पूरी हुई: $%2$s में से $%1$s खर्च। आगे बढ़ने के लिए लिमिट बढ़ाएँ।</item>
+
+        <!-- Model on the phone -->
+        <item>The model on this phone needs a user message to answer.</item>
+        <item>जवाब देने के लिए इस फ़ोन के मॉडल को एक मैसेज चाहिए।</item>
+        <item>The model on this phone could not start this request.</item>
+        <item>इस फ़ोन का मॉडल यह माँग शुरू नहीं कर पाया।</item>
+        <item>The model on this phone stopped with an error.</item>
+        <item>इस फ़ोन का मॉडल गड़बड़ी से रुक गया।</item>
+        <item>The model is not downloaded on this phone yet.</item>
+        <item>इस फ़ोन पर मॉडल अभी डाउनलोड नहीं हुआ है।</item>
+        <item>The model file has not been checked yet. Run the model download step to verify it.</item>
+        <item>मॉडल की फ़ाइल अभी जाँची नहीं गई है। जाँचने के लिए मॉडल का डाउनलोड फिर चलाएँ।</item>
+        <item>The model could not be loaded on this phone.</item>
+        <item>इस फ़ोन पर मॉडल चालू नहीं हो पाया।</item>
+        <item>Not enough free memory to load the model. Close some apps and try again.</item>
+        <item>मॉडल चलाने के लिए मेमोरी कम है। कुछ ऐप बंद करके फिर कोशिश करें।</item>
+        <item>This phone has too little memory to run a model on it. Use a cloud model instead.</item>
+        <item>इस फ़ोन की मेमोरी मॉडल चलाने के लिए कम है। इसकी जगह क्लाउड मॉडल चलाएँ।</item>
+        <item>This phone has enough memory for the larger model.</item>
+        <item>इस फ़ोन में बड़े मॉडल के लिए काफ़ी मेमोरी है।</item>
+        <item>Testing whether the larger model is fast enough here.</item>
+        <item>देखा जा रहा है कि बड़ा मॉडल इस फ़ोन पर तेज़ चलता है या नहीं।</item>
+        <item>The larger model measured fast enough on this phone.</item>
+        <item>बड़ा मॉडल इस फ़ोन पर तेज़ चला।</item>
+        <item>The larger model was too slow here, so the smaller one is used.</item>
+        <item>बड़ा मॉडल यहाँ बहुत धीमा था, इसलिए छोटा मॉडल चलेगा।</item>
+        <item>This phone has enough memory for the smaller model.</item>
+        <item>इस फ़ोन में छोटे मॉडल के लिए काफ़ी मेमोरी है।</item>
+        <item>Not enough free space for the model: about %1$s GB is needed.</item>
+        <item>मॉडल के लिए जगह कम है: करीब %1$s GB चाहिए।</item>
+        <item>The connection was lost. Progress is kept; try again to resume.</item>
+        <item>कनेक्शन टूट गया। जितना आया, वह सेव है। आगे बढ़ाने के लिए फिर कोशिश करें।</item>
+        <item>The downloaded model is damaged (size or checksum differs). It was deleted; download it again.</item>
+        <item>डाउनलोड हुआ मॉडल खराब निकला, इसलिए हटा दिया गया। फिर से डाउनलोड करें।</item>
+        <item>The download address refused access.</item>
+        <item>डाउनलोड के पते ने इजाज़त नहीं दी।</item>
+        <item>The model file was not found at the download address.</item>
+        <item>डाउनलोड के पते पर मॉडल की फ़ाइल नहीं मिली।</item>
+        <item>The download server is busy. Try again soon.</item>
+        <item>डाउनलोड का सर्वर व्यस्त है। थोड़ी देर में फिर कोशिश करें।</item>
+        <item>The download failed (HTTP %1$s).</item>
+        <item>डाउनलोड नहीं हो पाया (HTTP %1$s)।</item>
+        <item>The server sent a different file than expected.</item>
+        <item>सर्वर ने कोई दूसरी फ़ाइल भेजी।</item>
+        <item>The download server did not answer in time.</item>
+        <item>डाउनलोड के सर्वर ने समय पर जवाब नहीं दिया।</item>
+        <item>No network connection for the download.</item>
+        <item>डाउनलोड के लिए इंटरनेट नहीं है।</item>
+        <item>The download stalled. Progress is kept; try again to resume.</item>
+        <item>डाउनलोड अटक गया। जितना आया, वह सेव है। आगे बढ़ाने के लिए फिर कोशिश करें।</item>
+        <item>The server sent more data than the model\'s size.</item>
+        <item>सर्वर ने मॉडल के साइज़ से ज़्यादा डेटा भेजा।</item>
+        <item>The phone ran out of storage space. Free some space and try again to resume.</item>
+        <item>फ़ोन में जगह नहीं बची। कुछ जगह खाली करके फिर कोशिश करें।</item>
+
+        <!-- Linking phones -->
+        <item>the other phone</item>
+        <item>दूसरे फ़ोन</item>
+        <item>Add phones from %1$s. It holds this crew together.</item>
+        <item>नए फ़ोन %1$s से जोड़ें। यह टोली उसी फ़ोन से जुड़ी है।</item>
+        <item>Turn on Wi-Fi to add a phone. %1$s</item>
+        <item>फ़ोन जोड़ने के लिए Wi-Fi चालू करें। %1$s</item>
+        <item>This is not a Toli invitation.</item>
+        <item>यह Toli का न्योता नहीं है।</item>
+        <item>This is this phone\'s own invitation.</item>
+        <item>यह इसी फ़ोन का न्योता है।</item>
+        <item>Could not start Wi-Fi Direct: %1$s</item>
+        <item>Wi-Fi Direct शुरू नहीं हुआ: %1$s</item>
+        <item>Could not join over Wi-Fi Direct: %1$s</item>
+        <item>Wi-Fi Direct से नहीं जुड़ पाए: %1$s</item>
+        <item>Could not join %1$s. %2$s</item>
+        <item>%1$s से नहीं जुड़ पाए। %2$s</item>
+        <item>the group did not start in time</item>
+        <item>लिंक समय पर शुरू नहीं हुआ</item>
+        <item>the other phone was not found</item>
+        <item>दूसरा फ़ोन नहीं मिला</item>
+        <item>this phone has no Wi-Fi Direct</item>
+        <item>इस फ़ोन में Wi-Fi Direct नहीं है</item>
+        <item>Wi-Fi Direct is busy</item>
+        <item>Wi-Fi Direct व्यस्त है</item>
+        <item>the nearby devices permission is missing</item>
+        <item>आस-पास के डिवाइस की अनुमति नहीं है</item>
+        <item>the phone refused (is Wi-Fi on?)</item>
+        <item>फ़ोन ने मना किया (Wi-Fi चालू है?)</item>
+        <item>This phone cannot link to itself</item>
+        <item>फ़ोन खुद से नहीं जुड़ सकता</item>
+        <item>The ticket belongs to another phone</item>
+        <item>यह न्योता किसी और फ़ोन का है</item>
+        <item>The other phone said no</item>
+        <item>दूसरे फ़ोन ने मना कर दिया</item>
+        <item>The other phone refused the connection</item>
+        <item>दूसरे फ़ोन ने कनेक्शन नहीं माना</item>
+        <item>The other phone did not answer in time</item>
+        <item>दूसरे फ़ोन ने समय पर जवाब नहीं दिया</item>
+        <item>The other phone runs another version of Toli</item>
+        <item>दूसरे फ़ोन पर Toli का दूसरा वर्शन है</item>
+        <item>Not the expected phone</item>
+        <item>यह वह फ़ोन नहीं है</item>
+        <item>The session has just ended</item>
+        <item>लिंक अभी-अभी बंद हुआ</item>
+        <item>No common session</item>
+        <item>दोनों फ़ोन का लिंक मेल नहीं खाया</item>
+        <item>The link has stopped</item>
+        <item>लिंक बंद हो चुका है</item>
+        <item>Hello expected</item>
+        <item>दूसरे फ़ोन का जवाब समझ नहीं आया</item>
+        <item>Path kind</item>
+        <item>दूसरे फ़ोन का जवाब समझ नहीं आया</item>
+        <item>Frame length %1$s</item>
+        <item>दूसरे फ़ोन का जवाब समझ नहीं आया (%1$s)</item>
+
+        <!-- State of the link -->
+        <item>Not in a crew</item>
+        <item>किसी टोली में नहीं</item>
+        <item>Starting the link</item>
+        <item>लिंक शुरू हो रहा है</item>
+        <item>Joining %1$s</item>
+        <item>%1$s से जुड़ रहे हैं</item>
+        <item>Could not join %1$s</item>
+        <item>%1$s से नहीं जुड़ पाए</item>
+        <item>Ready for another phone. Direct group on %1$s MHz</item>
+        <item>एक और फ़ोन जोड़ सकते हैं। सीधा लिंक %1$s MHz पर</item>
+        <item>Ready for another phone on the same Wi-Fi</item>
+        <item>इसी Wi-Fi पर एक और फ़ोन जोड़ सकते हैं</item>
+        <item>Looking for %1$s. A VPN is on and can block the link</item>
+        <item>%1$s को ढूँढ रहे हैं। VPN चालू है और लिंक रोक सकता है</item>
+        <item>Looking for %1$s</item>
+        <item>%1$s को ढूँढ रहे हैं</item>
+        <item>Direct link up</item>
+        <item>सीधा लिंक जुड़ा है</item>
+        <item>Direct link up%1$s</item>
+        <item>सीधा लिंक जुड़ा है%1$s</item>
+        <item>Linked over the same Wi-Fi</item>
+        <item>एक ही Wi-Fi से जुड़े हैं</item>
+
+        <!-- What a finished app was refused -->
+        <item>Android System WebView on this phone is too old. Update it in the Play Store.</item>
+        <item>इस फ़ोन का Android System WebView बहुत पुराना है। उसे Play Store से अपडेट करें।</item>
+        <item>The app tried to reach %1$s. Apps have no network.</item>
+        <item>ऐप ने %1$s तक पहुँचना चाहा। ऐप को इंटरनेट नहीं मिलता।</item>
+        <item>The app tried to open %1$s. Links out of the app are refused.</item>
+        <item>ऐप ने %1$s खोलना चाहा। ऐप से बाहर के लिंक नहीं खुलते।</item>
+        <item>The app tried to open a new window.</item>
+        <item>ऐप ने नई विंडो खोलनी चाही। इसकी इजाज़त नहीं है।</item>
+        <item>The app tried to save a file. Downloads are refused.</item>
+        <item>ऐप ने फ़ाइल सेव करनी चाही। इसकी इजाज़त नहीं है।</item>
+
+        <!-- With another reason inside. Those that start with it come last, because they fit the most texts -->
+        <item>This phone cannot store the next step: %1$s</item>
+        <item>यह फ़ोन अगला कदम सेव नहीं कर पाया: %1$s</item>
+        <item>The fix cannot be used: %1$s.</item>
+        <item>यह सुधार काम का नहीं है: %1$s।</item>
+        <item>The app cannot be run: %1$s.</item>
+        <item>ऐप चल नहीं सकता: %1$s।</item>
+        <item>The app cannot be changed: %1$s.</item>
+        <item>ऐप बदला नहीं जा सकता: %1$s।</item>
+        <item>The model\'s app cannot be used: %1$s.</item>
+        <item>मॉडल का लिखा ऐप काम का नहीं है: %1$s।</item>
+        <item>Something went wrong: %1$s</item>
+        <item>कुछ गड़बड़ हुई: %1$s</item>
+        <item>%1$s rounds of fixes did not pass every check.</item>
+        <item>सुधार के %1$s राउंड के बाद भी सारी जाँचें पास नहीं हुईं।</item>
+        <item>%1$s does not answer</item>
+        <item>%1$s जवाब नहीं दे रहा</item>
+    </string-array>
+</resources>

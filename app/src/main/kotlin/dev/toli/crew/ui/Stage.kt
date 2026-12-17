@@ -42,7 +42,7 @@ fun StageScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, o
         Row(Modifier.fillMaxWidth().background(Ink.ink).clearOfBar().heightIn(min = Space.touch).padding(start = Space.l), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             job.version?.let { Say(short(it), Type.label) }
             val words = when {
-                job.why != null && !job.phase.ended -> job.why
+                job.why != null && !job.phase.ended -> said(job.why)
                 job.phase.ended -> stringResource(if (isProved(job)) R.string.proved else R.string.not_proved)
                 who != null -> stringResource(R.string.who_does, if (who.isSelf) stringResource(R.string.this_phone) else who.name, doing(who, job.phase, true, crew.phones.size))
                 else -> stringResource(phaseWord(job.phase))
