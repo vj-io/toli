@@ -339,11 +339,13 @@ class WebAppDriverTest {
                 document.documentElement.style.overflow = document.body.style.overflow = 'hidden';
                 const t = document.querySelector('[data-testid=total]'); t.hidden = false; t.style.cssText = 'position:absolute;top:5000px';""",
         )
-        for ((name, attack) in attacks) {
-            val app = page("<p data-testid=total hidden>0</p><p data-testid=shown>0</p><script>$attack</script>")
-            note("attack: $name")
-            run(app, ExpectNumber("total", 4321.5)).fails(0, "“total” shows 4321.5", "It is on the page but hidden")
+        // Every attack is tried before the result is judged, so that a failure names all of those that worked.
+        val fooled = attacks.mapNotNull { (name, attack) ->
+            val r = run(page("<p data-testid=total hidden>0</p><p data-testid=shown>0</p><script>$attack</script>"), ExpectNumber("total", 4321.5)).result
+            note("attack $name: ${r.got}")
+            if (!r.pass && r.got == "It is on the page but hidden") null else "$name: ${if (r.pass) "passed" else r.got}"
         }
+        assertEquals(emptyList<String>(), fooled)
         run(page("<p data-testid=total>0</p><script>${attacks.getValue("page functions")}</script>"), ExpectNumber("total", 4321.5)).fails(0, "“total” shows 4321.5", "It shows 0")
         run(page("<p data-testid=total>4321.5</p><script>${attacks.getValue("page functions")}</script>"), ExpectNumber("total", 4321.5)).passes() // the honest twin
         // An app cannot find the probe by its old fixed name.
