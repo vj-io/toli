@@ -44,7 +44,7 @@ sealed interface Step {
     @Serializable @SerialName("expectCount") data class ExpectCount(val target: String, val count: Int) : Step
 }
 
-/** [got] is what the phone measured when the check failed. [shot] is the blob hash of a screenshot. */
+/** [got] is what the phone measured when the check failed, [page] the words that stood on the app's page then. [shot] is the blob hash of a screenshot. */
 @Serializable
 data class CheckResult(
     val checkId: String,
@@ -54,6 +54,7 @@ data class CheckResult(
     val got: String? = null,
     val ms: Long = 0,
     val shot: Hash? = null,
+    val page: String? = null,
 )
 
 @Serializable
