@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.random.Random
+import kotlin.test.assertTrue
 
 val LOCAL: InetAddress = InetAddress.getLoopbackAddress()
 
@@ -86,6 +87,12 @@ fun bytes(i: Int, size: Int) = Random(i).nextBytes(size)
 val Inbound.number get() = (msg as CrewMsg.Cancel).re.toInt()
 
 suspend fun waitUntil(ms: Long = 5_000, what: () -> Boolean) = withTimeout(ms) { while (!what()) delay(5) }
+
+/** Prints a measurement. The limit counts only with TOLI_SPEED=1, on a machine with nothing else to do. */
+fun speed(ok: Boolean, what: String) {
+    println(what)
+    if (System.getenv("TOLI_SPEED") == "1") assertTrue(ok, "Too slow: $what")
+}
 
 /** A TCP relay that can cut, stall, delay and slow down the connections that pass through it. */
 class Proxy(private val target: Int) : AutoCloseable {

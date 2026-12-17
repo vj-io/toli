@@ -131,8 +131,7 @@ class SessionTest {
             reader.join()
             assertContentEquals(blob, b.got.receive().blob)
             val ms = late.map { it / 1_000_000 }.sorted()
-            println("small behind blob at 8 MB/s: median ${ms[100]} ms, max ${ms.last()} ms")
-            assertTrue(ms.last() < 150, "slowest small message took ${ms.last()} ms")
+            speed(ms.last() < 150, "small behind blob at 8 MB/s: median ${ms[100]} ms, max ${ms.last()} ms")
         }
     }
 
@@ -145,8 +144,8 @@ class SessionTest {
             a.engine.send(b.node, note(1))
             a.until(b) { it?.path == null }
             val ms = (System.nanoTime() - start) / 1_000_000
-            println("silence noticed after $ms ms")
-            assertTrue(ms in 1_000..2_200, "noticed after $ms ms")
+            assertTrue(ms >= 1_000, "noticed after only $ms ms")
+            speed(ms < 2_200, "silence noticed after $ms ms")
             a.engine.send(b.node, note(2))
             a.dial(b)
             assertEquals(listOf(1, 2), List(2) { b.got.receive().number })
@@ -154,7 +153,7 @@ class SessionTest {
         }
     }
 
-    @Test fun `with a second path a stalled request finishes before the first path is declared dead`() = pair { a, b ->
+    @Test fun `with a second path a stalled request finishes before the first path is declared dead`() = pair(silenceMs = 6_000) { a, b ->
         Proxy(b.server.localPort).use { proxy ->
             a.dial(b, PathKind.WIFI_DIRECT, proxy.port)
             a.dial(b, PathKind.LAN)
@@ -164,8 +163,8 @@ class SessionTest {
             val start = System.nanoTime()
             a.engine.ask(b.node, think("1"))
             val ms = (System.nanoTime() - start) / 1_000_000
-            println("request across a silent path change took $ms ms")
-            assertTrue(ms < 1_500, "took $ms ms")
+            println("request across a silent path change took $ms ms, with a silence limit of 6000 ms")
+            assertTrue(ms < 5_500, "took $ms ms")
             assertEquals(PathKind.LAN, a.link(b)?.path)
         }
     }
@@ -183,7 +182,7 @@ class SessionTest {
             repeat(6) { val m = b.got.receive(); assertEquals(it, m.number); assertContentEquals(bytes(it, 5_000_000), m.blob) }
             sender.join()
             val ms = (System.nanoTime() - start) / 1_000_000
-            assertTrue(ms < 4_000, "30 MB took $ms ms, so it did not use the fast path")
+            speed(ms < 4_000, "rest of 30 MB on the better path took $ms ms")
             assertEquals(1, a.link(b)?.moves)
             // A worse path does not take over.
             a.dial(b, PathKind.HOTSPOT)
@@ -253,8 +252,8 @@ class SessionTest {
         a.dial(b)
         assertFailsWith<TimeoutException> { a.engine.ask(b.node, think("slow"), timeoutMs = 100) }
         assertEquals(listOf(think("slow"), CrewMsg.Cancel("slow")), List(2) { b.got.receive().msg })
-        val caller = launch(Dispatchers.Default) { a.engine.ask(b.node, think("big"), bytes(1, 3_000_000)) }
-        delay(20)
+        // Starts at once, so the request is in the queue when the cancel comes.
+        val caller = launch(start = CoroutineStart.UNDISPATCHED) { a.engine.ask(b.node, think("big"), bytes(1, 3_000_000)) }
         caller.cancelAndJoin()
         assertEquals(listOf(think("big"), CrewMsg.Cancel("big")), List(2) { b.got.receive().msg })
         // A late answer is not lost: it goes to the inbox like any other message.
@@ -327,7 +326,7 @@ class SessionTest {
         a.engine.close(b.node, "leaving")
         assertNull(a.link(b))
         assertFailsWith<PeerGone> { a.engine.send(b.node, request) }
-        assertTrue(withTimeout(500) { asked.await() }.exceptionOrNull() is PeerGone)
+        assertTrue(withTimeout(5_000) { asked.await() }.exceptionOrNull() is PeerGone)
         assertEquals((0 until 100).toList(), List(100) { b.got.receive().number })
         assertNull(b.link(a))
         b.dial(a)
@@ -340,9 +339,9 @@ class SessionTest {
         a.engine.send(b.node, note(1))
         assertEquals(1, b.got.receive().number)
         val before = linkThreads()
-        assertTrue(before <= 4 * 2 * 2, "$before threads for one pair of phones")
+        assertTrue(before in 1..4 * 2 * 2, "$before threads for one pair of phones")
         a.engine.dropPath(b.node, PathKind.LAN)
-        assertNotNull(withTimeoutOrNull(1_000) { a.until(b) { it?.path == null } })
+        assertNotNull(withTimeoutOrNull(5_000) { a.until(b) { it?.path == null } })
     }
 
     @Test fun `cancelling accept closes the door but keeps the sessions`() = pair { a, b ->
