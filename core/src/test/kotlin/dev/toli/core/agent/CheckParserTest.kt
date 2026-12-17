@@ -86,6 +86,18 @@ class CheckParserTest {
         assertEquals(null, second("""{"answers":[{"n":1,"calc":"840*2","value":3}]}"""))
     }
 
+    @Test fun `two second opinions, in words or with a sign, settle a number`() {
+        val owes = Step.ExpectNumber("settlement-row", 15.0)
+        fun both(a: String, b: String) = settle(owes, listOf(a, b).map { assertNotNull(readAnswers(it)[1]) })
+        val words = """{"answers":[{"n":1,"calc":"?","value":"Ben owes Asha 30"}]}"""
+        val minus = """{"answers":[{"n":1,"calc":"(90+30)/2-90","value":-30}]}"""
+        assertEquals(30.0, both(words, minus), "words and a sign agree on 30")
+        assertEquals(15.0, both(minus, """{"answers":[{"n":1,"calc":"30/2","value":15}]}"""), "one opinion that supports the first keeps it")
+        assertEquals(null, both(minus, """{"answers":[{"n":1,"calc":"60","value":60}]}"""), "two opinions that disagree drop it")
+        assertEquals(30.0, settle(owes, listOfNotNull(readAnswers(minus)[1], readAnswers("""{"answers":[]}""")[1]))!!, 1e-9, "one opinion alone still corrects")
+        assertEquals(15.0, settle(owes, assertNotNull(readAnswers("""{"answers":[{"n":1,"value":"Ben owes Asha 40; Cleo owes Asha 30"}]}""")[1])), "two numbers in words are no opinion")
+    }
+
     @Test fun `the steps decide the kind of an element`() {
         val read = readChecks("""{"ui":[{"id":"task-input","kind":"text","purpose":"a new task"},{"id":"when","kind":"text","purpose":"day"},{"id":"left","kind":"text","purpose":"tasks left"}],
             "checks":[{"title":"t","why":"w","steps":[{"t":"type","target":"task-input","text":"Milk"},{"t":"select","target":"when","value":"Monday"},{"t":"expectNumber","target":"left","value":1}]}]}""")

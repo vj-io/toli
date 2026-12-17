@@ -54,7 +54,7 @@ class CrewTest {
         assertEquals("b", a.events(job).all<JobEvent.ChecksReady>().single().by)
         assertEquals("b", a.view(job).proofs.single().by)
         assertEquals(0, a.driver.ran); assertEquals(4, b.driver.ran)
-        assertEquals(2, rig.sent<CrewMsg.Think>("b", "a").size, "checks and the second opinion, both borrowed")
+        assertEquals(3, rig.sent<CrewMsg.Think>("b", "a").size, "checks and the two second opinions, all borrowed")
         assertEquals(a.log(job), b.log(job))
         assertEquals(a.view(job).bundle, b.driver.loaded.last(), "the finished app is on the Stage")
         assertEquals(b.store.blobs.keys.filter { it in a.view(job).proofs.single().let { p -> p.results.map { r -> r.shot } + p.shot } }.toSet(), a.store.blobs.keys, "screenshots reached the Lead")
@@ -82,7 +82,7 @@ class CrewTest {
             rig.done(job, "a", "b")
             assertEquals("b", rig.phones.getValue("a").events(job).all<JobEvent.ChecksReady>().single().by)
             assertEquals(0, own.asked.size, "the Lead waits for the checks, so its model is free (lead local: $leadLocal)")
-            assertEquals(2, rig.sent<CrewMsg.Think>("b", "a").size)
+            assertEquals(3, rig.sent<CrewMsg.Think>("b", "a").size)
         }
     }
 

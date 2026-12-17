@@ -52,13 +52,14 @@ class Agent(private val model: ModelClient, private val io: CoroutineContext, pr
         val purposes = ui.associate { it.id to it.purpose }
         val items = checks.flatMap { c -> c.steps.withIndex().filter { it.value is Step.ExpectNumber }.map { (i, s) -> Triple(c, i, purposes[(s as Step.ExpectNumber).target.substringBefore('#')].orEmpty()) } }
         if (items.isEmpty()) return checks
-        val answers = readAnswers(ask(Prompts.RECOMPUTE, listOf(ModelMessage("user", Prompts.recompute(requests, items))), json = true).text)
+        // Two second opinions: one alone repeated a wrong first value or gave a sign the screen never shows (split-01, Codex at low effort).
+        val asked = listOf(ModelMessage("user", Prompts.recompute(requests, items)))
+        val opinions = List(2) { readAnswers(ask(Prompts.RECOMPUTE, asked, json = true).text) }
         val fixed = checks.associateBy { it.id }.toMutableMap<String, Check?>()
         items.forEachIndexed { i, (check, index, _) ->
-            val answer = answers[i + 1] ?: return@forEachIndexed
             val now = fixed[check.id] ?: return@forEachIndexed
             val step = now.steps[index] as Step.ExpectNumber
-            fixed[check.id] = when (val value = settle(step, answer)) {
+            fixed[check.id] = when (val value = settle(step, opinions.mapNotNull { it[i + 1] })) {
                 null -> null
                 step.value -> now
                 else -> now.copy(steps = now.steps.toMutableList().also { it[index] = step.copy(value = value) })
@@ -133,18 +134,25 @@ class Agent(private val model: ModelClient, private val io: CoroutineContext, pr
 
 internal class Recomputed(val calc: Double?, val value: Double?)
 
-internal fun readAnswers(reply: String): Map<Int, Recomputed> = readNumbered(reply).mapValues { (_, o) -> Recomputed(o.first?.let(::calculate), o.second?.let(::calculate)) }
+internal fun readAnswers(reply: String): Map<Int, Recomputed> = readNumbered(reply).mapValues { (_, o) -> Recomputed(o.first?.let(::expected), o.second?.let(::answerIn)) }
+
+/** An answer may come as words, "Ben owes Asha 30": then the one number in it counts. Two different numbers say nothing. */
+private fun answerIn(text: String): Double? =
+    expected(text) ?: Regex("""\d+(?:\.\d+)?""").findAll(text.replace(Regex("""(?<=\d),(?=\d)"""), "")).map { it.value.toDouble() }.distinct().singleOrNull()
 
 /**
- * The number to expect after the second opinion. The calculation counts, not the answer a model wrote beside it.
- * Null when the second opinion disagrees with the first and with itself, so nobody knows the right value.
+ * The number to expect after the second opinions. The calculation counts, not the answer a model wrote beside it.
+ * Any opinion that supports the first value keeps it. Otherwise all opinions must agree with each other to replace it, and
+ * null means nobody knows the right value. Signs are ignored: a screen shows "owes 30", not -30.
  */
-internal fun settle(step: Step.ExpectNumber, second: Recomputed): Double? {
-    fun same(a: Double?, b: Double?) = a != null && b != null && abs(a - b) <= maxOf(step.tolerance, 0.01)
-    return when {
-        same(second.calc, step.value) || same(second.value, step.value) -> step.value
-        second.calc == null && second.value == null -> step.value
-        same(second.calc, second.value) -> second.calc
-        else -> null
-    }
+internal fun settle(step: Step.ExpectNumber, seconds: List<Recomputed>): Double? {
+    val tolerance = maxOf(step.tolerance, 0.01)
+    fun near(a: Double?, b: Double?) = a != null && b != null && abs(abs(a) - abs(b)) <= tolerance
+    val said = seconds.filter { it.calc != null || it.value != null }
+    if (said.isEmpty() || said.any { near(it.calc, step.value) || near(it.value, step.value) }) return step.value
+    val values = said.map { if (it.calc != null && it.value != null && !near(it.calc, it.value)) null else it.calc ?: it.value }
+    val first = values[0] ?: return null
+    return if (values.all { near(it, first) }) if (step.value >= 0) abs(first) else first else null
 }
+
+internal fun settle(step: Step.ExpectNumber, second: Recomputed): Double? = settle(step, listOf(second))
