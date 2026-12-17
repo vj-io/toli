@@ -11,6 +11,7 @@ import dev.toli.core.job.Lane
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.Metrics
 import dev.toli.core.job.NO_MODEL
+import dev.toli.core.job.NO_SCREEN
 import dev.toli.core.job.Proof
 import dev.toli.core.job.Step
 import dev.toli.core.link.PathKind
@@ -206,6 +207,8 @@ object Samples {
         "card_proven" to Sample(of(solo, job = soloDone)),
         "card_two" to Sample(of(leadOf2, job = soloDone.copy(proofs = listOf(bad, proof(v3, O, "OnePlus 10T"), proof(v3, A, "Galaxy A17"))))),
         "card_stopped" to Sample(of(leadOf2, job = job(Phase.STOPPED, failed, v1, proofs = listOf(bad), why = "3 rounds of fixes did not pass every check."))),
+        "card_change_failed" to Sample(of(leadOf2, job = job(Phase.STOPPED, failed, v3, proofs = listOf(bad), why = "3 rounds of fixes did not pass every check.").copy(proven = v1))),
+        "card_waiting" to Sample(of(solo, job = soloDone.copy(proven = v3, why = NO_SCREEN))),
         "card_stopped_early" to Sample(of(solo, job = job(Phase.STOPPED, emptyList(), plan = emptyList(), title = "", why = "You stopped it."))),
         "card_celebrate" to Sample(of(solo, job = soloDone), Opening(celebrate = true)),
         "card_replay" to Sample(of(leadOf2, job = asOf(soloDone, 5))),

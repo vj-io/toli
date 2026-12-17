@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import dev.toli.core.job.CheckResult
+import dev.toli.core.job.NO_SCREEN
 import dev.toli.crew.GalleryActivity
 import dev.toli.crew.R
 import dev.toli.crew.Samples
@@ -80,12 +81,30 @@ class TouchTest : OnScreen() {
     }
 
     @Test fun aDoneJobOffersNoDisputeThatWouldBeRefused() {
-        open("card_stopped")
-        press(share); assertEquals("a stopped job still takes one", 1, shown(s(R.string.check_wrong)))
         open("card_proven")
-        press(share); assertEquals(0, shown(s(R.string.check_wrong)))
-        val checks = sample("card_proven").job!!.checks
-        assertEquals("the check is open", 1, shown(s(R.string.check_n_of, checks.indexOfFirst { it.check.title == share } + 1, checks.size)))
+        press(share); assertEquals("a done job with other checks takes one", 1, shown(s(R.string.check_wrong)))
+        watch(done.job { copy(checks = checks.filter { it.check.title == share }) }, still = true)
+        press(share); assertEquals("its last check stays", 0, shown(s(R.string.check_wrong)))
+        assertEquals("the check is open", 1, shown(s(R.string.check_n_of, 1, 1)))
+    }
+
+    @Test fun theLastProvedVersionIsOfferedWhileAChangeFailed() {
+        val job = sample("card_change_failed").job!!
+        open("card_change_failed")
+        press(s(R.string.open_proven)); press(s(R.string.add_proven)); press(s(R.string.share_proven)); press(s(R.string.open_unproved))
+        expect("runApp(j1, ${job.proven})", "pinApp(j1, ${job.proven})", "shareApp(j1, ${job.proven})", "runApp(j1, null)")
+        open("card_proven")
+        assertEquals("the proved version is the current one", 0, shown(s(R.string.open_proven)))
+    }
+
+    @Test fun aProvedAppThatWaitsDoesNotLookFailed() {
+        open("card_proven")
+        val before = shown(s(R.string.problem))
+        open("card_waiting")
+        assertEquals(1, shown(NO_SCREEN))
+        assertEquals("no problem badge comes with it", before, shown(s(R.string.problem)))
+        open("card_stopped")
+        assertTrue("a failure has one", shown(s(R.string.problem)) > before)
     }
 
     @Test fun theSpendLimitIsSavedAndCountsAtOnce() {

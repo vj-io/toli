@@ -327,4 +327,9 @@
     <string name="spend_limit_about">इतना खर्च होने पर क्लाउड मॉडल रुक जाएगा।</string>
     <string name="spend_limit_bad">रकम लिखें, जैसे 10</string>
     <string name="spend_limit_save">लिमिट सेव करें</string>
+
+    <!-- The last proved version, while a newer change is not proved -->
+    <string name="open_proven">पिछला साबित वर्शन खोलें</string>
+    <string name="add_proven">पिछला साबित वर्शन होम स्क्रीन पर जोड़ें</string>
+    <string name="share_proven">पिछला साबित वर्शन शेयर करें</string>
 </resources>

@@ -29,6 +29,16 @@
         <item>ऐप अपने वर्शन से मेल नहीं खाता।</item>
         <item>The Lead\'s model is busy.</item>
         <item>काम संभालने वाले फ़ोन का मॉडल अभी व्यस्त है।</item>
+        <item>Open Toli on the phone that tests, so that it can test the app.</item>
+        <item>जो फ़ोन टेस्ट करता है, उस पर Toli खोलें, ताकि वह ऐप को टेस्ट कर सके।</item>
+        <item>Toli is not on this phone\'s screen, so it cannot test the app.</item>
+        <item>इस फ़ोन की स्क्रीन पर Toli खुला नहीं है, इसलिए वह ऐप को टेस्ट नहीं कर सकता।</item>
+        <item>This app would have %1$s checks, and %2$s is the most. Mark some checks as wrong, or start a new app.</item>
+        <item>इस ऐप की %1$s जाँचें हो जातीं, पर ज़्यादा से ज़्यादा %2$s हो सकती हैं। कुछ जाँचों को गलत बताएँ, या नया ऐप शुरू करें।</item>
+        <item>This phone has no work from the Lead that needs a model.</item>
+        <item>इस फ़ोन के पास काम संभालने वाले फ़ोन का ऐसा कोई काम नहीं है जिसमें मॉडल चाहिए।</item>
+        <item>The question is too long.</item>
+        <item>सवाल बहुत लंबा है।</item>
         <item>The answer is too long for this model.</item>
         <item>जवाब इस मॉडल के लिए बहुत लंबा है।</item>
         <item>no checks</item>
@@ -265,6 +275,8 @@
         <item>ऐप बदला नहीं जा सकता: %1$s।</item>
         <item>The model\'s app cannot be used: %1$s.</item>
         <item>मॉडल का लिखा ऐप काम का नहीं है: %1$s।</item>
+        <item>This could not be saved: %1$s</item>
+        <item>यह सेव नहीं हो पाया: %1$s</item>
         <item>Something went wrong: %1$s</item>
         <item>कुछ गड़बड़ हुई: %1$s</item>
         <item>%1$s rounds of fixes did not pass every check.</item>

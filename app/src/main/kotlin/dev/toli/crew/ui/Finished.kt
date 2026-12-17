@@ -113,7 +113,10 @@ private fun EvidenceCard(
     val side = Modifier.padding(horizontal = Space.l)
     TwoPane(gap = Space.l, start = {
         Tile(side.fillMaxWidth(), if (good) Face.FIXED else Face.WAIT, PaddingValues(Space.l)) { CardFace(job, good, celebrate, shot) }
-        if (!good) job.why?.let { Tile(side.fillMaxWidth()) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(said(it), Type.strong) } }
+        job.why?.let {
+            if (good) Tile(side.fillMaxWidth(), Face.WORK) { Say(said(it), Type.strong) } // the proven app waits for something, nothing failed
+            else Tile(side.fillMaxWidth()) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(said(it), Type.strong) }
+        }
         CardButtons(job, good, actions, onChange, side)
     }, end = {
         if (!good) AppErrors(job, side)
@@ -187,6 +190,12 @@ private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChang
         DeskButton(stringResource(R.string.share), { actions.shareApp(job.id) }, wide, icon = R.drawable.ic_share)
     } else {
         DeskButton(stringResource(R.string.try_again), actions::retryJob, wide, Look.MAIN, R.drawable.ic_again)
+        // A change or a test run failed, but an earlier version was proven: that one can still be used.
+        job.proven?.takeIf { it != job.version }?.let { proven ->
+            DeskButton(stringResource(R.string.open_proven), { actions.runApp(job.id, proven) }, wide, icon = R.drawable.ic_play)
+            DeskButton(stringResource(R.string.add_proven), { actions.pinApp(job.id, proven) }, wide, icon = R.drawable.ic_pin)
+            DeskButton(stringResource(R.string.share_proven), { actions.shareApp(job.id, proven) }, wide, icon = R.drawable.ic_share)
+        }
         if (job.version != null) {
             DeskButton(stringResource(R.string.open_unproved), { actions.runApp(job.id) }, wide, icon = R.drawable.ic_play)
             if (job.checks.isNotEmpty()) TestAgain(wide)

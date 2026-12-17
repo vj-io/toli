@@ -327,4 +327,9 @@
     <string name="spend_limit_about">The cloud model stops when this much is used.</string>
     <string name="spend_limit_bad">Enter an amount, like 10</string>
     <string name="spend_limit_save">Save limit</string>
+
+    <!-- The last proved version, while a newer change is not proved -->
+    <string name="open_proven">Open the last proved version</string>
+    <string name="add_proven">Add the last proved version to home screen</string>
+    <string name="share_proven">Share the last proved version</string>
 </resources>

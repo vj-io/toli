@@ -153,19 +153,20 @@ class Controller(private val app: Application, private val foreground: () -> Boo
 
     // ---- Finished apps ----
 
-    private fun withApp(id: String, act: suspend (title: String, bundle: dev.toli.core.job.AppBundle) -> Unit) {
+    /** [version] null is the current version; the card passes the last proven one while a newer change is not proven. */
+    private fun withApp(id: String, version: Hash?, act: suspend (title: String, bundle: dev.toli.core.job.AppBundle) -> Unit) {
         val view = engine.state.value.jobs[id] ?: return
-        val bundle = view.bundle ?: return
+        val bundle = (if (version == null) view.bundle else view.versions[version]) ?: return
         scope.launch {
             try { act(view.title.ifBlank { app.getString(R.string.app_untitled) }, bundle) } catch (e: CancellationException) { throw e } catch (e: Exception) { notice(app.getString(R.string.app_failed, app.resources.said(e.message.orEmpty()))) }
         }
     }
 
-    override fun runApp(id: String) = withApp(id) { title, bundle ->
+    override fun runApp(id: String, version: Hash?) = withApp(id, version) { title, bundle ->
         app.startActivity(withContext(Dispatchers.IO) { RunActivity.intent(app, id, title, bundle) }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    override fun shareApp(id: String) = withApp(id) { title, bundle ->
+    override fun shareApp(id: String, version: Hash?) = withApp(id, version) { title, bundle ->
         val file = withContext(Dispatchers.IO) {
             val name = title.replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), "-").trim('-').take(40).ifEmpty { "app" }
             File(app.cacheDir, "share").run { deleteRecursively(); mkdirs(); File(this, "$name.html") }.apply { writeText(exportHtml(bundle)) }
@@ -176,7 +177,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         app.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    override fun pinApp(id: String) = withApp(id) { title, bundle ->
+    override fun pinApp(id: String, version: Hash?) = withApp(id, version) { title, bundle ->
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(app)) return@withApp notice(app.getString(R.string.pin_refused))
         val intent = withContext(Dispatchers.IO) { RunActivity.intent(app, id, title, bundle) }
         ShortcutManagerCompat.requestPinShortcut(
