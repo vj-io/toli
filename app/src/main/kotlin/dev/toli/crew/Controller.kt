@@ -249,7 +249,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
 /** Debug builds write every crew message to the system log: its kind and who it is for, never what it says. */
 private class Traced(private val link: CrewLink) : CrewLink by link {
     override suspend fun send(to: NodeId, msg: CrewMsg, blob: ByteArray?) {
-        if (msg !is CrewMsg.Status) Log.d("ToliMsg", "send ${kind(msg)} to $to")
+        if (msg !is CrewMsg.Status && msg !is CrewMsg.Roster) Log.d("ToliMsg", "send ${kind(msg)} to $to")
         link.send(to, msg, blob)
     }
 
@@ -262,7 +262,7 @@ private class Traced(private val link: CrewLink) : CrewLink by link {
     @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
     override val inbox = object : SharedFlow<Inbound> by link.inbox {
         override suspend fun collect(collector: FlowCollector<Inbound>): Nothing = link.inbox.collect {
-            if (it.msg !is CrewMsg.Status) Log.d("ToliMsg", "got ${kind(it.msg)} from ${it.from}")
+            if (it.msg !is CrewMsg.Status && it.msg !is CrewMsg.Roster) Log.d("ToliMsg", "got ${kind(it.msg)} from ${it.from}")
             collector.emit(it)
         }
     }
