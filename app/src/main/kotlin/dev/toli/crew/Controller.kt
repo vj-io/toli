@@ -1,0 +1,238 @@
+package dev.toli.crew
+
+import android.app.Application
+import android.content.ClipData
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.IconCompat
+import dev.toli.core.Hash
+import dev.toli.core.crew.CrewEngine
+import dev.toli.core.link.CrewMsg
+import dev.toli.core.link.LinkEngine
+import dev.toli.core.link.PairRequest
+import dev.toli.core.store.FileLogStore
+import dev.toli.crew.link.Connector
+import dev.toli.crew.link.LinkFailed
+import dev.toli.crew.link.LinkService
+import dev.toli.crew.link.LinkStore
+import dev.toli.crew.model.Brains
+import dev.toli.crew.runtime.RunActivity
+import dev.toli.crew.runtime.WebAppDriver
+import dev.toli.crew.runtime.exportHtml
+import dev.toli.crew.ui.CrewActions
+import dev.toli.crew.ui.CrewUiState
+import dev.toli.crew.ui.Ink
+import dev.toli.crew.ui.PairingUi
+import dev.toli.crew.ui.isDevanagari
+import dev.toli.crew.voice.Voice
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** A new phone starts with finished jobs from real runs, so that its owner can replay and test one before Toli has a model. */
+private fun jobsFolder(app: Application) = File(app.filesDir, "crew").also { jobs ->
+    if (jobs.exists()) return@also
+    val new = File(app.cacheDir, "examples").apply { deleteRecursively() }
+    for (kind in listOf("jobs", "blobs")) for (name in app.assets.list("examples/$kind").orEmpty())
+        app.assets.open("examples/$kind/$name").use { from -> File(new, kind).apply { mkdirs() }.resolve(name).outputStream().use(from::copyTo) }
+    new.renameTo(jobs) // all or nothing: half a job would look like one to go on with
+}
+
+/** What only this phone's screen knows. */
+data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null)
+
+/** Joins the link, the crew engine, the sandbox and the models, and turns their state into what the screens draw. Use it from the main thread. */
+class Controller(private val app: Application, private val foreground: () -> Boolean) : CrewActions {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val device = Device(app)
+    private val links = LinkStore(app, device.name)
+    private val link = LinkEngine(links.identity, links)
+    private val connector = Connector(app, link, links)
+    private val voice = Voice(app)
+    val driver = WebAppDriver(app)
+    val brains = Brains(app, scope) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
+    private val engine = CrewEngine(
+        link.self, link, FileLogStore(jobsFolder(app)), driver, { brains.client },
+        { device.status(link.self, null, false, foreground()) }, System::currentTimeMillis, CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        reach = { node -> connector.members().firstOrNull { it.node == node } },
+    )
+
+    private val local = MutableStateFlow(Local())
+    private val words = Words(app)
+    val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state) { e, l, b, v -> crewUi(e, l, b, v, words) }
+        .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, CrewUiState(link.self, device.name))
+
+    private var asked: PairRequest? = null
+    private var pairing: Job? = null
+
+    init {
+        engine.start() // before the first socket: messages that nobody listens to are lost
+        scope.launch { link.pairRequests.collect { asked = it; show(PairingUi.Confirm(it.friend.name, it.code)) } }
+        scope.launch { connector.invite.collect { if (local.value.pairing is PairingUi.Starting || local.value.pairing is PairingUi.Showing) showInvite() } }
+        scope.launch { // The crew's job opens by itself on the phones that help with it.
+            engine.state.map { e -> e.jobs.values.filter { !it.over && e.lead != e.self }.maxByOrNull { it.startedAt }?.id }
+                .distinctUntilChanged().filterNotNull().collect { id -> local.update { if (it.open == null) it.copy(open = id) else it } }
+        }
+        scope.launch { // A Lead tells its own connector what it tells the others.
+            engine.state.map { CrewMsg.Roster(it.term, it.lead, it.members, it.phones.associate { p -> p.node to p.roles }) }
+                .distinctUntilChanged().collect { if (it.lead == link.self && it.members.size > 1) connector.use(it) }
+        }
+        scope.launch {
+            engine.state.map { e -> e.phones.drop(1).joinToString { it.name } to e.jobs.values.any { !it.over && it.id !in e.waiting } }
+                .distinctUntilChanged().collect { (names, working) -> if (names.isNotEmpty()) runCatching { LinkService.show(app, names, working) } }
+        }
+        resumeCrew()
+    }
+
+    // ---- Jobs ----
+
+    override fun ask(request: String) {
+        if (request.isBlank()) return
+        val id = engine.ask(request, languageOf(request))
+        local.update { it.copy(open = id, replay = null) }
+    }
+
+    override fun openJob(id: String) = local.update { it.copy(open = id, replay = null) }
+    override fun closeJob() = local.update { it.copy(open = null, replay = null) }
+    override fun stopJob() = onJob(engine::stop)
+    override fun retryJob() = onJob(engine::retry)
+    override fun proveAgain() = onJob(engine::proveAgain)
+    override fun changeJob(request: String) = onJob { if (request.isNotBlank()) engine.change(it, request) }
+    override fun replay(step: Int?) = local.update { it.copy(replay = step) }
+    override fun dropCheck(checkId: String, reason: String) = onJob { engine.dispute(it, checkId, reason) }
+    private fun onJob(act: (String) -> Unit) { local.value.open?.let { local.update { l -> l.copy(replay = null) }; act(it) } }
+    private fun languageOf(text: String) = if (isDevanagari(text)) "hi" else "en"
+
+    suspend fun shot(hash: Hash): ImageBitmap? = engine.blob(hash)?.let { withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+
+    // ---- Finished apps ----
+
+    private fun withApp(id: String, act: suspend (title: String, bundle: dev.toli.core.job.AppBundle) -> Unit) {
+        val view = engine.state.value.jobs[id] ?: return
+        val bundle = view.bundle ?: return
+        scope.launch {
+            try { act(view.title.ifBlank { app.getString(R.string.app_untitled) }, bundle) } catch (e: CancellationException) { throw e } catch (e: Exception) { notice(app.getString(R.string.app_failed, e.message.orEmpty())) }
+        }
+    }
+
+    override fun runApp(id: String) = withApp(id) { title, bundle ->
+        app.startActivity(withContext(Dispatchers.IO) { RunActivity.intent(app, id, title, bundle) }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    override fun shareApp(id: String) = withApp(id) { title, bundle ->
+        val file = withContext(Dispatchers.IO) {
+            val name = title.replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), "-").trim('-').take(40).ifEmpty { "app" }
+            File(app.cacheDir, "share").run { deleteRecursively(); mkdirs(); File(this, "$name.html") }.apply { writeText(exportHtml(bundle)) }
+        }
+        val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+        val send = Intent(Intent.ACTION_SEND).setType("text/html").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, title)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(title, uri) }
+        app.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    override fun pinApp(id: String) = withApp(id) { title, bundle ->
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(app)) return@withApp notice(app.getString(R.string.pin_refused))
+        val intent = withContext(Dispatchers.IO) { RunActivity.intent(app, id, title, bundle) }
+        ShortcutManagerCompat.requestPinShortcut(
+            app, ShortcutInfoCompat.Builder(app, id).setShortLabel(title).setIcon(IconCompat.createWithAdaptiveBitmap(tile(title))).setIntent(intent).build(), null,
+        )
+    }
+
+    /** The app's first letter on lime. */
+    private fun tile(title: String): Bitmap = createBitmap(432, 432).apply {
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ink.ink.toArgb(); textSize = 200f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+        Canvas(this).run { drawColor(Ink.fixed.toArgb()); drawText(title.substring(0, title.offsetByCodePoints(0, 1)).uppercase(), 216f, 216f - (pen.ascent() + pen.descent()) / 2, pen) }
+    }
+
+    // ---- Crew ----
+
+    override fun hostCrew() = pair {
+        show(PairingUi.Starting)
+        connector.host()
+        showInvite()
+    }
+
+    override fun scanToJoin() { stopPairing(); show(PairingUi.Scanning) }
+
+    override fun joinWith(payload: String) = pair {
+        show(PairingUi.Joining("", app.getString(R.string.join_looking)))
+        connector.join(payload) { host, code -> scope.launch { show(PairingUi.Joining(host, app.getString(R.string.join_compare, host), code)) } }
+        show(PairingUi.Idle)
+    }
+
+    override fun confirmPair(matches: Boolean) {
+        asked?.answer?.invoke(matches)
+        asked = null
+        showInvite()
+    }
+
+    override fun cancelPairing() { stopPairing(); show(PairingUi.Idle) }
+
+    override fun leaveCrew() {
+        cancelPairing()
+        engine.leave()
+        scope.launch {
+            delay(500) // The goodbye needs the link.
+            connector.leave()
+            LinkService.stop(app)
+        }
+    }
+
+    fun resumeCrew() { scope.launch { runCatching { connector.resume() } } }
+
+    private fun pair(steps: suspend () -> Unit) {
+        stopPairing()
+        pairing = scope.launch {
+            try { steps() } catch (e: CancellationException) { throw e } catch (e: LinkFailed) { show(PairingUi.Failed(e.message.orEmpty())) } catch (e: Exception) { show(PairingUi.Failed(app.getString(R.string.link_failed, e.message.orEmpty()))) }
+        }
+    }
+
+    private fun stopPairing() {
+        pairing?.cancel()
+        asked?.answer?.invoke(false)
+        asked = null
+        connector.closePairing()
+    }
+
+    private fun show(p: PairingUi) = local.update { it.copy(pairing = p) }
+    private fun showInvite() = show(connector.invite.value?.let { PairingUi.Showing(it.payload(), "", emptyList()) } ?: PairingUi.Starting)
+
+    // ---- Model, voice, the rest ----
+
+    override fun setCloudModel(baseUrl: String, model: String, key: String) = brains.setCloud(baseUrl, model, key)
+    override fun downloadLocalModel() = brains.download()
+    override fun pauseDownload() = brains.pause()
+    override fun useLocalModel() = brains.useLocal()
+    override fun listen(lang: String) = voice.start(lang)
+    override fun stopListening() = voice.stop()
+    override fun answerPermission(allow: Boolean) {} // RunActivity asks for itself.
+    override fun dismissNotice() = local.update { it.copy(notice = null) }
+    fun notice(text: String) = local.update { it.copy(notice = text) }
+}

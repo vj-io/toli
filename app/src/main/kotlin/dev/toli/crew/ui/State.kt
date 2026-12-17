@@ -44,7 +44,8 @@ sealed interface PairingUi {
     data object Starting : PairingUi
     data class Showing(val qr: String, val code: String, val joined: List<String>) : PairingUi
     data object Scanning : PairingUi
-    data class Joining(val host: String, val step: String) : PairingUi
+    /** [code] is shown large: the owner of [host] compares it with the one on that phone. */
+    data class Joining(val host: String, val step: String, val code: String? = null) : PairingUi
     /** Both screens show the same four digits. The user confirms they match. */
     data class Confirm(val name: String, val code: String) : PairingUi
     data class Failed(val why: String) : PairingUi
@@ -90,6 +91,7 @@ interface CrewActions {
     fun retryJob()
     fun changeJob(request: String)                 // follow-up request on the open job
     fun replay(step: Int?)                         // drag through the finished job; null returns to now
+    fun proveAgain()                               // run every check of the finished app again, without a model
     fun dropCheck(checkId: String, reason: String) // user disputes a check; recorded in the log
     fun runApp(id: String)                         // full screen, outside a job
     fun shareApp(id: String)
@@ -98,6 +100,7 @@ interface CrewActions {
     fun scanToJoin()
     fun joinWith(payload: String)                  // from the scanner or a pasted link
     fun confirmPair(matches: Boolean)
+    fun cancelPairing()                            // the pairing screen was closed: no more invitations, scanning or joining
     fun leaveCrew()
     fun setCloudModel(baseUrl: String, model: String, key: String)
     fun downloadLocalModel()

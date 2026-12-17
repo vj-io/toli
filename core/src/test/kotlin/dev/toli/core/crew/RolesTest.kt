@@ -1,0 +1,67 @@
+package dev.toli.core.crew
+
+import dev.toli.core.crew.Role.HELPER
+import dev.toli.core.crew.Role.LEAD
+import dev.toli.core.crew.Role.PROVER
+import dev.toli.core.crew.Role.STAGE
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private fun phone(id: String, ram: Int = 8_000, brain: String? = "m", local: Boolean = false, battery: Int = 80, charging: Boolean = false, thermal: Int = 0, foreground: Boolean = true) =
+    NodeStatus(id, "Phone $id", "X", ram, ram / 2, battery, charging, thermal, brain = brain, brainIsLocal = local, foreground = foreground)
+
+class RolesTest {
+    private class Row(val name: String, val now: List<NodeStatus>, val before: Map<String, List<Role>>, val want: Map<String, List<Role>>)
+
+    private val ab = mapOf("a" to listOf(LEAD), "b" to listOf(STAGE, PROVER))
+    private val abc = mapOf("a" to listOf(LEAD), "b" to listOf(PROVER), "c" to listOf(STAGE))
+
+    private val rows = listOf(
+        Row("one phone does everything", listOf(phone("a", brain = null)), emptyMap(), mapOf("a" to listOf(LEAD, STAGE, PROVER))),
+        Row("one tired phone still does everything", listOf(phone("a", thermal = 5, battery = 3)), emptyMap(), mapOf("a" to listOf(LEAD, STAGE, PROVER))),
+        Row("the stronger of two leads", listOf(phone("a", 8_000), phone("b", 6_000)), emptyMap(), ab),
+        Row("a model beats memory", listOf(phone("a", 6_000), phone("b", 16_000, brain = null)), emptyMap(), ab),
+        Row("a cloud model beats a local one", listOf(phone("a", 6_000), phone("b", 16_000, local = true)), emptyMap(), ab),
+        Row("a cool phone beats a hot one", listOf(phone("a", 6_000), phone("b", 16_000, thermal = 3)), emptyMap(), ab),
+        Row("a third phone shows the app", listOf(phone("a", 12_000), phone("b", 8_000), phone("c", 6_000)), emptyMap(), abc),
+        Row("a fourth phone helps", listOf(phone("a", 12_000), phone("b", 8_000), phone("c", 6_000), phone("d", 4_000)), emptyMap(), abc + ("d" to listOf(HELPER))),
+        Row("a fourth, hot phone rests", listOf(phone("a", 12_000), phone("b", 8_000), phone("c", 6_000), phone("d", 4_000, thermal = 3)), emptyMap(), abc + ("d" to emptyList())),
+        Row("a stronger phone that joins does not take the lead", listOf(phone("a", 8_000), phone("b", 6_000), phone("c", 16_000)), ab, abc),
+        Row("the only model takes the lead", listOf(phone("a", brain = null), phone("b")), ab, mapOf("a" to listOf(STAGE, PROVER), "b" to listOf(LEAD))),
+        Row("a hot Lead hands over", listOf(phone("a", thermal = 3), phone("b")), ab, mapOf("a" to listOf(STAGE, PROVER), "b" to listOf(LEAD))),
+        Row("a hot Lead with the only model stays", listOf(phone("a", thermal = 4), phone("b", brain = null)), ab, ab),
+        Row("a low Lead on a charger stays", listOf(phone("a", battery = 5, charging = true), phone("b")), ab, ab),
+        Row("both hot: nothing moves", listOf(phone("a", thermal = 3), phone("b", thermal = 3)), ab, ab),
+        Row("a hot second phone still tests", listOf(phone("a"), phone("b", thermal = 4)), ab, ab),
+        Row("a hot Prover swaps with the Stage", listOf(phone("a"), phone("b", thermal = 3), phone("c")), abc, mapOf("a" to listOf(LEAD), "b" to emptyList(), "c" to listOf(STAGE, PROVER))),
+        Row("a Stage in the background gives way", listOf(phone("a"), phone("b"), phone("c", foreground = false)), abc, mapOf("a" to listOf(LEAD), "b" to listOf(STAGE, PROVER), "c" to listOf(HELPER))),
+        Row("the Prover left", listOf(phone("a"), phone("c")), abc, mapOf("a" to listOf(LEAD), "c" to listOf(STAGE, PROVER))),
+    )
+
+    @Test fun table() = rows.forEach { assertEquals(it.want, assignRoles(it.now, it.before), it.name) }
+
+    @Test fun `roles do not swing when heat hovers at the limit`() {
+        var roles = assignRoles(listOf(phone("a", 12_000), phone("b", 8_000), phone("c", 6_000)))
+        val leads = ArrayList<String>()
+        val seen = HashSet<Map<String, List<Role>>>()
+        for (heat in listOf(2, 3, 2, 3, 2, 3, 2, 3)) {
+            roles = assignRoles(listOf(phone("a", 12_000, thermal = heat), phone("b", 8_000, thermal = heat), phone("c", 6_000)), roles)
+            leads += roles.entries.first { LEAD in it.value }.key
+            seen += roles
+        }
+        assertEquals(listOf("a") + List(7) { "c" }, leads)
+        assertTrue(seen.size <= 2, "roles moved ${seen.size - 1} times")
+    }
+
+    @Test fun `steady input gives steady roles`() {
+        val crew = listOf(phone("a"), phone("b"), phone("c"), phone("d"))
+        val first = assignRoles(crew)
+        assertEquals(first, assignRoles(crew.shuffled(), first))
+    }
+
+    @Test fun `exactly one of two Leads outranks the other`() {
+        val all = listOf(phone("a"), phone("b"), phone("c", brain = null), phone("d", thermal = 4), phone("e", local = true))
+        for (x in all) for (y in all) if (x !== y) assertTrue(outranks(x, y) != outranks(y, x))
+    }
+}

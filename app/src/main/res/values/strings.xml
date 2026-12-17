@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Toli</string>
+
+    <!-- Common -->
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="more">More</string>
+    <string name="done">Done</string>
+    <string name="open">Open</string>
+    <string name="stop">Stop</string>
+    <string name="change">Change</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="show_all">Show all</string>
+    <string name="show_less">Show less</string>
+    <string name="this_phone">This phone</string>
+    <string name="a_phone">Phone</string>
+    <string name="elapsed">Running for %1$s</string>
+    <string name="problem">Problem</string>
+    <string name="proved">Proved</string>
+    <string name="not_proved">Not proved</string>
+
+    <!-- Home -->
+    <string name="home_question">What should your crew build?</string>
+    <string name="home_about">One phone writes the app, one shows it, one tests it. Alone, this phone does all three.</string>
+    <string name="home_hint">Describe the app in your own words</string>
+    <string name="home_try">Or start from one of these</string>
+    <string name="home_apps">Your apps</string>
+    <string name="build_it">Build it</string>
+    <string name="example_use">Use this request</string>
+    <string name="example_split">Split hostel expenses with room-mates</string>
+    <string name="example_split_full">An expense splitter for my hostel room. I add the room-mates\' names, then each expense with who paid. Show how much each person owes or gets back. Keep everything saved.</string>
+    <string name="example_fees">Track fees for home tuition</string>
+    <string name="example_fees_full">A fee tracker for my home tuition. I add students with their monthly fee and mark who has paid. Show the total received and the total still pending this month. Keep everything saved.</string>
+    <string name="example_water">Remind me to drink water</string>
+    <string name="example_water_full">A water reminder. One big button adds a glass. Show how many glasses I have had today and how many are left out of 8. Start again from zero each day.</string>
+
+    <!-- Voice -->
+    <string name="voice_start">Speak your request</string>
+    <string name="voice_stop">Stop listening</string>
+    <string name="voice_speak">Speak now</string>
+    <string name="voice_in_english">Listening in English</string>
+    <string name="voice_in_hindi">Listening in Hindi</string>
+    <string name="voice_use_english">Use English</string>
+    <string name="voice_use_hindi">Use Hindi</string>
+
+    <!-- Crew line -->
+    <string name="add_phone">Add a phone</string>
+    <string name="see_phones">See the phones</string>
+    <string name="doing_all">Writes, runs and tests</string>
+    <string name="doing_ready">Ready</string>
+    <string name="doing_wait">Waiting</string>
+    <string name="doing_away">Reconnecting</string>
+    <string name="doing_checks">Writing checks</string>
+    <string name="doing_plan">Planning</string>
+    <string name="doing_code">Writing code</string>
+    <string name="doing_prove">Testing</string>
+    <string name="doing_fix">Fixing</string>
+    <string name="role_lead">Writes the code</string>
+    <string name="role_stage">Shows the app</string>
+    <string name="role_prover">Tests it</string>
+    <string name="role_helper">Tries other fixes</string>
+
+    <!-- Model -->
+    <string name="model_title">Choose a model</string>
+    <string name="model_about">The model writes the code. You can change it at any time.</string>
+    <string name="model_phone">On this phone</string>
+    <string name="model_phone_about">Works without internet after one large download. Slower.</string>
+    <string name="model_phone_about_size">Works without internet after one download of %1$s GB. Slower.</string>
+    <string name="model_phone_get">Download the model</string>
+    <string name="model_phone_use">Use the model on this phone</string>
+    <string name="model_cloud_title">Cloud model</string>
+    <string name="model_cloud_about">Fast. Needs internet and a key from a model provider.</string>
+    <string name="model_cloud_open">Enter a key</string>
+    <string name="model_borrow">Borrow from %1$s</string>
+    <string name="model_borrow_about">That phone runs the model for you while it is in your crew. No key needed here.</string>
+    <string name="model_borrow_ok">Use its model</string>
+    <string name="model_borrow_build">Use its model and build</string>
+    <string name="model_in_use">In use: %1$s</string>
+    <string name="model_local">%1$s, on this phone</string>
+    <string name="model_cloud">%1$s, in the cloud</string>
+    <string name="model_borrowed">%1$s, from %2$s</string>
+    <string name="model_downloading">Downloading %1$s: %2$d%%</string>
+    <string name="model_paused">%1$s download paused at %2$d%%</string>
+    <string name="model_loading">Getting %1$s ready</string>
+    <string name="model_failed">The model is not working. %1$s</string>
+    <string name="model_gone">No model is set, so nothing can be written. The work so far is saved.</string>
+    <string name="model_mb">%1$d of %2$d MB</string>
+    <string name="cloud_address">Address</string>
+    <string name="cloud_address_bad">The address has to start with https://</string>
+    <string name="cloud_model">Model name</string>
+    <string name="cloud_key">Key</string>
+    <string name="cloud_key_safe">The key is stored only on this phone, encrypted.</string>
+    <string name="cloud_use">Use this model</string>
+    <string name="paste_key">Paste the key</string>
+
+    <!-- Job -->
+    <string name="part_plan">Plan</string>
+    <string name="round">Round %1$d</string>
+    <string name="stop_hold">Hold to stop</string>
+    <string name="stop_hint">Keep holding</string>
+    <string name="stop_title">Stop this job?</string>
+    <string name="stop_about">Everything so far stays saved. You can try again later.</string>
+    <string name="keep_going">Keep going</string>
+    <string name="open_check">Open this check</string>
+    <string name="checks_by_other">%1$s is writing the checks from your request, before there is any code</string>
+    <string name="checks_by_self">Writing the checks from your request, before there is any code</string>
+    <string name="plan_live">Deciding what to build first</string>
+    <plurals name="plan_steps">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <string name="code_soon">Starting on the code</string>
+    <string name="code_live">Writing %1$s</string>
+    <string name="version">Version %1$s</string>
+    <string name="proof_soon">Opening the app for the first check</string>
+    <plurals name="proved_of">
+        <item quantity="one">%1$d of %2$d check proved</item>
+        <item quantity="other">%1$d of %2$d checks proved</item>
+    </plurals>
+    <string name="lane_kept">Kept</string>
+    <string name="check_why">From your words: “%1$s”</string>
+    <string name="check_kept">Kept because it caught a bug before</string>
+    <string name="check_n_of">Check %1$d of %2$d</string>
+    <string name="check_waiting">Waiting</string>
+    <string name="check_running">Testing</string>
+    <string name="testing_step">Testing %1$d/%2$d</string>
+    <string name="expected">Expected</string>
+    <string name="got">Got</string>
+    <string name="screenshot_then">Screenshot at the end of this check</string>
+    <string name="tested_on">Tested on %1$s</string>
+    <string name="app_error">The app reported an error while it ran</string>
+    <string name="check_wrong">This check is wrong</string>
+    <string name="dispute_label">What is wrong with it?</string>
+    <string name="dispute_send">Drop this check</string>
+
+    <!-- Steps of a check -->
+    <string name="step_tap">Tap “%1$s”</string>
+    <string name="step_type">Type %1$s in “%2$s”</string>
+    <string name="step_select">Choose %1$s in “%2$s”</string>
+    <string name="step_wait">Wait %1$s s</string>
+    <string name="step_reload">Close the app and open it again</string>
+    <string name="step_text">“%1$s” should say “%2$s”</string>
+    <string name="step_number">“%1$s” should be %2$s</string>
+    <string name="step_visible">“%1$s” should be on the screen</string>
+    <string name="step_hidden">“%1$s” should not be on the screen</string>
+    <string name="step_count">“%1$s” should appear %2$d times</string>
+
+    <!-- Stage -->
+    <string name="stage_empty">Your app will open here</string>
+    <string name="stage_empty_about">This phone shows every new version as soon as it is written.</string>
+    <string name="who_does">%1$s: %2$s</string>
+    <string name="leave">Leave</string>
+
+    <!-- Evidence card -->
+    <string name="untitled">New app</string>
+    <string name="quoted">“%1$s”</string>
+    <string name="no_check_ran">It stopped before any check was run.</string>
+    <string name="screenshot_of">Screenshot of the app on %1$s</string>
+    <string name="loaded_in">Opened in %1$d ms</string>
+    <string name="memory">Used %1$d MB of memory</string>
+    <string name="memory_page">Page used %1$s MB of memory</string>
+    <string name="heat_with_temp">%1$s, battery at %2$d °C</string>
+    <string name="took">Took %1$s</string>
+    <string name="seconds">%1$d s</string>
+    <string name="minutes_seconds">%1$d min %2$d s</string>
+    <string name="card_checks">What was checked</string>
+    <string name="bug_fixed">Bug fixed</string>
+    <string name="before">Before</string>
+    <string name="after">After</string>
+    <string name="wipe">Compare the app before and after the fix</string>
+    <string name="wipe_state">%1$d%% of the old version shown</string>
+    <string name="replay">Drag to see how it was built</string>
+    <string name="replay_step">Step %1$d of %2$d</string>
+    <string name="replay_now">Back to now</string>
+    <string name="open_app">Open app</string>
+    <string name="open_unproved">Open it anyway</string>
+    <string name="add_to_home">Add to home screen</string>
+    <string name="share">Share</string>
+    <string name="try_again">Try again</string>
+    <string name="change_app">Change something</string>
+    <string name="change_about">The checks that passed stay, and run again on the new version.</string>
+    <string name="change_label">What should be different?</string>
+    <string name="change_send">Build the change</string>
+
+    <!-- Adding a phone -->
+    <string name="join_title">Join a crew</string>
+    <string name="pair_starting">Getting the code ready</string>
+    <string name="pair_how">On the other phone, open Toli, tap “Add a phone”, then “Scan a code”.</string>
+    <string name="qr_label">QR code for joining this crew</string>
+    <string name="joined">%1$s joined</string>
+    <string name="join_other">Is the code on the other phone?</string>
+    <string name="scan_code">Scan a code</string>
+    <string name="scan_how">Point the camera at the code on the other phone.</string>
+    <string name="copy_link">Copy the link instead</string>
+    <string name="paste_link">Paste a link instead</string>
+    <string name="link">Link from the other phone</string>
+    <string name="join">Join</string>
+    <string name="joining">Joining %1$s</string>
+    <string name="confirm_with">Look at this phone and at %1$s.</string>
+    <string name="confirm_question">Same number on both phones?</string>
+    <string name="yes_same">Yes, same number</string>
+    <string name="no_different">No</string>
+    <string name="pair_failed">The phones did not connect</string>
+    <string name="show_new_code">Show a new code</string>
+
+    <!-- Phones -->
+    <string name="phones_title">Phones in your crew</string>
+    <string name="name_this_phone">%1$s (this phone)</string>
+    <string name="path_lan">Same Wi-Fi</string>
+    <string name="path_direct">Direct Wi-Fi link</string>
+    <string name="path_hotspot">Hotspot</string>
+    <string name="path_loop">On this phone</string>
+    <string name="path_none">Reconnecting</string>
+    <string name="path_with_delay">%1$s, %2$d ms delay</string>
+    <plurals name="path_moves">
+        <item quantity="one">Changed links %1$d time without losing a message</item>
+        <item quantity="other">Changed links %1$d times without losing a message</item>
+    </plurals>
+    <string name="battery">Battery %1$d%%</string>
+    <string name="battery_charging">Battery %1$d%%, charging</string>
+    <string name="heat_cool">Cool</string>
+    <string name="heat_light">Slightly warm</string>
+    <string name="heat_warm">Warm</string>
+    <string name="heat_hot">Hot</string>
+    <string name="heat_too_hot">Too hot</string>
+    <string name="leave_crew">Leave crew</string>
+    <string name="leave_title">Leave this crew?</string>
+    <string name="leave_about">The other phones carry on without this one. You can join again with a new code.</string>
+    <string name="stay">Stay</string>
+
+    <!-- Permission asked by a generated app -->
+    <string name="permission_title">Let “%1$s” use the %2$s?</string>
+    <string name="permission_about">Your crew built this app. It asks again every time.</string>
+    <string name="cap_camera">camera</string>
+    <string name="cap_microphone">microphone</string>
+    <string name="cap_sensors">motion sensors</string>
+    <string name="allow_once">Allow once</string>
+    <string name="dont_allow">Don\'t allow</string>
+
+    <!-- Build log -->
+    <string name="build_log">Build log</string>
+    <string name="log_empty">Nothing is recorded yet.</string>
+    <string name="log_checking">Checking the log</string>
+    <plurals name="log_whole">
+        <item quantity="one">%1$d line. Nothing was changed or removed.</item>
+        <item quantity="other">%1$d lines. Each one seals the line before it, and none was changed or removed.</item>
+    </plurals>
+    <string name="log_broken">Line %1$d does not follow from the line before it. The log was changed or a line is missing.</string>
+    <string name="log_pinned">Request fixed: “%1$s”</string>
+    <plurals name="log_checks">
+        <item quantity="one">%1$s wrote %2$d check from the request.</item>
+        <item quantity="other">%1$s wrote %2$d checks from the request.</item>
+    </plurals>
+    <plurals name="log_planned">
+        <item quantity="one">Planned “%1$s” in %2$d step.</item>
+        <item quantity="other">Planned “%1$s” in %2$d steps.</item>
+    </plurals>
+    <string name="log_built">%1$s wrote version %2$s.</string>
+    <string name="log_fix_built">%1$s wrote a fix in round %2$d: version %3$s.</string>
+    <string name="log_proved">%1$s tested version %2$s. All %3$d checks passed.</string>
+    <string name="log_proved_error">%1$s tested version %2$s. The checks passed, but the app reported an error.</string>
+    <string name="log_failed">%1$s tested version %2$s. %3$d of %4$d checks passed.</string>
+    <plurals name="log_race">
+        <item quantity="one">Round %1$d: %2$d fix to try.</item>
+        <item quantity="other">Round %1$d: %2$d different fixes to try.</item>
+    </plurals>
+    <string name="log_kept">Kept the fix from %1$s: version %2$s.</string>
+    <string name="log_disputed">%1$s dropped the check “%2$s”: %3$s</string>
+    <string name="log_lead">%1$s took over from %2$s.</string>
+    <string name="log_done">Done. Version %1$s is proven.</string>
+    <string name="log_stopped">Stopped. %1$s</string>
+</resources>

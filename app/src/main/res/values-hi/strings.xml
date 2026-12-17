@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Toli</string>
+
+    <!-- Common -->
+    <string name="back">पीछे जाएँ</string>
+    <string name="close">बंद करें</string>
+    <string name="more">और विकल्प</string>
+    <string name="done">हो गया</string>
+    <string name="open">खोलें</string>
+    <string name="stop">रोकें</string>
+    <string name="change">बदलें</string>
+    <string name="pause">रोकें</string>
+    <string name="resume">फिर शुरू करें</string>
+    <string name="show_all">पूरा देखें</string>
+    <string name="show_less">कम देखें</string>
+    <string name="this_phone">यह फ़ोन</string>
+    <string name="a_phone">फ़ोन</string>
+    <string name="elapsed">%1$s से चल रहा है</string>
+    <string name="problem">गड़बड़</string>
+    <string name="proved">साबित</string>
+    <string name="not_proved">साबित नहीं</string>
+
+    <!-- Home -->
+    <string name="home_question">आपकी टोली क्या बनाए?</string>
+    <string name="home_about">एक फ़ोन ऐप लिखता है, एक दिखाता है, एक टेस्ट करता है। अकेला हो तो यह फ़ोन तीनों काम करता है।</string>
+    <string name="home_hint">अपने शब्दों में बताइए, कैसा ऐप चाहिए</string>
+    <string name="home_try">या इनमें से किसी से शुरू करें</string>
+    <string name="home_apps">आपके ऐप</string>
+    <string name="build_it">बनाओ</string>
+    <string name="example_use">यही माँग लिखें</string>
+    <string name="example_split">हॉस्टल का खर्च रूममेट्स में बाँटना</string>
+    <string name="example_split_full">मेरे हॉस्टल के कमरे का खर्च बाँटने वाला ऐप। मैं रूममेट्स के नाम डालूँ, फिर हर खर्च और किसने दिया। दिखाओ कि किसको कितना देना है या वापस मिलना है। सब कुछ सेव रहे।</string>
+    <string name="example_fees">होम ट्यूशन की फ़ीस का हिसाब</string>
+    <string name="example_fees_full">मेरी होम ट्यूशन की फ़ीस का हिसाब रखने वाला ऐप। मैं बच्चों के नाम और महीने की फ़ीस डालूँ, और जिसने दे दी उस पर निशान लगाऊँ। दिखाओ कि इस महीने कुल कितनी फ़ीस आई और कितनी बाकी है। सब कुछ सेव रहे।</string>
+    <string name="example_water">पानी पीने की याद दिलाना</string>
+    <string name="example_water_full">पानी पीने की याद दिलाने वाला ऐप। एक बड़ा बटन दबाने पर एक गिलास जुड़े। दिखाओ कि आज कितने गिलास पिए और 8 में से कितने बाकी हैं। हर दिन गिनती शून्य से शुरू हो।</string>
+
+    <!-- Voice -->
+    <string name="voice_start">बोलकर बताएँ</string>
+    <string name="voice_stop">सुनना बंद करें</string>
+    <string name="voice_speak">अब बोलिए</string>
+    <string name="voice_in_english">अंग्रेज़ी में सुन रहा है</string>
+    <string name="voice_in_hindi">हिंदी में सुन रहा है</string>
+    <string name="voice_use_english">अंग्रेज़ी में बोलें</string>
+    <string name="voice_use_hindi">हिंदी में बोलें</string>
+
+    <!-- Crew line -->
+    <string name="add_phone">फ़ोन जोड़ें</string>
+    <string name="see_phones">सारे फ़ोन देखें</string>
+    <string name="doing_all">लिखना, चलाना, जाँचना</string>
+    <string name="doing_ready">तैयार</string>
+    <string name="doing_wait">इंतज़ार में</string>
+    <string name="doing_away">फिर से जुड़ रहा है</string>
+    <string name="doing_checks">जाँच लिख रहा है</string>
+    <string name="doing_plan">प्लान बना रहा है</string>
+    <string name="doing_code">कोड लिख रहा है</string>
+    <string name="doing_prove">टेस्ट कर रहा है</string>
+    <string name="doing_fix">सुधार रहा है</string>
+    <string name="role_lead">कोड लिखता है</string>
+    <string name="role_stage">ऐप दिखाता है</string>
+    <string name="role_prover">टेस्ट करता है</string>
+    <string name="role_helper">दूसरे सुधार आज़माता है</string>
+
+    <!-- Model -->
+    <string name="model_title">मॉडल चुनें</string>
+    <string name="model_about">मॉडल ही कोड लिखता है। इसे कभी भी बदल सकते हैं।</string>
+    <string name="model_phone">इसी फ़ोन पर</string>
+    <string name="model_phone_about">एक बड़े डाउनलोड के बाद बिना इंटरनेट चलता है। थोड़ा धीमा है।</string>
+    <string name="model_phone_about_size">%1$s GB के एक डाउनलोड के बाद बिना इंटरनेट चलता है। थोड़ा धीमा है।</string>
+    <string name="model_phone_get">मॉडल डाउनलोड करें</string>
+    <string name="model_phone_use">इस फ़ोन का मॉडल चलाएँ</string>
+    <string name="model_cloud_title">क्लाउड मॉडल</string>
+    <string name="model_cloud_about">तेज़ है। इंटरनेट और मॉडल कंपनी की key चाहिए।</string>
+    <string name="model_cloud_open">Key डालें</string>
+    <string name="model_borrow">%1$s से उधार लें</string>
+    <string name="model_borrow_about">जब तक वह फ़ोन टोली में है, मॉडल वही चलाएगा। यहाँ key नहीं चाहिए।</string>
+    <string name="model_borrow_ok">उसका मॉडल चलाएँ</string>
+    <string name="model_borrow_build">उसके मॉडल से बनाओ</string>
+    <string name="model_in_use">अभी चल रहा है: %1$s</string>
+    <string name="model_local">%1$s, इसी फ़ोन पर</string>
+    <string name="model_cloud">%1$s, क्लाउड पर</string>
+    <string name="model_borrowed">%1$s, %2$s से</string>
+    <string name="model_downloading">%1$s डाउनलोड हो रहा है: %2$d%%</string>
+    <string name="model_paused">%1$s का डाउनलोड %2$d%% पर रुका है</string>
+    <string name="model_loading">%1$s तैयार हो रहा है</string>
+    <string name="model_failed">मॉडल काम नहीं कर रहा। %1$s</string>
+    <string name="model_gone">कोई मॉडल नहीं चुना है, इसलिए कुछ लिखा नहीं जा सकता। अब तक का काम सेव है।</string>
+    <string name="model_mb">%2$d में से %1$d MB</string>
+    <string name="cloud_address">पता (URL)</string>
+    <string name="cloud_address_bad">पता https:// से शुरू होना चाहिए</string>
+    <string name="cloud_model">मॉडल का नाम</string>
+    <string name="cloud_key">Key</string>
+    <string name="cloud_key_safe">Key सिर्फ़ इसी फ़ोन पर रहती है, एन्क्रिप्ट होकर।</string>
+    <string name="cloud_use">यही मॉडल चलाएँ</string>
+    <string name="paste_key">Key पेस्ट करें</string>
+
+    <!-- Job -->
+    <string name="part_plan">प्लान</string>
+    <string name="round">राउंड %1$d</string>
+    <string name="stop_hold">रोकने के लिए दबाए रखें</string>
+    <string name="stop_hint">दबाए रखें</string>
+    <string name="stop_title">यह काम रोक दें?</string>
+    <string name="stop_about">अब तक का सब कुछ सेव रहेगा। बाद में फिर कोशिश कर सकते हैं।</string>
+    <string name="keep_going">चलने दें</string>
+    <string name="open_check">यह जाँच खोलें</string>
+    <string name="checks_by_other">%1$s आपकी माँग से जाँच लिख रहा है, कोड बनने से पहले</string>
+    <string name="checks_by_self">आपकी माँग से जाँच लिखी जा रही है, कोड बनने से पहले</string>
+    <string name="plan_live">पहले क्या बनाना है, यह तय हो रहा है</string>
+    <plurals name="plan_steps">
+        <item quantity="one">%1$d कदम</item>
+        <item quantity="other">%1$d कदम</item>
+    </plurals>
+    <string name="code_soon">कोड लिखना शुरू हो रहा है</string>
+    <string name="code_live">%1$s लिखी जा रही है</string>
+    <string name="version">वर्शन %1$s</string>
+    <string name="proof_soon">पहली जाँच के लिए ऐप खुल रहा है</string>
+    <plurals name="proved_of">
+        <item quantity="one">%2$d में से %1$d जाँच साबित</item>
+        <item quantity="other">%2$d में से %1$d जाँचें साबित</item>
+    </plurals>
+    <string name="lane_kept">यही रखा</string>
+    <string name="check_why">आपके शब्दों से: “%1$s”</string>
+    <string name="check_kept">इसने पहले एक गलती पकड़ी थी, इसलिए रखी है</string>
+    <string name="check_n_of">%2$d में से जाँच %1$d</string>
+    <string name="check_waiting">बाकी है</string>
+    <string name="check_running">टेस्ट चल रहा है</string>
+    <string name="testing_step">टेस्ट %1$d/%2$d</string>
+    <string name="expected">चाहिए था</string>
+    <string name="got">मिला</string>
+    <string name="screenshot_then">इस जाँच के अंत का स्क्रीनशॉट</string>
+    <string name="tested_on">%1$s पर टेस्ट हुआ</string>
+    <string name="app_error">चलते समय ऐप में गड़बड़ी आई</string>
+    <string name="check_wrong">यह जाँच गलत है</string>
+    <string name="dispute_label">इसमें क्या गलत है?</string>
+    <string name="dispute_send">यह जाँच हटाएँ</string>
+
+    <!-- Steps of a check -->
+    <string name="step_tap">“%1$s” दबाएँ</string>
+    <string name="step_type">“%2$s” में %1$s लिखें</string>
+    <string name="step_select">“%2$s” में %1$s चुनें</string>
+    <string name="step_wait">%1$s सेकंड रुकें</string>
+    <string name="step_reload">ऐप बंद करके फिर खोलें</string>
+    <string name="step_text">“%1$s” में “%2$s” लिखा होना चाहिए</string>
+    <string name="step_number">“%1$s” में %2$s होना चाहिए</string>
+    <string name="step_visible">“%1$s” स्क्रीन पर दिखना चाहिए</string>
+    <string name="step_hidden">“%1$s” स्क्रीन पर नहीं दिखना चाहिए</string>
+    <string name="step_count">“%1$s” %2$d बार दिखना चाहिए</string>
+
+    <!-- Stage -->
+    <string name="stage_empty">आपका ऐप यहाँ खुलेगा</string>
+    <string name="stage_empty_about">हर नया वर्शन बनते ही इस फ़ोन पर दिखेगा।</string>
+    <string name="who_does">%1$s: %2$s</string>
+    <string name="leave">निकलें</string>
+
+    <!-- Evidence card -->
+    <string name="untitled">नया ऐप</string>
+    <string name="quoted">“%1$s”</string>
+    <string name="no_check_ran">कोई भी जाँच चलने से पहले ही काम रुक गया।</string>
+    <string name="screenshot_of">%1$s पर ऐप का स्क्रीनशॉट</string>
+    <string name="loaded_in">%1$d ms में खुला</string>
+    <string name="memory">%1$d MB मेमोरी ली</string>
+    <string name="memory_page">पेज ने %1$s MB मेमोरी ली</string>
+    <string name="heat_with_temp">%1$s, बैटरी %2$d °C पर</string>
+    <string name="took">%1$s लगे</string>
+    <string name="seconds">%1$d सेकंड</string>
+    <string name="minutes_seconds">%1$d मिनट %2$d सेकंड</string>
+    <string name="card_checks">क्या-क्या जाँचा गया</string>
+    <string name="bug_fixed">गलती सुधारी</string>
+    <string name="before">पहले</string>
+    <string name="after">बाद में</string>
+    <string name="wipe">सुधार से पहले और बाद का ऐप मिलाएँ</string>
+    <string name="wipe_state">पुराना वर्शन %1$d%% दिख रहा है</string>
+    <string name="replay">कैसे बना, यह देखने के लिए खींचें</string>
+    <string name="replay_step">%2$d में से कदम %1$d</string>
+    <string name="replay_now">अभी पर लौटें</string>
+    <string name="open_app">ऐप खोलें</string>
+    <string name="open_unproved">फिर भी खोलें</string>
+    <string name="add_to_home">होम स्क्रीन पर जोड़ें</string>
+    <string name="share">शेयर करें</string>
+    <string name="try_again">फिर कोशिश करें</string>
+    <string name="change_app">कुछ बदलें</string>
+    <string name="change_about">पास हुई जाँचें बनी रहेंगी और नए वर्शन पर फिर चलेंगी।</string>
+    <string name="change_label">क्या अलग होना चाहिए?</string>
+    <string name="change_send">बदलाव बनाओ</string>
+
+    <!-- Adding a phone -->
+    <string name="join_title">टोली में जुड़ें</string>
+    <string name="pair_starting">कोड तैयार हो रहा है</string>
+    <string name="pair_how">दूसरे फ़ोन पर Toli खोलें, “फ़ोन जोड़ें” दबाएँ, फिर “कोड स्कैन करें”।</string>
+    <string name="qr_label">इस टोली में जुड़ने का QR कोड</string>
+    <string name="joined">%1$s जुड़ गया</string>
+    <string name="join_other">कोड दूसरे फ़ोन पर दिख रहा है?</string>
+    <string name="scan_code">कोड स्कैन करें</string>
+    <string name="scan_how">कैमरा दूसरे फ़ोन के कोड की तरफ़ रखें।</string>
+    <string name="copy_link">इसकी जगह लिंक कॉपी करें</string>
+    <string name="paste_link">इसकी जगह लिंक पेस्ट करें</string>
+    <string name="link">दूसरे फ़ोन का लिंक</string>
+    <string name="join">जुड़ें</string>
+    <string name="joining">%1$s से जुड़ रहे हैं</string>
+    <string name="confirm_with">यह फ़ोन और %1$s, दोनों देखें।</string>
+    <string name="confirm_question">दोनों फ़ोन पर एक ही नंबर है?</string>
+    <string name="yes_same">हाँ, एक ही है</string>
+    <string name="no_different">नहीं</string>
+    <string name="pair_failed">फ़ोन जुड़ नहीं पाए</string>
+    <string name="show_new_code">नया कोड दिखाएँ</string>
+
+    <!-- Phones -->
+    <string name="phones_title">आपकी टोली के फ़ोन</string>
+    <string name="name_this_phone">%1$s (यह फ़ोन)</string>
+    <string name="path_lan">एक ही Wi-Fi</string>
+    <string name="path_direct">सीधा Wi-Fi लिंक</string>
+    <string name="path_hotspot">हॉटस्पॉट</string>
+    <string name="path_loop">इसी फ़ोन पर</string>
+    <string name="path_none">फिर से जुड़ रहा है</string>
+    <string name="path_with_delay">%1$s, %2$d ms की देरी</string>
+    <plurals name="path_moves">
+        <item quantity="one">%1$d बार लिंक बदला, कोई मैसेज नहीं खोया</item>
+        <item quantity="other">%1$d बार लिंक बदला, कोई मैसेज नहीं खोया</item>
+    </plurals>
+    <string name="battery">बैटरी %1$d%%</string>
+    <string name="battery_charging">बैटरी %1$d%%, चार्ज हो रही है</string>
+    <string name="heat_cool">ठंडा</string>
+    <string name="heat_light">हल्का गर्म</string>
+    <string name="heat_warm">गर्म</string>
+    <string name="heat_hot">बहुत गर्म</string>
+    <string name="heat_too_hot">हद से ज़्यादा गर्म</string>
+    <string name="leave_crew">टोली छोड़ें</string>
+    <string name="leave_title">यह टोली छोड़ दें?</string>
+    <string name="leave_about">बाकी फ़ोन इसके बिना काम जारी रखेंगे। नए कोड से फिर जुड़ सकते हैं।</string>
+    <string name="stay">रुकें</string>
+
+    <!-- Permission asked by a generated app -->
+    <string name="permission_title">“%1$s” को %2$s इस्तेमाल करने दें?</string>
+    <string name="permission_about">यह ऐप आपकी टोली ने बनाया है। यह हर बार पूछेगा।</string>
+    <string name="cap_camera">कैमरा</string>
+    <string name="cap_microphone">माइक</string>
+    <string name="cap_sensors">मोशन सेंसर</string>
+    <string name="allow_once">एक बार इजाज़त दें</string>
+    <string name="dont_allow">इजाज़त न दें</string>
+
+    <!-- Build log -->
+    <string name="build_log">काम का रिकॉर्ड</string>
+    <string name="log_empty">अभी कुछ दर्ज नहीं हुआ।</string>
+    <string name="log_checking">रिकॉर्ड जाँचा जा रहा है</string>
+    <plurals name="log_whole">
+        <item quantity="one">%1$d लाइन। कुछ भी बदला या हटाया नहीं गया।</item>
+        <item quantity="other">%1$d लाइनें। हर लाइन पिछली लाइन पर मुहर लगाती है, और कोई बदली या हटाई नहीं गई।</item>
+    </plurals>
+    <string name="log_broken">लाइन %1$d पिछली लाइन से मेल नहीं खाती। रिकॉर्ड बदला गया है या कोई लाइन गायब है।</string>
+    <string name="log_pinned">माँग पक्की हुई: “%1$s”</string>
+    <plurals name="log_checks">
+        <item quantity="one">%1$s ने माँग से %2$d जाँच लिखी।</item>
+        <item quantity="other">%1$s ने माँग से %2$d जाँचें लिखीं।</item>
+    </plurals>
+    <plurals name="log_planned">
+        <item quantity="one">“%1$s” का प्लान बना, %2$d कदम।</item>
+        <item quantity="other">“%1$s” का प्लान बना, %2$d कदम।</item>
+    </plurals>
+    <string name="log_built">%1$s ने वर्शन %2$s लिखा।</string>
+    <string name="log_fix_built">राउंड %2$d में %1$s ने सुधार लिखा: वर्शन %3$s।</string>
+    <string name="log_proved">%1$s ने वर्शन %2$s टेस्ट किया। सभी %3$d जाँचें पास।</string>
+    <string name="log_proved_error">%1$s ने वर्शन %2$s टेस्ट किया। जाँचें पास हुईं, पर ऐप में गड़बड़ी आई।</string>
+    <string name="log_failed">%1$s ने वर्शन %2$s टेस्ट किया। %4$d में से %3$d जाँचें पास।</string>
+    <plurals name="log_race">
+        <item quantity="one">राउंड %1$d: %2$d सुधार आज़माना है।</item>
+        <item quantity="other">राउंड %1$d: %2$d अलग-अलग सुधार आज़माने हैं।</item>
+    </plurals>
+    <string name="log_kept">%1$s का सुधार रखा: वर्शन %2$s।</string>
+    <string name="log_disputed">%1$s ने जाँच “%2$s” हटाई: %3$s</string>
+    <string name="log_lead">%2$s की जगह %1$s ने काम संभाला।</string>
+    <string name="log_done">पूरा हुआ। वर्शन %1$s साबित हुआ।</string>
+    <string name="log_stopped">काम रुका। %1$s</string>
+</resources>

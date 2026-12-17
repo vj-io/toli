@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_untitled">My app</string>
+    <string name="app_failed">That did not work. %1$s</string>
+    <string name="pin_refused">This home screen does not accept shortcuts.</string>
+    <string name="spend_warning">$%1$.2f of your $%2$.2f model budget is used.</string>
+    <string name="join_looking">Looking for the other phone.</string>
+    <string name="join_compare">If %1$s shows the same four digits, tap Yes on that phone.</string>
+    <string name="link_failed">The phones could not be linked. %1$s</string>
+    <string name="need_nearby">Allow nearby devices to link phones. Toli does not read your location.</string>
+    <string name="need_microphone">Allow the microphone to speak your request.</string>
+    <string name="lane_thinking">Writing a fix</string>
+    <string name="lane_testing">Testing the fix</string>
+    <string name="lane_failed">Not fixed yet</string>
+    <string name="lane_passed">Passed</string>
+    <string name="lane_cancelled">Stopped</string>
+    <string name="join_crew_title">Join the crew of %1$s?</string>
+    <string name="join_crew_about">The two phones will work on apps together. You can leave at any time.</string>
+    <string name="join_bad">This invitation does not work</string>
+    <string name="join_bad_about">Ask for a new code on the other phone.</string>
+    <string name="dont_join">Not now</string>
+</resources>

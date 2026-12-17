@@ -9,17 +9,20 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Money spent so far. [unknownTokens] counts tokens of calls whose cost could not be worked out, so [usd] is then a lower bound. */
+/** Money spent so far. [unknownTokens] counts tokens of calls whose cost had to be guessed with [ASSUMED_PRICE], so [usd] is then an estimate. */
 data class SpendStatus(val usd: Double, val capUsd: Double, val unknownTokens: Long) {
     val costKnown get() = unknownTokens == 0L
 }
+
+/** For a model with no known price. Set high on purpose: a cap that counts nothing would never stop anything. */
+val ASSUMED_PRICE = Price(inPerMTok = 5.0, outPerMTok = 25.0)
 
 @Serializable private data class Ledger(val usd: Double = 0.0, val unknownTokens: Long = 0, val warnedAtCap: Double = 0.0)
 
 /**
  * Wraps a client and keeps a running total in [file]. Several guards on one file share the total.
- * Cost per call comes from the endpoint's own `usage.cost`, else tokens times the [prices] entry for the model name, else it is
- * counted as unknown tokens. Missing token counts, and a call cut off before the final usage chunk, are filled in from text length
+ * Cost per call comes from the endpoint's own `usage.cost`, else tokens times the [prices] entry for the model name, else tokens
+ * times [ASSUMED_PRICE]. Missing token counts, and a call cut off before the final usage chunk, are filled in from text length
  * (4 characters per token is an assumption, not a measurement); a cut-off call is charged only if some text had already arrived. Calls that run at the same time can overshoot the
  * cap by their own cost, because the cap is checked when a call starts. Local models cost nothing and pass straight through.
  */
@@ -57,17 +60,15 @@ class SpendGuard(
         }
     }
 
-    private fun charge(inTok: Int?, outTok: Int?, cost: Double?) {
+    private fun Price.of(inTok: Int, outTok: Int) = inTok * inPerMTok / 1e6 + outTok * outPerMTok / 1e6
+
+    private fun charge(inTok: Int, outTok: Int, cost: Double?) {
         var warn: SpendStatus? = null
         synchronized(lockFor(file)) {
             val l = read()
-            val price = prices()[name]
-            val add = when {
-                cost != null && cost.isFinite() && cost >= 0 -> cost
-                inTok != null && outTok != null && price != null -> inTok * price.inPerMTok / 1e6 + outTok * price.outPerMTok / 1e6
-                else -> null
-            }
-            var n = if (add != null) l.copy(usd = l.usd + add) else l.copy(unknownTokens = l.unknownTokens + (inTok ?: 0) + (outTok ?: 0))
+            val known = cost?.takeIf { it.isFinite() && it >= 0 } ?: prices()[name]?.of(inTok, outTok)
+            var n = if (known != null) l.copy(usd = l.usd + known)
+            else l.copy(usd = l.usd + ASSUMED_PRICE.of(inTok, outTok), unknownTokens = l.unknownTokens + inTok + outTok)
             if (n.usd >= 0.8 * capUsd && n.warnedAtCap != capUsd) {
                 n = n.copy(warnedAtCap = capUsd)
                 warn = SpendStatus(n.usd, capUsd, n.unknownTokens)

@@ -1,0 +1,102 @@
+package dev.toli.core.job
+
+import dev.toli.core.Hash
+import dev.toli.core.NodeId
+import dev.toli.core.agent.Prompts
+import dev.toli.core.crew.Crew
+import dev.toli.core.crew.Role
+import dev.toli.core.crew.tired
+
+/** Most model work one request may cause. */
+data class Limits(val calls: Int = 40, val outputTokens: Int = 200_000)
+
+/** What the Lead does next. */
+sealed interface Next {
+    data class WriteChecks(val by: NodeId) : Next
+    data object Build : Next
+    /** [smokeOn] loads the app first and may trigger the one self-repair. Null when that chance is used or no longer useful. */
+    data class Prove(val version: Hash, val by: NodeId, val smokeOn: NodeId?) : Next
+    data class StartRace(val round: Int, val from: Hash, val lanes: List<Lane>) : Next
+    data class RunRace(val race: Race) : Next
+    data class Keep(val kept: JobEvent.FixKept) : Next
+    data class Finish(val version: Hash) : Next
+    data class Stop(val why: String) : Next
+    /** Nothing can happen until something changes, for example a phone with a model joins. */
+    data class Wait(val why: String) : Next
+    data object Nothing : Next
+}
+
+const val NO_MODEL = "No phone here has a model. Add one, or bring a phone that has one."
+const val OUT_OF_BUDGET = "The limit for model use on one request was reached."
+
+/** The Lead's next move. Pure: the same log, crew and spending always give the same answer, on every phone. */
+fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent = view.spent): Next {
+    val broke = spent.calls >= limits.calls || spent.tokens >= limits.outputTokens
+    fun thinking(node: NodeId, step: Next) = when {
+        broke -> Next.Stop(OUT_OF_BUDGET)
+        !crew.canThink(node) -> Next.Wait(NO_MODEL)
+        else -> step
+    }
+    if (view.over || view.log.isEmpty()) return Next.Nothing
+    if (!view.checksReady) return crew.holder(Role.PROVER).let { thinking(it, Next.WriteChecks(it)) }
+    if (!view.built) return thinking(crew.lead, Next.Build)
+    if (view.live.isEmpty()) return Next.Stop("Every check was removed, so nothing can prove this app.")
+
+    view.race?.let { race ->
+        view.winner(race)?.let { return Next.Keep(it) }
+        val canFix = !broke && lanes(crew, race.round).isNotEmpty()
+        return when {
+            race.lanes.any { it.lane !in race.proofs && (it.lane in race.built || canFix) } -> Next.RunRace(race)
+            race.proofs.isNotEmpty() -> Next.Keep(view.bestOf(race, crew.lead))
+            broke -> Next.Stop(OUT_OF_BUDGET)
+            else -> Next.Wait(NO_MODEL)
+        }
+    }
+
+    val version = view.current!!
+    if (view.isProven(version)) return Next.Finish(version)
+    if (view.proofOf(version) == null) {
+        val smoke = !view.repaired && view.races.isEmpty() && !broke && crew.phones[crew.lead]?.brain != null
+        return Next.Prove(version, crew.holder(Role.PROVER), crew.holder(Role.STAGE).takeIf { smoke })
+    }
+    if (view.races.size >= MAX_ROUNDS) return Next.Stop("$MAX_ROUNDS rounds of fixes did not pass every check.")
+    val lanes = lanes(crew, view.races.size + 1)
+    return when {
+        broke -> Next.Stop(OUT_OF_BUDGET)
+        lanes.isEmpty() -> Next.Wait(NO_MODEL)
+        else -> Next.StartRace(view.races.size + 1, version, lanes)
+    }
+}
+
+/** One lane per phone that can think, each with its own strategy. A phone alone gets two, run one after the other. */
+fun lanes(crew: Crew, round: Int): List<Lane> {
+    val able = crew.phones.values.filter { crew.canThink(it.node) && (it.node != crew.lead || it.brain != null) }
+    val nodes = able.filterNot { it.tired }.ifEmpty { able }.map { it.node }.sortedWith(compareBy({ it != crew.lead }, { it })).take(MAX_LANES)
+    return (if (nodes.size == 1) nodes + nodes else nodes).mapIndexed { i, node ->
+        Lane(i, node, Prompts.STRATEGIES[(i + round - 1) % Prompts.STRATEGIES.size])
+    }
+}
+
+/** The passing candidate with the smallest change, or null while none passes. */
+fun JobView.winner(race: Race): JobEvent.FixKept? = race.lanes
+    .filter { lane -> race.proofs[lane.lane]?.let { p -> p.pass && p.results.map { it.checkId }.containsAll(live.map { it.id }) } == true }
+    .minWithOrNull(compareBy({ changeSize(versions.getValue(race.from), race.built.getValue(it.lane).bundle) }, { it.lane }))
+    ?.let { JobEvent.FixKept(race.round, race.built.getValue(it.lane).version, it.lane, it.node) }
+
+/** The version to go on from when no candidate passed. Lane -1 means every candidate was worse than what we had. */
+fun JobView.bestOf(race: Race, lead: NodeId): JobEvent.FixKept {
+    val ids = live.mapTo(HashSet()) { it.id }
+    fun score(p: Proof?) = if (p == null) -1 else p.results.count { it.pass && it.checkId in ids } * 1_000 - p.consoleErrors.size.coerceAtMost(999)
+    val best = race.lanes.filter { it.lane in race.proofs }.maxWithOrNull(
+        compareBy({ score(race.proofs[it.lane]) }, { -changeSize(versions.getValue(race.from), race.built.getValue(it.lane).bundle) }, { -it.lane }),
+    )
+    return if (best == null || score(race.proofs[best.lane]) < score(proofOf(race.from))) JobEvent.FixKept(race.round, race.from, -1, lead)
+    else JobEvent.FixKept(race.round, race.built.getValue(best.lane).version, best.lane, best.node)
+}
+
+/** Characters on lines that only one of the two versions has. */
+fun changeSize(a: AppBundle, b: AppBundle): Int = (a.files.keys + b.files.keys).sumOf { name ->
+    val left = a.files[name].orEmpty().lines().groupingBy { it }.eachCount()
+    val right = b.files[name].orEmpty().lines().groupingBy { it }.eachCount()
+    (left.keys + right.keys).sumOf { line -> kotlin.math.abs((left[line] ?: 0) - (right[line] ?: 0)) * (line.length + 1) }
+}
