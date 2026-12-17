@@ -94,4 +94,23 @@ class LocalModelTest {
         assertTrue(again.filterIsInstance<ModelDelta.Text>().isNotEmpty())
         m.unload()
     }
+
+    /** The speed test dies on purpose in its own process: the app must live and answer on the CPU. Needs the real E2B on the phone. */
+    @Test fun speedTestProcessDyingDoesNotHurtTheApp() {
+        val real = LocalModels.E2B
+        val f = File(LocalModel.modelDir(ctx), real.fileName)
+        assumeTrue("no model file on this phone", f.exists() && f.length() == real.bytes)
+        runBlocking { ModelDownload(real, f.parentFile!!).run().toList() }
+        File(ctx.filesDir, "speed").deleteRecursively()
+        val m = LocalModel(ctx, real)
+        assertEquals(null, m.gpuVerdict)
+        val ranIt = runBlocking { SpeedTestRunner(ctx).run(m, dieForTest = true) }
+        assertTrue("service did not start", ranIt)
+        assertEquals("a dead test must leave GPU not trusted", false, m.gpuVerdict)
+        val out = runBlocking { m.stream(ModelRequest("Answer briefly.", listOf(ModelMessage("user", "Say yes.")))).toList() }
+        assertTrue(out.filterIsInstance<dev.toli.core.model.ModelDelta.Text>().isNotEmpty())
+        assertEquals("cpu", m.stats.value.backend)
+        Log.i("TOLI_MODEL", "speed-test process died on purpose; app answered on ${m.stats.value.backend}")
+        m.unload()
+    }
 }
