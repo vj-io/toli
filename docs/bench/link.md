@@ -1,7 +1,7 @@
 # Phone-to-phone link: measurements
 
-Phones: OnePlus 10T (Android 15) and Samsung Galaxy A17 5G (Android 16), next to each other on a desk, on USB power, screen on.
-Both were on the same Wi-Fi, an iPhone hotspot on 2437 MHz (2.4 GHz) that other devices used as well. Date: 17 December 2026.
+Phones: OnePlus 10T (Android 15) and Samsung Galaxy A17 5G (Android 16), on USB power, screen on at the start of each series, Toli's foreground service running in section 1.
+Both were on the same Wi-Fi, an iPhone hotspot on 2437 MHz (2.4 GHz) that at least one laptop used as well. Distance was not controlled; the signal to the hotspot was -43 to -51 dBm on the OnePlus and -52 to -71 dBm on the Samsung. Date: 17 December 2026.
 Every value is the median of the runs, with the lowest and highest run in brackets. All times come from the phones' own clocks.
 
 ## 1. Radio only, plain TCP sockets
@@ -37,5 +37,5 @@ What this says:
 
 - No system dialog appeared when a group with known credentials was raised or joined. The window lists of both phones were sampled during all runs of section 1 and 10 earlier ones.
 - Control: an ordinary Wi-Fi Direct invitation without credentials did raise the system's Wi-Fi dialog on each phone, and the same sampling saw it.
-- The only question a user sees is Android's own permission for nearby devices, once per install.
+- The link needs one answer from the user, Android's own permission for nearby devices.
 - Both phones kept their Wi-Fi address, and web requests through the normal Wi-Fi answered while the group was up.
