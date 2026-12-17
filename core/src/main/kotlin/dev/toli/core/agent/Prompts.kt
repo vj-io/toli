@@ -204,7 +204,7 @@ The app as it is now:
 ${files(app)}
 
 What went wrong on the phone:
-${(failed.map { (check, result) -> failure(check, result, ui) } + consoleErrors.take(8).map { "- Error in the console: ${it.take(400)}" }).joinToString("\n")}
+${(failed.map { (check, result) -> failure(check, result, ui) } + consoleErrors.take(8).map { "- Error in the console: ${it.take(400)}${lineOf(it, app)}" }).joinToString("\n")}
 
 How to work: $strategy
 """.trim()
@@ -233,6 +233,15 @@ How to work: $strategy
             (if (empty.isEmpty()) "" else "\n  Fields that stayed empty: $empty") +
             "\n  Expected: ${result.expected ?: "the step to work"}\n  Measured: ${result.got ?: "it did not work"}" +
             (result.page?.let { "\n  Words on the page then: \"\"\"${it.take(400)}\"\"\"" } ?: "")
+    }
+
+    private val PLACE = Regex("""\(([\w.-]+):(\d+)\)$""")
+
+    /** The line of code an error names, because a small model does not count lines. */
+    private fun lineOf(error: String, app: AppBundle): String {
+        val (file, line) = PLACE.find(error)?.destructured ?: return ""
+        val text = app.files[file]?.lines()?.getOrNull(line.toInt() - 1)?.trim()?.take(200)
+        return if (text.isNullOrEmpty()) "" else "\n  Line $line of $file is: $text"
     }
 
     private val FIELDS = setOf("input", "number", "date")
