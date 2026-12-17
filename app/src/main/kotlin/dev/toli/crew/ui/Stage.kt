@@ -61,9 +61,10 @@ fun ProverScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, 
     TopRow(actions::closeJob, label = stringResource(R.string.back), title = job.title.ifEmpty { stringResource(R.string.untitled) }) { Overflow(onLog) }
     BoxWithConstraints(Modifier.weight(1f)) {
         if (maxWidth < 600.dp) Column {
-            Box(Modifier.weight(0.62f).fillMaxWidth()) { stage(Modifier.fillMaxSize()) }
+            // The part below has to show a title of two lines with expected and got, also above a bar with three buttons.
+            Box(Modifier.weight(0.55f).fillMaxWidth()) { stage(Modifier.fillMaxSize()) }
             Rule()
-            UnderTest(job, crew, actions, onLeave, onStop, Modifier.weight(0.38f).fillMaxWidth())
+            UnderTest(job, crew, actions, onLeave, onStop, Modifier.weight(0.45f).fillMaxWidth())
         } else Row {
             Box(Modifier.weight(0.6f).fillMaxHeight()) { stage(Modifier.fillMaxSize()) }
             VerticalDivider(thickness = Edge.line, color = Ink.ink)
