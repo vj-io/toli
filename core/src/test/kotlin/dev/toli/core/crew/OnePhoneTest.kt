@@ -221,6 +221,26 @@ class OnePhoneTest {
         assertEquals("Hostel split", v.title)
     }
 
+    @Test fun `a change that fails or is stopped keeps the proven app at hand`() = runTest {
+        for (stopAtOnce in listOf(false, true)) {
+            var n = 0; val ok = script()
+            val rig = Rig(this)
+            val a = rig.phone("a", ScriptModel("m") { r -> when (r.kind) { Ask.CHANGE -> patch("good()", "broken:total"); Ask.FIX -> "=== app.js\nbroken:total ${++n}\n=== END"; else -> ok(r) } })
+            val job = a.engine.ask(REQUEST, "en")
+            rig.ended(a, job)
+            val proven = a.view(job).done!!
+            assertEquals(proven, a.view(job).proven)
+            a.engine.change(job, "Make it blue")
+            if (stopAtOnce) a.engine.stop(job)
+            rig.until("the change ended") { a.view(job).requests.size == 2 && a.view(job).over }
+            val v = a.view(job)
+            assertEquals(JobPhase.STOPPED, v.phase, "stop $stopAtOnce: ${a.events(job).names()}")
+            if (!stopAtOnce) assertTrue(v.current != proven, "control: the failed change is the current version")
+            assertEquals(proven, v.proven, "stop $stopAtOnce")
+            assertTrue("broken" !in v.versions.getValue(proven).files.getValue("app.js"))
+        }
+    }
+
     @Test fun `stop ends it at once and retry goes on from there`() = runTest {
         val rig = Rig(this); val model = ScriptModel("m", msPerPiece = 500, answer = script())
         val a = rig.phone("a", model)
