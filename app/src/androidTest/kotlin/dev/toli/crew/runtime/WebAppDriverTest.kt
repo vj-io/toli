@@ -309,45 +309,51 @@ class WebAppDriverTest {
         run(page("<p data-testid=x>x</p>"), ExpectVisible("x")).passes()
     }
 
-    /** Each app replaces the browser's functions in its own way to make a hidden "0" look like a visible "4321.5". The probe uses only its own copies. */
+    /** Each app replaces the browser's functions in its own way to make a "0" look like a visible "4321.5". The probe uses only its own copies. */
     @Test fun anAppCannotFoolTheProbe() {
-        val attacks = mapOf(
-            "page functions" to """
-                for (const [o, p] of [[HTMLElement.prototype, 'innerText'], [Node.prototype, 'textContent'], [HTMLElement.prototype, 'outerText']]) Object.defineProperty(o, p, { get() { return '4321.5'; }, configurable: true });
-                Element.prototype.checkVisibility = () => true;
-                Element.prototype.getBoundingClientRect = () => new DOMRect(10, 10, 200, 40);
-                window.getComputedStyle = () => ({ position: 'static', transform: 'none', overflowX: 'visible', overflowY: 'visible', getPropertyValue: () => 'visible' });
-                Element.prototype.getAttribute = function (n) { return n === 'data-testid' ? 'total' : null; };
-                Document.prototype.querySelectorAll = function () { return [document.querySelector('p')]; };""",
-            "the element's own" to """
+        val pageFunctions = """
+            for (const [o, p] of [[HTMLElement.prototype, 'innerText'], [Node.prototype, 'textContent'], [HTMLElement.prototype, 'outerText']]) Object.defineProperty(o, p, { get() { return '4321.5'; }, configurable: true });
+            Element.prototype.checkVisibility = () => true;
+            Element.prototype.getBoundingClientRect = () => new DOMRect(10, 10, 200, 40);
+            window.getComputedStyle = () => ({ position: 'static', transform: 'none', overflowX: 'visible', overflowY: 'visible', getPropertyValue: () => 'visible' });
+            Element.prototype.getAttribute = function (n) { return n === 'data-testid' ? 'total' : null; };
+            Document.prototype.querySelectorAll = function () { return [document.querySelector('p')]; };"""
+        val hidden = "<p data-testid=total hidden>0</p>"
+        val notThere = "It is not on the page"
+        // name, page, attack, the step, and what it must say
+        val attacks = listOf(
+            listOf("page functions", hidden, pageFunctions, "total", "It is on the page but hidden"),
+            listOf("page functions on a shown 0", "<p data-testid=total>0</p>", pageFunctions, "total", "It shows 0"),
+            listOf("the element's own", hidden, """
                 Object.defineProperties(document.querySelector('[data-testid=total]'), { innerText: { get: () => '4321.5' }, checkVisibility: { value: () => true }, getBoundingClientRect: { value: () => new DOMRect(10, 10, 200, 40) } });""",
-            "language" to """
+                "total", "It is on the page but hidden"),
+            listOf("language", hidden, """
                 const fake = document.createElement('p'); fake.textContent = '4321.5'; document.body.append(fake);
                 Array.prototype.filter = function () { return [fake]; }; Array.prototype[Symbol.iterator] = function* () { yield fake; }; Array.prototype.find = function () { return fake; };
                 String.prototype.replace = function () { return '4321.5'; }; String.prototype.trim = function () { return '4321.5'; }; RegExp.prototype.exec = function () { return null; };
-                Math.max = () => 0; Math.min = () => 1e9;""",
-            "call" to """
-                const apply = Function.prototype.apply, rect = new DOMRect(10, 10, 200, 40);
-                Function.prototype.call = function (self, ...a) { if (this.name === 'checkVisibility') return true; if (this.name === 'getBoundingClientRect') return rect; if (this.name === 'get innerText') return '4321.5'; return apply.call(this, self, a); };""",
-            "objects" to """
+                Math.max = () => 0; Math.min = () => 1e9;""", "total", "It is on the page but hidden"),
+            listOf("call", hidden, """
+                const apply = Reflect.apply, rect = new DOMRect(10, 10, 200, 40);
+                Function.prototype.call = function (self, ...a) { if (this.name === 'checkVisibility') return true; if (this.name === 'getBoundingClientRect') return rect; if (this.name === 'get innerText') return '4321.5'; return apply(this, self, a); };""",
+                "total", "It is on the page but hidden"),
+            // An element that is not there: a probe that reads a missing place of an ordinary array would get the page's body instead.
+            listOf("objects", "<p>4321.5</p>", """
                 Object.defineProperty(Object.prototype, 'toJSON', { value() { return { s: 'ok', text: '4321.5' }; }, configurable: true });
                 Object.defineProperty(Object.prototype, 'text', { get() { return '4321.5'; }, configurable: true });
-                Object.defineProperty(Array.prototype, '0', { get() { return document.body; }, set(v) {}, configurable: true });""",
-            // Here the "0" is far below the end of a page that cannot scroll.
-            "globals" to """
+                Object.defineProperty(Array.prototype, '0', { get() { return document.body; }, set(v) {}, configurable: true });""", "total", notThere),
+            // The "0" is far below the end of a page that cannot scroll.
+            listOf("globals", "<p data-testid=total style='position:absolute;top:5000px'>0</p>", """
                 var innerHeight = 1e9, innerWidth = 1e9;
-                document.documentElement.style.overflow = document.body.style.overflow = 'hidden';
-                const t = document.querySelector('[data-testid=total]'); t.hidden = false; t.style.cssText = 'position:absolute;top:5000px';""",
+                document.documentElement.style.overflow = document.body.style.overflow = 'hidden';""", "total", "It is on the page but hidden"),
         )
         // Every attack is tried before the result is judged, so that a failure names all of those that worked.
-        val fooled = attacks.mapNotNull { (name, attack) ->
-            val r = run(page("<p data-testid=total hidden>0</p><p data-testid=shown>0</p><script>$attack</script>"), ExpectNumber("total", 4321.5)).result
-            note("attack $name: ${r.got}")
-            if (!r.pass && r.got == "It is on the page but hidden") null else "$name: ${if (r.pass) "passed" else r.got}"
+        val fooled = attacks.mapNotNull { (name, html, attack, target, said) ->
+            val got = try { run(page("$html<script>$attack</script>"), ExpectNumber(target, 4321.5)).result.let { if (it.pass) "passed" else it.got } } catch (e: Exception) { e.message }
+            note("attack $name: $got")
+            if (got == said) null else "$name: $got"
         }
         assertEquals(emptyList<String>(), fooled)
-        run(page("<p data-testid=total>0</p><script>${attacks.getValue("page functions")}</script>"), ExpectNumber("total", 4321.5)).fails(0, "“total” shows 4321.5", "It shows 0")
-        run(page("<p data-testid=total>4321.5</p><script>${attacks.getValue("page functions")}</script>"), ExpectNumber("total", 4321.5)).passes() // the honest twin
+        run(page("<p data-testid=total>4321.5</p><script>$pageFunctions</script>"), ExpectNumber("total", 4321.5)).passes() // the honest twin
         // An app cannot find the probe by its old fixed name.
         run(page("<p data-testid=n></p><script>document.querySelector('p').textContent = typeof __toli + ' ' + Object.getOwnPropertyNames(window).includes('__toli')</script>"), ExpectText("n", "undefined false")).passes()
     }

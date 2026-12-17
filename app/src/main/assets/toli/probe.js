@@ -1,4 +1,4 @@
-// The Prover's eyes inside the page. Runs before any script of the app and is called from WebAppDriver only, under a name that changes with each page.
+// The Prover's eyes inside the page. Runs before any script of the app and is called from WebAppDriver only, under a name that is new for each of its web views.
 (() => {
   'use strict';
   // An app can put its own versions of the browser's functions in place, and so make a hidden "0" look like a visible "4321.5".

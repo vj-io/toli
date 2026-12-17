@@ -529,7 +529,7 @@ class WebAppDriver(context: Context) : AppDriver {
         /** A system box (alert, confirm, prompt) that the app opened. It would block a person, so it fails the check. */
         var popup: String? = null
         @Volatile var site: Site? = null
-        /** The probe's name in this page. It changes with each page, so that an app cannot tell by a fixed name that it is being tested. */
+        /** The probe's name in this web view. It is random, so that an app cannot tell by a fixed name that it is being tested; a search of window's properties still finds it. */
         private val probe = "t" + UUID.randomUUID().toString().replace("-", "")
         private val errors = LinkedHashMap<String, String>()
 
