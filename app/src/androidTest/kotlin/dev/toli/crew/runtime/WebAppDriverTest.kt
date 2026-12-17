@@ -27,6 +27,7 @@ import dev.toli.core.model.ModelRequest
 import dev.toli.core.prove.Outcome
 import dev.toli.crew.model.LocalModel
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -89,7 +90,7 @@ class WebAppDriverTest {
 
     private fun Outcome.passes(errors: List<String> = emptyList()) {
         assertTrue("${result.expected} / ${result.got}", result.pass)
-        assertNull(result.failedStep); assertNull(result.expected); assertNull(result.got)
+        assertNull(result.failedStep); assertNull(result.expected); assertNull(result.got); assertNull(result.page)
         assertEquals(errors, consoleErrors)
         assertNotNull(shot)
     }
@@ -193,18 +194,34 @@ class WebAppDriverTest {
         stillWorks()
     }
 
-    /** Android stops pages when the phone is short of memory. terminate() ends the page in the same way, seen from the driver. */
-    @Test fun aPageStoppedByAndroidIsTriedAgain(): Unit = runBlocking {
-        var last: WebView? = null
-        suspend fun stopNext() {
-            while (true) {
-                delay(20)
-                val w = withContext(Dispatchers.Main) { (stage.getChildAt(0) as? WebView)?.takeIf { it !== last && it.progress == 100 && "toli.invalid" in it.url.orEmpty() } }
-                if (w != null) { last = w; break }
-            }
-            delay(300)
-            withContext(Dispatchers.Main) { WebViewCompat.getWebViewRenderProcess(last!!)!!.terminate() }
+    private var last: WebView? = null
+
+    /** Waits for a page that has not been stopped yet, lets it run for a moment and ends it. The driver sees the same as when Android does it. */
+    private suspend fun stopNext(running: suspend () -> Unit = {}) {
+        while (true) {
+            delay(20)
+            val w = withContext(Dispatchers.Main) { (stage.getChildAt(0) as? WebView)?.takeIf { it !== last && it.progress == 100 && "toli.invalid" in it.url.orEmpty() } }
+            if (w != null) { last = w; break }
         }
+        running()
+        delay(300)
+        withContext(Dispatchers.Main) { WebViewCompat.getWebViewRenderProcess(last!!)!!.terminate() }
+    }
+
+    /** The figures are from a real low-memory kill of greedy.html on the Samsung. */
+    @Test fun anAppThatUsedUpTheMemoryIsTriedOnlyTwice(): Unit = runBlocking {
+        driver.load(fixture("wrong.html"))
+        val used = AtomicBoolean(); val asked = AtomicBoolean()
+        driver.freeMemory = { asked.set(true); (if (used.get()) 343L else 1585L) shl 20 }
+        val o = async(Dispatchers.Default) { driver.run(Check("c", "check", steps = listOf(Wait(1500), ExpectVisible("add")))) }
+        repeat(2) { stopNext { while (!asked.get()) delay(5); used.set(true) }; used.set(false) }
+        val r = o.await().result
+        assertFalse("It was tried again and passed", r.pass)
+        assertTrue(r.got, "went from 1585 MB to 343 MB at the lowest" in r.got!! && r.got!!.endsWith("This happened 2 times in a row"))
+        stillWorks()
+    }
+
+    @Test fun aPageStoppedByAndroidIsTriedAgain(): Unit = runBlocking {
         val check = Check("c", "check", steps = listOf(Wait(1500), ExpectVisible("add")))
         driver.load(fixture("wrong.html"))
         last = null
@@ -217,8 +234,10 @@ class WebAppDriverTest {
         val r = bad.await().result
         note("stopped: $r")
         assertEquals(listOf(false, 0, "The app keeps running"), listOf(r.pass, r.failedStep, r.expected))
-        val said = Regex("The browser stopped the app, not Android, and gave no reason\\. The whole browser process ended, not only the page\\. Memory: app (\\d+ MB|not measured by the phone), Toli (\\d+) MB, phone (\\d+) MB free of (\\d+) MB\\. This happened 3 times in a row").matchEntire(r.got!!)
-        assertTrue(r.got, said != null && said.groupValues[2].toInt() > 20 && said.groupValues[3].toInt() in 1 until said.groupValues[4].toInt())
+        val said = Regex("The browser stopped the app, not Android, and gave no reason\\. The whole browser process ended, not only the page\\. While the app ran, the free memory of the phone went from (\\d+) MB to (\\d+) MB at the lowest, of (\\d+) MB\\. Toli used (\\d+) MB, the app (\\d+ MB|an amount that Toli cannot read)\\. This happened 3 times in a row").matchEntire(r.got!!)
+        assertNotNull(r.got, said)
+        val (first, low, all, toli) = said!!.groupValues.drop(1).take(4).map(String::toInt)
+        assertTrue(r.got, low in 1..first && first < all && toli > 20)
         stillWorks()
     }
 
@@ -292,6 +311,30 @@ class WebAppDriverTest {
     @Test fun motionSensorsAreOff() {
         val o = run(page("<p data-testid=n>0</p><script>let n=0;addEventListener('devicemotion',()=>{n++;document.querySelector('p').textContent=n})</script>"), Wait(1500), ExpectNumber("n", 0.0))
         o.passes()
+    }
+
+    /** A form without a handler and location.reload() load the page again while the driver is asking it something. */
+    @Test fun aTapThatLoadsThePageAgainIsNotAFreeze() {
+        val app = page("<p data-testid=n></p><button data-testid=again onclick='location.reload()'>Again</button><form><button data-testid=send>Send</button></form>" +
+            "<script>localStorage.n=+(localStorage.n||0)+1;document.querySelector('p').textContent=localStorage.n</script>")
+        run(app, *(1..20).flatMap { listOf(Tap(if (it % 2 == 0) "again" else "send"), ExpectNumber("n", it + 1.0)) }.toTypedArray()).passes()
+    }
+
+    /** The new page must be there before anything is said about what it does not show. */
+    @Test fun afterATapThatLoadsThePageAgainTheNewPageIsJudged() {
+        val late = page("<button data-testid=again onclick='location.reload()'>Again</button><script src='late.js'></script><p data-testid=n>here</p>", "late.js" to "for (const t = Date.now(); Date.now() - t < 400;);")
+        run(late, Tap("again"), ExpectHidden("n")).fails(1, "“n” is hidden", "It is still visible")
+        run(late, Tap("again"), ExpectCount("n", 0)).fails(1, "“n” appears 0 times", "It shows 1")
+    }
+
+    @Test fun aFailureTellsWhatThePageSaid() {
+        fun app(rows: Int) = page("<h1>Tip</h1><ul>${"<li>Dinner  for\nfour</li>".repeat(rows)}</ul><p hidden>secret</p><p data-testid=total></p><p role=alert></p>" +
+            "<button data-testid=go onclick=\"document.querySelector('[role=alert]').textContent='Please enter a valid tip percentage'\">Go</button>")
+        fun said(rows: Int) = run(app(rows), Tap("go"), ExpectNumber("total", 5.0)).also { it.fails(1, "“total” shows 5", "It is empty") }.result.page
+        assertEquals("Tip Dinner for four Please enter a valid tip percentage Go", said(1))
+        val long = said(60)!!
+        assertTrue(long, long.startsWith("Please enter a valid tip percentage | Tip Dinner for four Dinner") && long.length == 400)
+        assertNull(run(fixture("loop.html"), Tap("go")).result.page) // a frozen page is not asked
     }
 
     @Test fun storageStartsEmptyAndIsRemoved() {

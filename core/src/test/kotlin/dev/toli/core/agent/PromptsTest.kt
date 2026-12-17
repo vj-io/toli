@@ -31,4 +31,10 @@ class PromptsTest {
         )
         assertFalse("stayed empty" in text || "Words on the page" in text)
     }
+
+    @Test fun `an error in the console comes with the line it happened on`() {
+        val app = AppBundle(mapOf("index.html" to "x", "app.js" to "const tip = 1;\n  tip = 0;\n"))
+        val text = Prompts.fix(listOf("Split a bill"), "en", ui, app, emptyList(), listOf("Uncaught TypeError: Assignment to constant variable. (app.js:2)", "Gone (app.js:99)", "Odd"), "Follow the data.")
+        assertContains(text, "- Error in the console: Uncaught TypeError: Assignment to constant variable. (app.js:2)\n  Line 2 of app.js is: tip = 0;\n  A name declared with const cannot get a new value. Change its const to let.\n- Error in the console: Gone (app.js:99)\n- Error in the console: Odd\n")
+    }
 }
