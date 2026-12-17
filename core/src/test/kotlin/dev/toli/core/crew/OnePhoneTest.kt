@@ -256,6 +256,20 @@ class OnePhoneTest {
         assertEquals(1, a.events(job).all<JobEvent.ChecksReady>().size, "the checks were kept")
     }
 
+    @Test fun `after every check was taken out, try again writes new ones`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total") { "nothing" }); val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        for (c in listOf("c1", "c2", "c3", "c4")) { a.engine.dispute(job, c, "wrong"); delay(20) } // before a test run of what is left can pass
+        rig.until("every check dropped") { a.view(job).live.isEmpty() && a.view(job).over }
+        assertEquals("Every check was removed, so nothing can prove this app.", a.view(job).stopped)
+        a.engine.retry(job)
+        rig.until("checks again") { a.events(job).all<JobEvent.ChecksReady>().size == 2 }
+        assertTrue(a.view(job).live.isNotEmpty())
+        rig.ended(a, job)
+        assertTrue("Every check" !in a.view(job).stopped.orEmpty(), "${a.events(job).names()}")
+    }
+
     @Test fun `the budget ends a job`() = runTest {
         val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total") { "nothing useful" })
         val a = rig.phone("a", model, limits = Limits(calls = 5))

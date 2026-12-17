@@ -25,7 +25,7 @@ data class Race(
  * Everything known about a job, folded from its log and from nothing else.
  *
  * A second [JobEvent.Pinned] in the same log is a follow-up request. When it repeats the last request of a stopped job
- * it is a retry: checks and code stay, rounds and budget start again.
+ * it is a retry: checks and code stay, rounds and budget start again. When every check was taken out, a retry writes new ones.
  */
 data class JobView(
     val id: String,
@@ -89,7 +89,7 @@ data class JobView(
         return when (val ev = e.event) {
             is JobEvent.Pinned -> {
                 val again = v.copy(races = emptyList(), repaired = false, freshFrom = proofs.size, done = null, stopped = null, spent = Spent())
-                if (stopped != null && ev.hash == requests.last().hash) again
+                if (stopped != null && ev.hash == requests.last().hash) again.copy(checksReady = checksReady && live.isNotEmpty())
                 else again.copy(requests = requests + ev, checksReady = false, planned = false, built = false)
             }
             is JobEvent.ChecksReady -> v.copy(
