@@ -221,7 +221,9 @@ class CrewEngine(
      */
     private fun want(job: String, event: JobEvent) {
         val wish = LogEntry(job, -1, term, clock(), self, views[job]?.log?.last()?.hash.orEmpty(), event)
-        if (lead == self) grant(self, wish) else { pending += wish; post(lead, CrewMsg.Log(listOf(wish))) }
+        if (lead == self) return grant(self, wish)
+        if (event !is JobEvent.Stopped || views[job]?.over != true) pending += wish // Stopping a new test run leaves no trace in the log, so it is said once.
+        post(lead, CrewMsg.Log(listOf(wish)))
     }
 
     private fun grant(from: NodeId, wish: LogEntry) {
@@ -244,13 +246,22 @@ class CrewEngine(
         interrupt(wish.job)
     }
 
-    /** True when the log already holds what was asked for. */
-    private fun granted(wish: LogEntry, view: JobView) =
-        if (wish.event is JobEvent.Done) view.log.dropWhile { it.hash != wish.prev }.drop(1).any { it.event is JobEvent.Proved }
-        else view.log.any { it.at == wish.at && it.event == wish.event }
+    /** True when the log holds what was asked for, or went past it: a late second tap on "stop" must not stop the retry. */
+    private fun granted(wish: LogEntry, view: JobView): Boolean {
+        val since = if (wish.prev.isEmpty()) view.log.drop(1) else view.log.dropWhile { it.hash != wish.prev }.drop(1)
+        return view.log.any { it.at == wish.at && it.event == wish.event } || since.map { it.event }.any {
+            when (val w = wish.event) {
+                is JobEvent.Done -> it is JobEvent.Proved
+                is JobEvent.Stopped -> it is JobEvent.Stopped || it is JobEvent.Done || it is JobEvent.Pinned
+                is JobEvent.Pinned -> it is JobEvent.Pinned && it.hash == w.hash
+                is JobEvent.Disputed -> it is JobEvent.Disputed && it.checkId == w.checkId
+                else -> false
+            }
+        }
+    }
 
     private fun remind() {
-        pending.removeAll { it.event is JobEvent.Done && clock() - it.at > WISH_MS }
+        pending.removeAll { it.event !is JobEvent.Pinned && clock() - it.at > WISH_MS }
         pending.forEach { post(lead, CrewMsg.Log(listOf(it))) }
     }
 
@@ -871,9 +882,9 @@ class CrewEngine(
     }
 
     private fun checked(from: NodeId, m: CrewMsg.Checked, shot: ByteArray?) {
-        m.result.shot?.let { if (shot != null) keepBlob(shot, it) }
         val view = views[m.job] ?: return
         if (view.live.none { it.id == m.result.checkId } || (m.version !in proving && view.proofOf(m.version) != null)) return
+        m.result.shot?.let { if (shot != null) keepBlob(shot, it) }
         val before = partial[m.version]?.takeIf { it.first == from }?.second.orEmpty()
         partial[m.version] = from to before.filter { it.checkId != m.result.checkId } + m.result
         publish()

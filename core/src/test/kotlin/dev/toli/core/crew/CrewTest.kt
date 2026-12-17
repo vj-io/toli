@@ -404,6 +404,23 @@ class CrewTest {
         assertTrue(takeovers in 1 until runs, "$takeovers of $runs gaps led to a takeover")
     }
 
+    @Test fun `a stop that came too late does not stop the next round`() = runTest {
+        val rig = pair(ScriptModel("ma", msPerPiece = 400, answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = b.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        b.engine.stop(job); delay(3); b.engine.stop(job)
+        rig.until("stopped") { b.view(job).stopped != null }
+        rig.until("the model call ends at once", 50) { a.state.code == null }
+        b.engine.retry(job)
+        rig.done(job, "a", "b")
+        b.engine.stop(job)
+        delay(3_000)
+        b.engine.change(job, "Make it blue")
+        rig.until("changed") { a.view(job).requests.size == 2 && a.view(job).over }
+        assertEquals(JobPhase.DONE, a.view(job).phase)
+        assertEquals(1, a.events(job).count { it is JobEvent.Stopped })
+    }
+
     @Test fun `a copy that cannot be stored is fetched again`() = runTest {
         val rig = pair(ScriptModel("ma", answer = script())); val b = rig.phones.getValue("b"); var full = 2
         b.store.onAppend = { _, e -> if (e.event is JobEvent.Built && full-- > 0) error("No space left") }
