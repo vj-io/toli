@@ -258,6 +258,22 @@ class OnePhoneTest {
         rig.checkLogs("a")
     }
 
+    @Test fun `a job that lost its model service keeps its checks for retry`() = runTest {
+        val rig = Rig(this); var down = true; val ok = script()
+        val model = ScriptModel("m") { if (it.kind == Ask.BUILD && down) throw ModelError("No network.", retryable = true) else ok(it) }
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals("No network.", a.view(job).stopped)
+        assertEquals(3, model.asked.count { it.kind == Ask.BUILD })
+        val checks = a.view(job).live; val asked = model.asked.count { it.kind == Ask.CHECKS }
+        down = false
+        a.engine.retry(job)
+        rig.until("done") { a.view(job).phase == JobPhase.DONE }
+        assertEquals(checks, a.view(job).live)
+        assertEquals(asked, model.asked.count { it.kind == Ask.CHECKS })
+    }
+
     @Test fun `full storage halts the job without spending more, and retry goes on`() = runTest {
         val rig = Rig(this); val store = MemoryStore(); var full = true; val model = ScriptModel("m", answer = script())
         val a = rig.phone("a", model, store = store)

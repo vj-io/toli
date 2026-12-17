@@ -421,6 +421,34 @@ class CrewTest {
         assertEquals(1, a.events(job).count { it is JobEvent.Stopped })
     }
 
+    @Test fun `a wish that arrives twice is granted once`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val text = "Make it blue"
+        val wish = LogEntry(job, -1, 0, rig.now, "b", b.log(job).last().hash, JobEvent.Pinned(text, sha256(text), "en"))
+        repeat(2) { b.link.send("a", CrewMsg.Log(listOf(wish))) }
+        rig.until("changed") { a.view(job).requests.size == 2 && a.view(job).over }
+        assertEquals(2, a.events(job).count { it is JobEvent.Pinned })
+    }
+
+    @Test fun `two phones that finished the same job apart agree again`() = runTest {
+        val rig = Rig(this)
+        val a = rig.phone("a", ScriptModel("ma", msPerPiece = 1_500, answer = script()), 12_000)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        val b = rig.phone("b", ScriptModel("mb", msPerPiece = 1, answer = script()))
+        rig.net.connect("a", "b")
+        rig.until("b has the log") { b.log(job).size >= 3 }
+        rig.net.silent += setOf("a", "b")
+        rig.until("both are done") { a.view(job).over && b.view(job).over }
+        assertTrue(a.log(job) != b.log(job))
+        assertTrue(a.events(job).none { it is JobEvent.LeadChanged || it is JobEvent.Proved && it.proof.by != "a" })
+        rig.net.silent.clear()
+        rig.until("they agree", 30_000) { a.log(job) == b.log(job) }
+        assertEquals(1, a.events(job).count { it is JobEvent.Done })
+    }
+
     @Test fun `a copy that cannot be stored is fetched again`() = runTest {
         val rig = pair(ScriptModel("ma", answer = script())); val b = rig.phones.getValue("b"); var full = 2
         b.store.onAppend = { _, e -> if (e.event is JobEvent.Built && full-- > 0) error("No space left") }
