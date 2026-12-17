@@ -1,0 +1,150 @@
+package dev.toli.core.job
+
+import dev.toli.core.crew.Crew
+import dev.toli.core.crew.NodeStatus
+import dev.toli.core.crew.Role
+import dev.toli.core.crew.assignRoles
+import dev.toli.core.sha256
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private fun status(id: String, brain: String? = "m") = NodeStatus(id, id, "X", 8_000, 4_000, 80, false, 0, brain = brain)
+private fun crew(vararg phones: NodeStatus): Crew = assignRoles(phones.toList()).let { roles ->
+    Crew(roles.entries.first { Role.LEAD in it.value }.key, roles, phones.associateBy { it.node })
+}
+
+class JobLogTest {
+    private val c1 = Check("c1", "one", steps = listOf(Step.ExpectVisible("a")))
+    private val c2 = Check("c2", "two", steps = listOf(Step.ExpectVisible("b")))
+    private fun app(text: String) = AppBundle(mapOf("index.html" to text))
+    private val v0 = app("zero")
+
+    private fun pinned(text: String = "make it") = JobEvent.Pinned(text, sha256(text))
+    private fun checks(vararg c: Check) = JobEvent.ChecksReady("a", emptyList(), c.toList(), "m", 1)
+    private fun built(b: AppBundle, round: Int = 0, lane: Int = 0) = JobEvent.Built(b.hash, b, "a", "", "m", 1, round, lane)
+    private fun proof(b: AppBundle, vararg ok: Pair<String, Boolean>, errors: List<String> = emptyList()) =
+        JobEvent.Proved(Proof(b.hash, "a", "X", ok.map { CheckResult(it.first, it.second) }, Metrics(1), errors))
+    private fun JobView.next(ev: JobEvent, term: Int = 0, node: String = "a") = LogEntry(id, log.size, term, 5, node, log.lastOrNull()?.hash ?: genesis(id), ev)
+    private fun JobView.add(vararg events: JobEvent) = events.fold(this) { v, ev -> v.next(ev).let { e -> assertNull(v.refuses(e), "$ev"); v + e } }
+    private val start = JobView("j1")
+    private val ready = start.add(pinned(), checks(c1, c2))
+
+    @Test fun `Done is refused without a passing proof of that version and every live check`() {
+        val both = arrayOf("c1" to true, "c2" to true)
+        fun refusal(v: JobView, b: AppBundle = v0) = v.refuses(v.next(JobEvent.Done(b.hash)))
+        assertNotNull(refusal(start.add(pinned())))
+        assertNotNull(refusal(ready))
+        val code = ready.add(built(v0))
+        assertNotNull(refusal(code), "no proof")
+        assertNotNull(refusal(code.add(proof(v0, "c1" to true))), "one check is missing")
+        assertNotNull(refusal(code.add(proof(v0, "c1" to true, "c2" to false))), "one check failed")
+        assertNotNull(refusal(code.add(proof(v0, *both, errors = listOf("boom")))), "console error")
+        assertNotNull(refusal(code.add(proof(v0, *both), built(app("repaired")))), "the proof is for the version before")
+        assertNotNull(refusal(code.add(proof(v0, *both)), app("other")), "another version")
+        assertNull(refusal(code.add(proof(v0, *both))), "this one is proven")
+        val changed = code.add(proof(v0, *both), JobEvent.Done(v0.hash), pinned("now blue"))
+        assertNotNull(refusal(changed), "an old proof does not cover a new request")
+        assertNull(refusal(code.add(JobEvent.Disputed("c2", "wrong", "a"), proof(v0, "c1" to true))), "a disputed check no longer counts")
+        assertNotNull(refusal(code.add(JobEvent.Disputed("c1", "", "a"), JobEvent.Disputed("c2", "", "a"))), "no checks, no proof")
+    }
+
+    @Test fun `forged or misplaced entries are refused`() {
+        val good = ready.next(built(v0))
+        assertNull(ready.refuses(good))
+        val bad = mapOf(
+            "sequence" to good.copy(seq = 5), "chain" to good.copy(prev = sha256("x")), "job" to good.copy(job = "j2"),
+            "second Lead in the term" to good.copy(node = "b"),
+            "hash of the files" to ready.next(built(v0).copy(version = sha256("x"))),
+            "file name" to ready.next(built(AppBundle(v0.files + ("../evil.js" to "")))), "hidden file" to ready.next(built(AppBundle(v0.files + (".." to "")))),
+            "no page" to ready.next(built(AppBundle(mapOf("app.js" to "1")))), "size" to ready.next(built(app("क".repeat(70_000)))),
+            "checks twice" to ready.next(checks(c1)), "race before code" to ready.next(JobEvent.RaceStarted(1, v0.hash, listOf(Lane(0, "a", "s")))),
+            "unknown check" to ready.next(JobEvent.Disputed("c9", "", "a")), "huge text" to ready.next(JobEvent.Stopped("x".repeat(200_000))),
+        )
+        bad.forEach { (name, e) -> assertNotNull(ready.refuses(e), name) }
+        assertNotNull(ready.refuses(good.copy(term = -1)))
+        assertNotNull((ready + ready.next(JobEvent.LeadChanged("a", "b", ""), 3, "b")).let { it.refuses(it.next(built(v0), 2, "a")) }, "old term")
+        assertNotNull(start.refuses(start.next(checks(c1))), "a job starts with its request")
+        assertNotNull(start.refuses(start.next(pinned().copy(hash = sha256("other")))))
+        assertNotNull(JobView("../x").let { it.refuses(it.next(pinned())) })
+        assertNotNull(start.add(pinned()).let { it.refuses(it.next(built(v0))) }, "code before checks")
+        val ended = ready.add(JobEvent.Stopped("x"))
+        assertNotNull(ended.refuses(ended.next(built(v0))))
+    }
+
+    @Test fun `a check that caught a bug becomes a regression check`() {
+        val v = ready.add(built(v0), proof(v0, "c1" to true, "c2" to false))
+        assertEquals(listOf("request", "regression"), v.checks.map { it.source })
+    }
+
+    private val solo = crew(status("a"))
+
+    @Test fun `the order of a job`() {
+        assertEquals(Next.WriteChecks("a"), nextStep(start.add(pinned()), solo))
+        assertEquals(Next.Build, nextStep(ready, solo))
+        val code = ready.add(built(v0))
+        assertEquals(Next.Prove(v0.hash, "a", "a"), nextStep(code, solo))
+        val v1 = app("one")
+        assertEquals(Next.Prove(v1.hash, "a", null), nextStep(code.add(built(v1)), solo), "one self-repair only")
+        assertEquals(Next.Finish(v0.hash), nextStep(code.add(proof(v0, "c1" to true, "c2" to true)), solo))
+        val failed = code.add(proof(v0, "c1" to true, "c2" to false))
+        val race = assertIs<Next.StartRace>(nextStep(failed, solo))
+        assertEquals(listOf(0 to "a", 1 to "a"), race.lanes.map { it.lane to it.node })
+        assertEquals(2, race.lanes.distinctBy { it.strategy }.size)
+        assertEquals(Next.Nothing, nextStep(failed.add(JobEvent.Stopped("x")), solo))
+        assertIs<Next.Prove>(nextStep(failed.add(JobEvent.Disputed("c2", "", "a")), solo), "without the disputed check the old verdict no longer fits")
+    }
+
+    private val lanes = listOf(Lane(0, "a", "s"), Lane(1, "b", "t"))
+    private val raced = ready.add(built(v0), proof(v0, "c1" to true, "c2" to false), JobEvent.RaceStarted(1, v0.hash, lanes))
+
+    @Test fun `the smaller of two passing fixes is kept`() {
+        val big = app("zero\n" + "more\n".repeat(50)); val small = app("zero\nfix")
+        val v = raced.add(built(big, 1, 0), built(small, 1, 1), proof(big, "c1" to true, "c2" to true), proof(small, "c1" to true, "c2" to true))
+        assertEquals(Next.Keep(JobEvent.FixKept(1, small.hash, 1, "b")), nextStep(v, solo))
+    }
+
+    @Test fun `without a winner the race goes on from the best candidate`() {
+        val worse = app("worse"); val same = app("same")
+        val v = raced.add(built(worse, 1, 0), built(same, 1, 1), proof(worse, "c1" to false, "c2" to false), proof(same, "c1" to false, "c2" to true))
+        assertEquals(Next.Keep(JobEvent.FixKept(1, same.hash, 1, "b")), nextStep(v, solo))
+        val none = raced.add(built(worse, 1, 0), built(app("bad"), 1, 1), proof(worse, "c1" to false, "c2" to false), proof(app("bad"), "c1" to false, "c2" to false))
+        assertEquals(Next.Keep(JobEvent.FixKept(1, v0.hash, -1, "a")), nextStep(none, solo), "both are worse than before")
+    }
+
+    @Test fun `three rounds, then it stops, and a retry gets three more`() {
+        var v = ready.add(built(v0), proof(v0, "c1" to true, "c2" to false))
+        for (round in 1..3) {
+            val b = app("try $round")
+            val race = assertIs<Next.StartRace>(nextStep(v, solo))
+            assertEquals(round, race.round)
+            v = v.add(JobEvent.RaceStarted(round, v.current!!, race.lanes.take(1)), built(b, round, 0), proof(b, "c1" to true, "c2" to false))
+            v = v.add(assertIs<Next.Keep>(nextStep(v, solo)).kept)
+        }
+        assertIs<Next.Stop>(nextStep(v, solo))
+        v = v.add(JobEvent.Stopped("no"), pinned())
+        assertTrue(v.checksReady && v.built)
+        assertEquals(1, v.requests.size)
+        assertIs<Next.Prove>(nextStep(v, solo))
+    }
+
+    @Test fun `budget and missing models`() {
+        assertIs<Next.Stop>(nextStep(ready, solo, Limits(calls = 2)))
+        assertIs<Next.Stop>(nextStep(ready, solo, Limits(), Spent(1, 200_000)))
+        val code = ready.add(built(v0))
+        assertIs<Next.Prove>(nextStep(code, solo, Limits(calls = 3)), "testing needs no model")
+        val dull = crew(status("a", null), status("b", null))
+        assertEquals(Next.Wait(NO_MODEL), nextStep(ready, dull))
+        assertIs<Next.Prove>(nextStep(code, dull))
+        assertEquals(Next.Wait(NO_MODEL), nextStep(code.add(proof(v0, "c1" to false, "c2" to true)), dull))
+    }
+
+    @Test fun `lanes go to the phones that can think, three at most`() {
+        assertEquals(listOf("a", "b"), lanes(crew(status("a"), status("b", null)), 1).map { it.node }, "b borrows the Lead's model")
+        assertEquals(3, lanes(crew(status("a"), status("b"), status("c"), status("d")), 1).size)
+        assertEquals(listOf("b", "b"), lanes(crew(status("a").copy(thermal = 3), status("b")), 1).map { it.node }.let { l -> if (l.size == 1) l + l else l }, "a hot phone rests")
+    }
+}

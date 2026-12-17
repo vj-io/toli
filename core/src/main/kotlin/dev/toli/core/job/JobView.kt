@@ -1,0 +1,120 @@
+package dev.toli.core.job
+
+import dev.toli.core.Hash
+
+enum class JobPhase { CHECKS, PLAN, BUILD, PROVE, FIX, DONE, STOPPED }
+
+/** Model work for the current request. Log events carry no token counts, so tokens read back from a log are an estimate. */
+data class Spent(val calls: Int = 0, val tokens: Int = 0) {
+    fun add(calls: Int, tokens: Int) = Spent(this.calls + calls, this.tokens + tokens)
+}
+
+/** Rough token count of a text: four characters each. */
+fun tokensIn(text: String): Int = (text.length + 3) / 4
+
+data class Race(
+    val round: Int,
+    val from: Hash,
+    val lanes: List<Lane>,
+    val built: Map<Int, JobEvent.Built> = emptyMap(),
+    val proofs: Map<Int, Proof> = emptyMap(),
+    val kept: JobEvent.FixKept? = null,
+)
+
+/**
+ * Everything known about a job, folded from its log and from nothing else.
+ *
+ * A second [JobEvent.Pinned] in the same log is a follow-up request. When it repeats the last request of a stopped job
+ * it is a retry: checks and code stay, rounds and budget start again.
+ */
+data class JobView(
+    val id: String,
+    val log: List<LogEntry> = emptyList(),
+    val requests: List<JobEvent.Pinned> = emptyList(),
+    val ui: List<UiId> = emptyList(),
+    val checks: List<Check> = emptyList(),
+    val disputed: Set<String> = emptySet(),
+    val title: String = "",
+    val plan: List<String> = emptyList(),
+    val versions: Map<Hash, AppBundle> = emptyMap(),
+    val current: Hash? = null,
+    val checksReady: Boolean = false,
+    val planned: Boolean = false,
+    val built: Boolean = false,
+    /** The one self-repair after a start-up error has been used. It shows in the log as a second build of round 0. */
+    val repaired: Boolean = false,
+    val races: List<Race> = emptyList(),
+    val proofs: List<Proof> = emptyList(),
+    /** Index of the first proof that belongs to the current request or retry. */
+    val freshFrom: Int = 0,
+    val done: Hash? = null,
+    val stopped: String? = null,
+    val spent: Spent = Spent(),
+) {
+    val request: String get() = requests.lastOrNull()?.request.orEmpty()
+    val lang: String get() = requests.lastOrNull()?.lang ?: "en"
+    val over: Boolean get() = done != null || stopped != null
+    val live: List<Check> get() = checks.filter { it.id !in disputed }
+    val race: Race? get() = races.lastOrNull()?.takeIf { it.kept == null }
+    val bundle: AppBundle? get() = current?.let { versions[it] }
+    val startedAt: Long get() = log.firstOrNull()?.at ?: 0
+    val endedAt: Long? get() = log.lastOrNull { it.event is JobEvent.Done || it.event is JobEvent.Stopped }?.at?.takeIf { over }
+
+    val phase: JobPhase get() = when {
+        done != null -> JobPhase.DONE
+        stopped != null -> JobPhase.STOPPED
+        !checksReady -> JobPhase.CHECKS
+        !built -> if (planned) JobPhase.BUILD else JobPhase.PLAN
+        races.isNotEmpty() || current?.let { proofOf(it) } != null -> JobPhase.FIX
+        else -> JobPhase.PROVE
+    }
+
+    /** The newest verdict on [version] that tested exactly the live checks. */
+    fun proofOf(version: Hash): Proof? {
+        val ids = live.mapTo(HashSet()) { it.id }
+        return proofs.drop(freshFrom).lastOrNull { p -> p.version == version && p.results.mapTo(HashSet()) { it.checkId } == ids }
+    }
+
+    /** True when the log proves [version]: a passing proof of that exact version that covers every live check. */
+    fun isProven(version: Hash): Boolean {
+        val ids = live.map { it.id }
+        return checksReady && built && version == current && ids.isNotEmpty() &&
+            proofs.drop(freshFrom).any { p -> p.version == version && p.pass && p.results.mapTo(HashSet()) { it.checkId }.containsAll(ids) }
+    }
+
+    operator fun plus(e: LogEntry): JobView {
+        val v = copy(log = log + e)
+        return when (val ev = e.event) {
+            is JobEvent.Pinned -> {
+                val again = v.copy(races = emptyList(), repaired = false, freshFrom = proofs.size, done = null, stopped = null, spent = Spent())
+                if (stopped != null && ev.hash == requests.last().hash) again
+                else again.copy(requests = requests + ev, checksReady = false, planned = false, built = false)
+            }
+            is JobEvent.ChecksReady -> v.copy(
+                ui = ev.ui, checks = ev.checks, checksReady = true,
+                spent = spent.add(2, ev.checks.sumOf { c -> tokensIn(c.toString()) }),
+            )
+            is JobEvent.Planned -> v.copy(title = ev.title, plan = ev.steps, planned = true)
+            is JobEvent.Built -> {
+                val w = v.copy(versions = versions + (ev.version to ev.bundle), spent = spent.add(1, ev.bundle.files.values.sumOf(::tokensIn)))
+                if (ev.round == 0) w.copy(current = ev.version, built = true, repaired = built)
+                else w.withRace { it.copy(built = it.built + (ev.lane to ev)) }
+            }
+            is JobEvent.Proved -> {
+                val caught = ev.proof.results.filterNot { it.pass }.mapTo(HashSet()) { it.checkId }
+                v.copy(
+                    proofs = proofs + ev.proof,
+                    checks = checks.map { if (it.id in caught) it.copy(source = "regression") else it },
+                ).withRace { r -> r.copy(proofs = r.proofs + r.built.filterValues { it.version == ev.proof.version }.mapValues { ev.proof }) }
+            }
+            is JobEvent.RaceStarted -> v.copy(races = races + Race(ev.round, ev.from, ev.lanes))
+            is JobEvent.FixKept -> v.withRace { it.copy(kept = ev) }.copy(current = ev.version)
+            is JobEvent.Disputed -> v.copy(disputed = disputed + ev.checkId, stopped = null)
+            is JobEvent.LeadChanged -> v
+            is JobEvent.Done -> v.copy(done = ev.version)
+            is JobEvent.Stopped -> v.copy(stopped = ev.why)
+        }
+    }
+
+    private fun withRace(change: (Race) -> Race) = if (race == null) this else copy(races = races.dropLast(1) + change(races.last()))
+}

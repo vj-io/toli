@@ -1,0 +1,91 @@
+package dev.toli.core.job
+
+import dev.toli.core.Hash
+import dev.toli.core.ToliJson
+import dev.toli.core.sha256
+
+const val MAX_ROUNDS = 3
+const val MAX_LANES = 3
+const val MAX_REQUEST = 4_000
+const val MAX_BUNDLE_BYTES = 200_000
+private const val MAX_FILES = 20
+private const val MAX_EVENT_CHARS = 128_000
+private val jobId = Regex("[a-z0-9-]{1,40}")
+private val fileName = Regex("[a-z0-9._-]+")
+
+/** What the first entry of a log points back to. Binds the chain to its job. */
+fun genesis(job: String): Hash = sha256(job)
+
+/** Null when the bundle may be stored and run. */
+fun AppBundle.problem(): String? = when {
+    "index.html" !in files -> "index.html is missing"
+    files.size > MAX_FILES -> "more than $MAX_FILES files"
+    files.keys.any { !fileName.matches(it) || it.length > 64 || it.startsWith(".") } -> "a file name is not allowed"
+    files.values.sumOf { it.encodeToByteArray().size } > MAX_BUNDLE_BYTES -> "the app is larger than ${MAX_BUNDLE_BYTES / 1000} KB"
+    else -> null
+}
+
+/**
+ * The only gate into a job log. Entries written here and entries received from other phones both pass it.
+ * Null means [e] may follow; otherwise the reason it may not.
+ */
+fun JobView.refuses(e: LogEntry): String? {
+    val last = log.lastOrNull()
+    return when {
+        e.job != id || !jobId.matches(id) -> "wrong job"
+        e.seq != log.size -> "entry ${e.seq} cannot follow ${log.size - 1}"
+        e.prev != (last?.hash ?: genesis(id)) -> "the chain is broken"
+        e.term < (last?.term ?: 0) -> "the term is old"
+        last != null && e.term == last.term && e.node != last.node -> "two Leads in one term"
+        last == null && e.event !is JobEvent.Pinned -> "a job starts with its request"
+        else -> refuses(e.event, e.node)
+    }
+}
+
+private fun JobView.refuses(ev: JobEvent, author: String): String? {
+    fun unless(ok: Boolean, why: String) = if (ok) null else why
+    if (ev !is JobEvent.Built && ToliJson.encodeToString(JobEvent.serializer(), ev).length > MAX_EVENT_CHARS) return "the entry is too large"
+    if (over && ev !is JobEvent.Pinned && !(ev is JobEvent.Disputed && done == null)) return "the job has ended"
+    return when (ev) {
+        is JobEvent.Pinned -> unless(
+            ev.request.isNotBlank() && ev.request.length <= MAX_REQUEST && ev.lang.length <= 35 && ev.hash == sha256(ev.request),
+            "the request does not match its hash",
+        )
+        is JobEvent.ChecksReady -> unless(
+            !checksReady && ev.checks.isNotEmpty() && ev.checks.size <= 40 && ev.ui.size <= 100 &&
+                ev.checks.distinctBy { it.id }.size == ev.checks.size && ev.checks.all { it.steps.size in 1..40 },
+            "the checks are not usable",
+        )
+        is JobEvent.Planned -> unless(checksReady && !built, "a plan comes after the checks and before the code")
+        is JobEvent.Built -> when {
+            !checksReady -> "code before checks"
+            ev.version != ev.bundle.hash -> "the version does not match the files"
+            ev.note.length > 2_000 || ev.model.length > 200 -> "the entry is too large"
+            ev.round == 0 -> unless(races.isEmpty() && !repaired, "round 0 is finished")
+            else -> race.let { r -> unless(r != null && r.round == ev.round && r.lanes.any { it.lane == ev.lane } && ev.lane !in r.built, "no such lane") }
+        } ?: ev.bundle.problem()
+        is JobEvent.Proved -> unless(ev.proof.version in versions && ev.proof.results.isNotEmpty(), "a proof of an unknown version")
+        is JobEvent.RaceStarted -> unless(
+            built && race == null && ev.round == races.size + 1 && ev.round <= MAX_ROUNDS && ev.from == current &&
+                ev.lanes.size in 1..MAX_LANES && ev.lanes.distinctBy { it.lane }.size == ev.lanes.size,
+            "no race can start here",
+        )
+        is JobEvent.FixKept -> race.let { r ->
+            unless(r != null && r.round == ev.round && (ev.version == r.from || r.built[ev.lane]?.version == ev.version), "no such candidate")
+        }
+        is JobEvent.Disputed -> unless(live.any { it.id == ev.checkId }, "no such check")
+        is JobEvent.LeadChanged -> unless(author == ev.to || author == ev.from, "only a Lead changes the Lead")
+        is JobEvent.Done -> unless(isProven(ev.version), "no proof covers this version")
+        is JobEvent.Stopped -> null
+    }
+}
+
+/** Adds [entries] in order, or returns the reason the first bad one is refused. */
+fun JobView.extend(entries: List<LogEntry>): Result<JobView> {
+    var v = this
+    for (e in entries) {
+        v.refuses(e)?.let { return Result.failure(IllegalArgumentException(it)) }
+        v += e
+    }
+    return Result.success(v)
+}

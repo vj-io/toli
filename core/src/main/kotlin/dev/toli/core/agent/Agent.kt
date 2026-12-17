@@ -1,0 +1,145 @@
+package dev.toli.core.agent
+
+import dev.toli.core.job.AppBundle
+import dev.toli.core.job.Check
+import dev.toli.core.job.CheckResult
+import dev.toli.core.job.Step
+import dev.toli.core.job.UiId
+import dev.toli.core.job.problem
+import dev.toli.core.job.tokensIn
+import dev.toli.core.model.ModelClient
+import dev.toli.core.model.ModelDelta
+import dev.toli.core.model.ModelMessage
+import dev.toli.core.model.ModelRequest
+import dev.toli.core.prove.choose
+import dev.toli.core.prove.shortcomings
+import kotlinx.coroutines.flow.flowOn
+import kotlin.coroutines.CoroutineContext
+import kotlin.math.abs
+
+/** The model answered, but not with something usable. The message is in plain words. */
+class AgentFailure(message: String) : Exception(message)
+
+class ChecksDraft(val ui: List<UiId>, val checks: List<Check>, val drop: Set<String>)
+class AppDraft(val title: String, val plan: List<String>, val note: String, val bundle: AppBundle)
+
+/**
+ * Turns a model into checks, apps and fixes. One instance serves one task and shares no conversation with any other.
+ * [onSpent] hears of every call, finished or not: calls, output tokens.
+ */
+class Agent(private val model: ModelClient, private val io: CoroutineContext, private val onSpent: (Int, Int) -> Unit) {
+
+    suspend fun writeChecks(requests: List<String>, oldUi: List<UiId>, oldChecks: List<Check>): ChecksDraft {
+        val request = if (oldChecks.isEmpty()) requests.joinToString("\n") else requests.last()
+        val atLeast = if (oldChecks.isEmpty()) 4 else 1
+        val question = ModelMessage("user", Prompts.checks(requests, oldUi, oldChecks))
+        val first = ask(Prompts.CHECKS, listOf(question), json = true)
+        var read = readChecks(first.text, oldUi)
+        val problems = shortcomings(request, read.checks, atLeast)
+        if (problems.isNotEmpty()) {
+            val again = listOf(question, ModelMessage("assistant", first.text), ModelMessage("user", Prompts.repairChecks(read.dropped + problems)))
+            val second = readChecks(ask(Prompts.CHECKS, again, json = true).text, oldUi)
+            if (shortcomings(request, second.checks, atLeast).size <= problems.size && second.checks.isNotEmpty()) read = second
+        }
+        val checks = recompute(requests, read.ui, choose(request, read.checks, atLeast, if (oldChecks.isEmpty()) 8 else 5))
+        if (checks.isEmpty()) throw AgentFailure("The model could not write checks for this request. Say it again with more detail.")
+        return ChecksDraft(read.ui, checks, read.drop)
+    }
+
+    /** Has every expected number worked out a second time, without showing the first answer. */
+    private suspend fun recompute(requests: List<String>, ui: List<UiId>, checks: List<Check>): List<Check> {
+        val purposes = ui.associate { it.id to it.purpose }
+        val items = checks.flatMap { c -> c.steps.withIndex().filter { it.value is Step.ExpectNumber }.map { (i, s) -> Triple(c, i, purposes[(s as Step.ExpectNumber).target.substringBefore('#')].orEmpty()) } }
+        if (items.isEmpty()) return checks
+        val answers = readAnswers(ask(Prompts.RECOMPUTE, listOf(ModelMessage("user", Prompts.recompute(requests, items))), json = true).text)
+        val fixed = checks.associateBy { it.id }.toMutableMap<String, Check?>()
+        items.forEachIndexed { i, (check, index, _) ->
+            val answer = answers[i + 1] ?: return@forEachIndexed
+            val now = fixed[check.id] ?: return@forEachIndexed
+            val step = now.steps[index] as Step.ExpectNumber
+            fixed[check.id] = when (val value = settle(step, answer)) {
+                null -> null
+                step.value -> now
+                else -> now.copy(steps = now.steps.toMutableList().also { it[index] = step.copy(value = value) })
+            }
+        }
+        return checks.mapNotNull { fixed[it.id] }
+    }
+
+    /**
+     * Writes the first version, or changes [base]. [onReply] sees the reply grow.
+     * Nothing here may ever see a check: the Lead builds from the request and the element list alone.
+     */
+    suspend fun build(requests: List<String>, lang: String, ui: List<UiId>, base: AppBundle?, onReply: (ReplyReader) -> Unit): AppDraft =
+        write(if (base == null) Prompts.BUILD else Prompts.CHANGE, Prompts.build(requests, lang, ui, base), base, 0.2, onReply)
+
+    suspend fun fix(
+        requests: List<String>, lang: String, ui: List<UiId>, app: AppBundle,
+        failed: List<Pair<Check, CheckResult>>, consoleErrors: List<String>, strategy: String, onReply: (ReplyReader) -> Unit = {},
+    ): AppDraft = write(Prompts.FIX, Prompts.fix(requests, lang, ui, app, failed, consoleErrors, strategy), app, 0.4, onReply)
+
+    private suspend fun write(system: String, question: String, base: AppBundle?, temperature: Double, onReply: (ReplyReader) -> Unit): AppDraft {
+        val user = ModelMessage("user", question)
+        val reader = ReplyReader()
+        val answer = ask(system, listOf(user), temperature) { reader.feed(it); onReply(reader) }
+        reader.finish()
+        if (answer.cutOff && !reader.ended) throw AgentFailure("The app is too long for this model.")
+        if (reader.files.isEmpty()) throw AgentFailure("The model did not write any files.")
+        var patched = applyReply(base, reader.files)
+        if (patched.unmatched.isNotEmpty()) {
+            val more = ReplyReader()
+            ask(system, listOf(user, ModelMessage("assistant", answer.text), ModelMessage("user", Prompts.wholeFiles(patched.unmatched))), temperature) { more.feed(it); onReply(more) }
+            patched = applyReply(patched.bundle, more.finish().files.filterKeys { it in patched.unmatched })
+        }
+        patched.bundle.problem()?.let { throw AgentFailure("The model's app cannot be used: $it.") }
+        if (patched.bundle.hash == base?.hash) throw AgentFailure("The model changed nothing.")
+        return AppDraft(reader.title, reader.plan.toList(), reader.note, patched.bundle)
+    }
+
+    private class Answer(val text: String, val cutOff: Boolean)
+
+    private suspend fun ask(system: String, messages: List<ModelMessage>, temperature: Double = 0.1, json: Boolean = false, onText: (String) -> Unit = {}): Answer {
+        val text = StringBuilder()
+        var turn = messages
+        var cutOff = false
+        for (attempt in 0..if (json) 0 else MAX_CONTINUED) {
+            val part = StringBuilder()
+            var end: ModelDelta.End? = null
+            try {
+                model.stream(ModelRequest(system, turn, temperature, if (json) 6_000 else 16_000, json)).flowOn(io).collect {
+                    when (it) {
+                        is ModelDelta.Text -> { part.append(it.text); onText(it.text) }
+                        is ModelDelta.End -> end = it
+                    }
+                }
+            } finally {
+                onSpent(1, end?.outputTokens ?: tokensIn(part.toString()))
+            }
+            text.append(part)
+            cutOff = end?.cutOff == true
+            if (!cutOff || part.isEmpty()) break
+            turn = messages + ModelMessage("assistant", text.toString()) + ModelMessage("user", Prompts.CONTINUE)
+        }
+        return Answer(text.toString(), cutOff)
+    }
+
+    private companion object { const val MAX_CONTINUED = 2 }
+}
+
+internal class Recomputed(val calc: Double?, val value: Double?)
+
+internal fun readAnswers(reply: String): Map<Int, Recomputed> = readNumbered(reply).mapValues { (_, o) -> Recomputed(o.first?.let(::calculate), o.second?.let(::calculate)) }
+
+/**
+ * The number to expect after the second opinion. The calculation counts, not the answer a model wrote beside it.
+ * Null when the second opinion disagrees with the first and with itself, so nobody knows the right value.
+ */
+internal fun settle(step: Step.ExpectNumber, second: Recomputed): Double? {
+    fun same(a: Double?, b: Double?) = a != null && b != null && abs(a - b) <= maxOf(step.tolerance, 0.01)
+    return when {
+        same(second.calc, step.value) || same(second.value, step.value) -> step.value
+        second.calc == null && second.value == null -> step.value
+        same(second.calc, second.value) -> second.calc
+        else -> null
+    }
+}
