@@ -610,17 +610,26 @@ class CrewTest {
         assertEquals(listOf("Proved", "Done"), a.events(job).names().drop(4))
     }
 
-    @Test fun `the Lead lends its model to two at once and no more`() = runTest {
+    @Test fun `the Lead lends its model only for its own work, to two at once and no more`() = runTest {
         val model = ScriptModel("ma", msPerPiece = 1_000) { "x".repeat(400) }
         val rig = pair(model)
         val answers = ArrayList<CrewMsg>()
         val b = rig.phones.getValue("b")
         backgroundScope.launchCollect(b.link) { answers += it }
         delay(10)
-        repeat(3) { b.link.send("a", CrewMsg.Think("t$it", "s", listOf(ModelMessage("user", "hi")), 0.0, 10, false)) }
-        rig.until("answers") { answers.filterIsInstance<CrewMsg.Thought>().size == 3 }
-        val (good, refused) = answers.filterIsInstance<CrewMsg.Thought>().partition { it.error == null }
-        assertEquals(listOf("t2"), refused.map { it.re })
-        assertEquals(2, good.size); assertEquals(2, model.asked.size)
+        suspend fun think(id: String, text: String = "hi") = b.link.send("a", CrewMsg.Think(id, "s", listOf(ModelMessage("user", text)), 0.0, 10, false))
+        fun thoughts() = answers.filterIsInstance<CrewMsg.Thought>()
+        think("idle")
+        rig.until("idle answered") { thoughts().any { it.re == "idle" } }
+        assertNotNull(thoughts().single().error, "no work from the Lead, no model")
+        assertEquals(0, model.asked.size)
+        rig.phones.getValue("a").engine.ask(REQUEST, "en") // b writes the checks with a's model
+        rig.until("b thinks") { model.asked.size == 1 }
+        think("big", "y".repeat(1_000_000))
+        repeat(2) { think("t$it") }
+        rig.until("answers") { thoughts().size == 4 }
+        assertEquals(setOf("idle", "big", "t1"), thoughts().filter { it.error != null }.map { it.re }.toSet(), "b's own question holds one of the two places")
+        assertEquals(listOf("t0"), thoughts().filter { it.error == null }.map { it.re })
+        assertTrue(model.asked.none { it.messages.any { m -> m.text.length > 100_000 } })
     }
 }

@@ -14,6 +14,7 @@ import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobView
 import dev.toli.core.job.Lane
 import dev.toli.core.job.Limits
+import dev.toli.core.job.MAX_BUNDLE_BYTES
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.LogStore
 import dev.toli.core.job.MAX_REQUEST
@@ -145,6 +146,8 @@ class CrewEngine(
     // Working
     private val running = HashMap<String, Pair<NodeId, Job>>()
     private var lent = 0
+    /** Open requests from this Lead that another phone may answer with the Lead's model, per phone. Only these phones may borrow it. */
+    private val lending = HashMap<NodeId, Int>()
     private val screen = Mutex()
     private var showJob: Job? = null
     private var showing: Shown? = null
@@ -796,7 +799,9 @@ class CrewEngine(
     private suspend fun call(to: NodeId, req: CrewMsg.Request, timeoutMs: Long): Pair<CrewMsg.Reply, ByteArray?> {
         if (to == self) return serve(self, req)
         if (!present(to)) throw PeerGone(to)
-        return supervisorScope {
+        val lends = req is CrewMsg.WriteChecks || req is CrewMsg.TryFix
+        if (lends) lending[to] = (lending[to] ?: 0) + 1
+        try { return supervisorScope {
             val asked = async { flush(to); link.ask(to, req, null, timeoutMs) }
             val watch = launch { while (present(to)) delay(beatMs); asked.cancel() }
             val answer = attempt(alsoCancelled = true) { asked.await() } // The link tells the other phone when we stop waiting.
@@ -804,7 +809,7 @@ class CrewEngine(
             currentCoroutineContext().ensureActive()
             val got = answer.getOrElse { throw PeerGone(to) } // Gone, silent or too slow. Either way this step goes to another phone.
             (got.msg as? CrewMsg.Reply ?: throw WorkerFailed(to, "an unexpected answer")) to got.blob
-        }
+        } } finally { if (lends) lending.compute(to) { _, n -> n?.minus(1)?.takeIf { it > 0 } } }
     }
 
     private fun work(from: NodeId, req: CrewMsg.Request) {
@@ -871,6 +876,8 @@ class CrewEngine(
                 }
             }
             is CrewMsg.Think -> {
+                if (from !in lending) throw AgentFailure("This phone has no work from the Lead that needs a model.")
+                if (req.system.length + req.messages.sumOf { it.text.length } > MAX_THINK) throw AgentFailure("The question is too long.")
                 if (lent >= MAX_LENT) throw AgentFailure("The Lead's model is busy.")
                 val model = myModel() ?: throw AgentFailure(NO_MODEL)
                 lent++
@@ -968,6 +975,8 @@ class CrewEngine(
         const val WISH_MS = 60_000L
         const val MAX_TRIES = 3
         const val MAX_LENT = 2
+        /** Characters in one borrowed question. The largest app, a reply about as long and the instructions fit with room to spare. */
+        const val MAX_THINK = 4 * MAX_BUNDLE_BYTES
         const val MAX_BLOB = 4_000_000
         const val MAX_PART = 1_000_000
         /**
