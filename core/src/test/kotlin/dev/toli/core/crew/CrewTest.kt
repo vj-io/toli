@@ -644,8 +644,11 @@ class CrewTest {
         assertTrue(a.log("evil").isEmpty()); assertEquals("a", a.state.lead)
         val job = a.engine.ask(REQUEST, "en")
         rig.done(job, "a")
+    }
 
-        // A phone that took such an entry before this check existed drops it when it starts.
+    @Test fun `a phone that took a term far ahead before the limit existed drops it when it starts`() = runTest {
+        val rig = Rig(this)
+        val hello = JobEvent.Pinned("hello", sha256("hello"))
         val store = MemoryStore()
         store.append("evil", listOf(LogEntry("evil", 0, MAX_TERM, 1, "e", genesis("evil"), hello)))
         val b = rig.phone("b", ScriptModel("mb", answer = script()), 8_000, store)
@@ -685,6 +688,7 @@ class CrewTest {
         rig.phones.getValue("a").engine.ask(REQUEST, "en") // b writes the checks with a's model
         rig.until("b thinks") { model.asked.size == 1 }
         think("big", "y".repeat(1_000_000))
+        rig.until("big answered") { thoughts().any { it.re == "big" } }
         repeat(2) { think("t$it") }
         rig.until("answers") { thoughts().size == 4 }
         assertEquals(setOf("idle", "big", "t1"), thoughts().filter { it.error != null }.map { it.re }.toSet(), "b's own question holds one of the two places")
