@@ -602,7 +602,7 @@ class CrewEngine(
     private suspend fun writeChecks(view: JobView, by: NodeId) {
         val reply = call(by, CrewMsg.WriteChecks(newId(), view.id, view.request, view.lang), THINK_MS).first as? CrewMsg.ChecksWritten
         if (reply == null || reply.error != null) throw WorkerFailed(by, reply?.error ?: "no checks")
-        chargeFor(view, by, 2, tokensIn(reply.checks.toString()))
+        chargeFor(view, by, false, 2, tokensIn(reply.checks.toString()))
         // Old checks are taken from our own log, new ones only when they are complete.
         val ui = (view.ui + reply.ui).distinctBy { it.id }
         val kept = view.live.filter { old -> reply.checks.any { it.id == old.id } }
@@ -720,7 +720,7 @@ class CrewEngine(
             val bundle = reply?.bundle ?: throw WorkerFailed(node, reply?.error ?: "no fix")
             bundle.problem()?.let { throw WorkerFailed(node, "The fix cannot be used: $it.") }
             if (bundle.hash == race.from) throw AgentFailure(reply.note)
-            chargeFor(view, node, 1, bundle.files.values.sumOf(::tokensIn))
+            chargeFor(view, node, true, 1, bundle.files.values.sumOf(::tokensIn))
             append(view.id, JobEvent.Built(bundle.hash, bundle, node, reply.note.take(300), reply.model.take(200), reply.ms, race.round, lane.lane))
             bundle.hash
         }
@@ -743,12 +743,24 @@ class CrewEngine(
     private fun spentOn(view: JobView) = spent.getOrPut(budget(view)) { view.spent }
     private fun charge(job: String, calls: Int, tokens: Int) { views[job]?.let { spent[budget(it)] = spentOn(it).add(calls, tokens) } }
 
+    /**
+     * True when [node] works with the Lead's model: it has none, or only one of its own that runs on the phone.
+     * The Lead leads because its model is the better one. It has nothing to do while checks are written, but in a [race]
+     * it uses its own model too, so there only a cloud model is shared.
+     */
+    private fun borrows(node: NodeId, race: Boolean): Boolean {
+        val own = statuses[node]
+        val lender = statuses[lead]
+        return node != lead && lender?.brain != null && (own?.brain == null || own.brainIsLocal && !(race && lender.brainIsLocal))
+    }
+
     /** Work another phone did with its own model. Borrowed thinking was counted when it was lent. */
-    private fun chargeFor(view: JobView, node: NodeId, calls: Int, tokens: Int) { if (node != self && statuses[node]?.brain != null) charge(view.id, calls, tokens) }
+    private fun chargeFor(view: JobView, node: NodeId, race: Boolean, calls: Int, tokens: Int) { if (node != self && !borrows(node, race)) charge(view.id, calls, tokens) }
 
     private fun agent(model: ModelClient, job: String) = Agent(model, io) { calls, tokens -> if (lead == self) charge(job, calls, tokens) }
 
-    private fun model(): ModelClient = myModel() ?: if (lead != self && statuses[lead]?.brain != null) Borrowed(statuses[lead]?.brain.orEmpty()) else throw ModelError(NO_MODEL, retryable = true)
+    private fun model(race: Boolean): ModelClient =
+        if (borrows(self, race)) Borrowed(statuses[lead]?.brain.orEmpty()) else myModel() ?: throw ModelError(NO_MODEL, retryable = true)
 
     /** The Lead's model, used from here. The key stays on the Lead. */
     private inner class Borrowed(override val name: String) : ModelClient {
@@ -814,7 +826,7 @@ class CrewEngine(
                     withTimeoutOrNull(leaseMs) { while (views[req.job]?.request != req.request) delay(50) } ?: throw AgentFailure("The request did not arrive.")
                 }
                 val view = views.getValue(req.job)
-                val model = model()
+                val model = model(race = false)
                 val draft = agent(model, req.job).writeChecks(view.requests.map { it.request }, view.ui, view.live)
                 val checks = view.live.filter { it.id !in draft.drop } + draft.checks.mapIndexed { i, c -> c.copy(id = "new${i + 1}") }
                 CrewMsg.ChecksWritten(req.id, draft.ui, checks, model.name, clock() - since) to null
@@ -838,7 +850,7 @@ class CrewEngine(
             }
             is CrewMsg.TryFix -> {
                 req.bundle.problem()?.let { throw AgentFailure("The app cannot be changed: $it.") }
-                val model = model()
+                val model = model(race = true)
                 val failed = req.failure.results.mapNotNull { r -> req.checks.firstOrNull { it.id == r.checkId }?.let { it to r } }
                 try {
                     val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy) { writing(req.job, it) }

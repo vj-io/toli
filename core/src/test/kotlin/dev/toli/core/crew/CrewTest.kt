@@ -71,6 +71,28 @@ class CrewTest {
         assertTrue(log.indexOf("ChecksReady") < log.indexOf("Built"))
     }
 
+    @Test fun `a slow model on the helping phone gives way to the Lead's model`() = runTest {
+        for (leadLocal in listOf(false, true)) {
+            val own = ScriptModel("small", local = true, answer = script())
+            val rig = pair(ScriptModel("lead", local = leadLocal, answer = script()), own)
+            val job = rig.phones.getValue("a").engine.ask(REQUEST, "en")
+            rig.done(job, "a", "b")
+            assertEquals("b", rig.phones.getValue("a").events(job).all<JobEvent.ChecksReady>().single().by)
+            assertEquals(0, own.asked.size, "the Lead waits for the checks, so its model is free (lead local: $leadLocal)")
+            assertEquals(2, rig.sent<CrewMsg.Think>("b", "a").size)
+        }
+    }
+
+    @Test fun `in a fix race a phone's own model works beside a local Lead, but not instead of a cloud model`() = runTest {
+        for (leadLocal in listOf(false, true)) {
+            val own = ScriptModel("small", local = true, answer = lanes("", patch("broken:total", "good()", "found it")))
+            val rig = pair(ScriptModel("lead", local = leadLocal, answer = lanes("", patch("broken:total", "good()", "found it"))), own)
+            val job = rig.phones.getValue("a").engine.ask(REQUEST, "en")
+            rig.done(job, "a", "b")
+            assertEquals(if (leadLocal) 1 else 0, own.asked.size, "lead local: $leadLocal")
+        }
+    }
+
     @Test fun `live progress is visible on both phones`() = runTest {
         val rig = pair(ScriptModel("cloud", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         val job = a.engine.ask(REQUEST, "en")
