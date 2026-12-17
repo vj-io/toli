@@ -1,7 +1,6 @@
 package dev.toli.crew.runtime
 
 import android.graphics.BitmapFactory
-import android.util.Log
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -147,9 +146,9 @@ class WebAppDriverTest {
 
     @Test fun aGreedyAppFailsAndTheNextAppRuns() {
         val r = run(fixture("greedy.html"), Tap("go"), ExpectVisible("go")).result
-        Log.i("TOLIX", "greedy: $r")
+        note("greedy: $r")
         assertFalse(r.pass)
-        assertTrue(r.got, r.got in listOf("The app crashed", "The app used too much memory and was stopped", "The app froze and did not answer for 4 seconds"))
+        assertTrue(r.got, r.got in listOf("The app crashed", "Android stopped the app, perhaps because it used too much memory", "The app froze and did not answer for 4 seconds"))
         stillWorks()
     }
 
@@ -207,7 +206,7 @@ class WebAppDriverTest {
                 stage.addView(plain)
             }
             runBlocking { delay(1500); withContext(Dispatchers.Main) { plain.evaluateJavascript("document.querySelector('[data-testid=go]').click()", null) }; delay(4000) }
-            Log.i("TOLIX", "control heard ${ears.heard}")
+            note("control heard ${ears.heard}")
             assertTrue("${ears.heard}", ears.heard.containsAll(listOf("fetch", "xhr", "beacon", "socket", "image", "script", "style", "frame", "form", "ping", "preconnect", "prefetch", "worker", "workersocket", "framefetch", "udp")))
             screen.onActivity { stage.removeView(plain); plain.destroy() }
         }
@@ -215,8 +214,19 @@ class WebAppDriverTest {
             val o = run(ears.fill(fixture("network")), Tap("go"), Wait(4000), ExpectText("state", "tried 27"))
             assertTrue("${o.result}", o.result.pass)
             assertEquals(emptySet<String>(), ears.heard.toSet())
-            Log.i("TOLIX", "driver errors ${o.consoleErrors.size}: ${o.consoleErrors.takeLast(4)}")
+            note("driver errors ${o.consoleErrors.size}: ${o.consoleErrors.takeLast(4)}")
             assertTrue(o.consoleErrors.isNotEmpty())
+        }
+    }
+
+    @Test fun scratchEachWay() = runBlocking {
+        val app = fixture("network")
+        val names = Regex("(?m)^  (\\w+): \\(\\) =>").findAll(app.files.getValue("index.html")).map { it.groupValues[1] }.toList()
+        note("ways $names")
+        for (n in names) Ears().use { e ->
+            val one = AppBundle(app.files.mapValues { it.value.replace("Object.entries(tries)", "Object.entries(tries).filter(([k]) => k === '$n')") })
+            val r = run(e.fill(one), Tap("go"), Wait(1200), ExpectVisible("go")).result
+            note("way $n pass=${r.pass} got=${r.got} heard=${e.heard}")
         }
     }
 
@@ -286,7 +296,7 @@ class WebAppDriverTest {
     @Test fun measures(): Unit = runBlocking {
         run(fixture("splitter"), Type("what", "Tea"), Type("amount", "30"), Tap("add"), ExpectNumber("share", 10.0)).passes()
         val m = driver.metrics()
-        Log.i("TOLIX", "$m")
+        note("$m")
         assertTrue("$m", m.loadMs in 1..8000 && m.frames!! > 0 && m.slowFrames!! in 0..m.frames!! && m.appPssKb!! > 10_000 && m.batteryTempC!! in 5f..60f && m.widthPx == web().width && m.heightPx == web().height)
         assertNull(m.jsHeapKb)
     }
@@ -294,12 +304,12 @@ class WebAppDriverTest {
     /** Not a limit, a record: the numbers go to the log with the phone's name. */
     @Test fun speed(): Unit = runBlocking {
         val app = fixture("splitter").let { AppBundle(it.files + ("app.js" to it.files.getValue("app.js") + "\n" + "// filler to the size of a real app\n".repeat(1400))) }
-        Log.i("TOLIX", "app is ${app.files.values.sumOf { it.length }} characters")
+        note("app is ${app.files.values.sumOf { it.length }} characters")
         val steps = listOf(Type("what", "Tea"), Type("amount", "30"), Tap("add"), ExpectNumber("total", 30.0), ExpectNumber("share", 10.0), ExpectCount("item", 1))
         for (i in 1..6) {
             val t = System.nanoTime(); val l = driver.load(app); val t2 = System.nanoTime(); val o = driver.run(Check("c", "check", steps = steps)); val t3 = System.nanoTime()
             o.passes()
-            Log.i("TOLIX", "speed $i: page load ${l.loadMs} ms, load() ${(t2 - t) / 1_000_000} ms, run() with 6 steps ${(t3 - t2) / 1_000_000} ms")
+            note("speed $i: page load ${l.loadMs} ms, load() ${(t2 - t) / 1_000_000} ms, run() with 6 steps ${(t3 - t2) / 1_000_000} ms")
         }
     }
 }

@@ -468,7 +468,7 @@ class WebAppDriver(context: Context) : AppDriver {
                     if (site?.owns(request.url) == true) error("The app asks for ${request.url.path?.trimStart('/').orEmpty().quoted()}, a file it does not have.", null, 0)
                 }
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    dead.complete(if (detail.didCrash()) "The app crashed" else "The app used too much memory and was stopped")
+                    dead.complete(if (detail.didCrash()) "The app crashed" else "Android stopped the app, perhaps because it used too much memory")
                     if (!turn.isLocked) main.post { if (page === this@Page) discard(this@Page) } // nobody is testing, so nobody else will clean up
                     return true
                 }

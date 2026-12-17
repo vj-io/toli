@@ -4,7 +4,6 @@ import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.content.pm.PackageManager
 import android.os.SystemClock
-import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
@@ -45,7 +44,13 @@ class RunActivityTest {
         while (!ok()) { assertTrue("Timed out: $what", SystemClock.elapsedRealtime() < end); SystemClock.sleep(50) }
     }
     private fun node(text: String): AccessibilityNodeInfo? = device.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.firstOrNull()
-    private fun press(text: String) { until("$text on screen") { node(text) != null }; assertTrue(node(text)!!.performAction(AccessibilityNodeInfo.ACTION_CLICK)) }
+    private fun press(text: String) {
+        runCatching { until("$text on screen") { node(text) != null } }.onFailure { e ->
+            val r = device.rootInActiveWindow; fun t(n: AccessibilityNodeInfo?): String = if (n == null) "" else "${n.text ?: ""}|" + (0 until n.childCount).joinToString("") { t(n.getChild(it)) }
+            note("on screen instead: ${r?.packageName} ${if (r?.packageName == context.packageName) t(r) else ""}"); throw e
+        }
+        assertTrue(node(text)!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
 
     private val counter = page("<p></p><script>localStorage.n=+(localStorage.n||0)+1;document.querySelector('p').textContent=localStorage.n</script>")
     private val text = "document.querySelector('p')?.textContent"
@@ -87,6 +92,7 @@ class RunActivityTest {
         }
         launchRun("shake", "Shake", shaker).use { s ->
             press("Allow this time") // asked again: the answer is not remembered
+            for (i in 1..3) { SystemClock.sleep(400); note("motion n=" + s.ask(text) + " pagefocus=" + s.ask("document.hasFocus()")); s.onActivity { note("view focus ${find(it.findViewById(android.R.id.content))!!.isFocused} window ${it.hasWindowFocus()}") } }
             until("sensor events") { (s.ask(text).toIntOrNull() ?: 0) > 3 }
             assertEquals("granted", s.ask("document.querySelector('b').textContent"))
         }
@@ -106,7 +112,7 @@ class RunActivityTest {
     @Test fun anAllowedDeviceOpens() {
         val given = listOf("{video:true}" to Manifest.permission.CAMERA, "{audio:true}" to Manifest.permission.RECORD_AUDIO)
             .filter { context.checkSelfPermission(it.second) == PackageManager.PERMISSION_GRANTED }
-        Log.i("TOLIX", "owner has granted ${given.map { it.second }}")
+        note("owner has granted ${given.map { it.second }}")
         assumeTrue("Toli has neither permission on this phone", given.isNotEmpty())
         for ((what, _) in given) launchRun("cam", "Mirror", page("<p></p><script>navigator.mediaDevices.getUserMedia($what).then((s)=>{s.getTracks().forEach((t)=>t.stop());document.querySelector('p').textContent='on'},e=>{document.querySelector('p').textContent=e.name})</script>")).use { s ->
             press("Allow this time")

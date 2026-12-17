@@ -94,6 +94,7 @@ class RunActivity : ComponentActivity() {
         })
         web.setDownloadListener { _, _, _, _, _ -> refused("The app tried to save a file. Downloads are refused.") }
         root.addView(web, MATCH_PARENT, MATCH_PARENT)
+        web.requestFocus() // the browser holds back sensors and key presses from a page without focus
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, all ->
             val i = all.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             v.updatePadding(i.left, i.top, i.right, i.bottom)
