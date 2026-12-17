@@ -97,7 +97,7 @@ abstract class OnScreen {
                     if (!sideways && (at.x < -1 || at.x + n.size.width > root.size.width + 1)) out += "over the side: $what"
                     if (!down && (at.y < -1 || at.y + n.size.height > root.size.height + 1)) out += "over the end: $what"
                 }
-                n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.let { get ->
+                if (n.config.getOrNull(SemanticsProperties.EditableText) == null) n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.let { get -> // a field scrolls what does not fit
                     val r = mutableListOf<TextLayoutResult>()
                     // Not hasVisualOverflow: this result is laid out anew in the widest space allowed, so it says yes for every short text.
                     if (get(r)) r.firstOrNull()?.let { t ->

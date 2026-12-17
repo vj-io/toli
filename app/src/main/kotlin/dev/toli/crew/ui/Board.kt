@@ -252,7 +252,7 @@ fun lastLines(text: String, n: Int): String {
 private fun PlanTile(plan: List<String>, modifier: Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
     Tile(modifier.fillMaxWidth(), onClick = { open = !open }, clickLabel = stringResource(if (open) R.string.show_less else R.string.show_all)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = Space.touch - Space.m * 2), verticalAlignment = Alignment.CenterVertically) {
             Say(stringResource(R.string.part_plan), Type.strong, Modifier.weight(1f))
             Say(pluralStringResource(R.plurals.plan_steps, plan.size, plan.size), Type.label)
         }

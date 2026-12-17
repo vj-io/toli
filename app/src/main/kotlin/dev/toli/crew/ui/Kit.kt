@@ -270,7 +270,7 @@ fun Tile(
                 .drawBehind { if (face == Face.FIXED) Edge.heavy.toPx().let { o -> drawRoundRect(Ink.fixed, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius(18.dp.toPx() + o)) } }
                 .shadow(if (face == Face.FIXED) 0.dp else 7.dp, Shapes.tile, clip = false, ambientColor = Ink.shade, spotColor = Ink.ink)
                 .background(if (ink) Ink.ink else Ink.tile, Shapes.tile).border(Edge.line, Ink.ink, Shapes.tile)
-                .then(if (onClick != null) Modifier.tap(clickLabel, shape = Shapes.tile, onClick = onClick) else Modifier)
+                .then(if (onClick != null) Modifier.tap(clickLabel, shape = Shapes.tile, onClick = onClick).heightIn(min = Space.touch) else Modifier)
                 .padding(pad),
             Arrangement.spacedBy(Space.s), content = content,
         )
