@@ -235,10 +235,7 @@ private fun NowTile(job: JobUi, crew: Crew, onModel: () -> Unit, modifier: Modif
 @Composable
 private fun CodeTile(file: String, writing: () -> String, modifier: Modifier) = Tile(modifier.fillMaxWidth(), Face.WORK) {
     Say(stringResource(R.string.code_live, file), Type.label)
-    val lines = with(LocalDensity.current) { Type.code.lineHeight.toDp() } * 6
-    Box(Modifier.fillMaxWidth().height(lines).clipToBounds().clearAndSetSemantics {}, Alignment.BottomStart) {
-        androidx.compose.material3.Text(lastLines(writing(), 6), style = Type.code, softWrap = false)
-    }
+    androidx.compose.material3.Text(lastLines(writing(), 6), Modifier.fillMaxWidth().clipToBounds().clearAndSetSemantics {}, style = Type.code, softWrap = false, minLines = 6, maxLines = 6)
 }
 
 /** The end of a text without copying the rest of it. */

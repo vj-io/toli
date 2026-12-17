@@ -145,7 +145,8 @@ class TouchTest : OnScreen() {
         type(text, field?.let { s(it) })
         gone.forEach { type("secret", s(it)) }
         val kept = { shown(hasSetTextAction() and hasText(text)) }
-        turn(true); assertEquals("lying", 1, kept())
+        val fields = { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.config[SemanticsProperties.EditableText].text } }
+        turn(true); assertEquals("lying, the fields hold ${fields()}", 1, kept())
         turn(false); assertEquals("upright again", 1, kept())
         recreate(); assertEquals("after the activity was made anew", 1, kept())
         gone.forEach { assertEquals("a key is not written into saved state", "", find(hasSetTextAction() and named(s(it))).fetchSemanticsNode().config[SemanticsProperties.EditableText].text) }
