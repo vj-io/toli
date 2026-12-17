@@ -1,0 +1,22 @@
+[
+  {"id": "split-01", "lang": "en", "request": "An app to split hostel expenses between room-mates. I type names and who paid how much, and it tells me who owes whom."},
+  {"id": "fees-02", "lang": "en", "request": "A fee tracker for my home tuition classes. Add a student with a monthly fee, mark who has paid, and show the total still due."},
+  {"id": "water-03", "lang": "en", "request": "Count the glasses of water I drink today with a goal of 8, and keep the count when I close the app."},
+  {"id": "gst-04", "lang": "en", "request": "GST calculator. I enter a price and choose 5, 12, 18 or 28 percent, and it shows the tax and the total."},
+  {"id": "attend-05", "lang": "en", "request": "Attendance calculator: classes held and classes attended, show my percentage and how many more classes I must attend to reach 75 percent."},
+  {"id": "todo-06", "lang": "en", "request": "A to-do list where I can add, tick and delete tasks, with a count of how many are left."},
+  {"id": "timer-07", "lang": "en", "request": "A study timer with 25 minutes of work and 5 minutes of break, start, pause and reset."},
+  {"id": "cgpa-08", "lang": "en", "request": "CGPA calculator where I add subjects with credits and grade points and get my SGPA."},
+  {"id": "tip-09", "lang": "en", "request": "Split a restaurant bill with tip between friends and round each share up to the next rupee."},
+  {"id": "stock-10", "lang": "en", "request": "Stock list for a small kirana shop. Items with quantity, plus and minus buttons, and a red warning when fewer than 5 are left."},
+  {"id": "kharcha-11", "lang": "hi", "request": "रोज़ का खर्च लिखने वाला ऐप। रकम और किस चीज़ पर खर्च हुआ लिखूँ, और महीने का कुल खर्च दिखे।"},
+  {"id": "doodh-12", "lang": "hi", "request": "दूध का हिसाब रखने वाला ऐप। हर दिन कितने लीटर आया लिखूँ, भाव डालूँ, और महीने का बिल दिखे।"},
+  {"id": "score-13", "lang": "en", "request": "Gully cricket scorer with buttons for 0, 1, 2, 3, 4, 6 and wicket, showing runs, wickets and overs."},
+  {"id": "emi-14", "lang": "en", "request": "EMI calculator for a bike loan: amount, yearly interest and months, show the monthly EMI and total interest."},
+  {"id": "vote-15", "lang": "en", "request": "Pass the phone around to vote where to eat. Add places, tap to vote, and show the winner."},
+  {"id": "words-16", "lang": "en", "request": "Flash cards for English words. I add a word with its meaning, flip the card, and mark the ones I know."},
+  {"id": "bus-17", "lang": "en", "request": "Save my bus timings and tell me which bus comes next from the time now."},
+  {"id": "meds-18", "lang": "hi", "request": "दादी की दवाइयों की सूची। दवा का नाम और समय डालूँ, और आज ली या नहीं उस पर निशान लगा सकूँ।"},
+  {"id": "unit-19", "lang": "en", "request": "Convert gaz, square feet and square metres for land."},
+  {"id": "habit-20", "lang": "en", "request": "Track three daily habits with a streak count that goes back to zero if I miss a day."}
+]
