@@ -1,0 +1,96 @@
+package dev.toli.core.model
+
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Money spent so far. [unknownTokens] counts tokens of calls whose cost could not be worked out, so [usd] is then a lower bound. */
+data class SpendStatus(val usd: Double, val capUsd: Double, val unknownTokens: Long) {
+    val costKnown get() = unknownTokens == 0L
+}
+
+@Serializable private data class Ledger(val usd: Double = 0.0, val unknownTokens: Long = 0, val warnedAtCap: Double = 0.0)
+
+/**
+ * Wraps a client and keeps a running total in [file]. Several guards on one file share the total.
+ * Cost per call comes from the endpoint's own `usage.cost`, else tokens times the [prices] entry for the model name, else it is
+ * counted as unknown tokens. A call cut off before the final usage chunk is charged from text length (4 characters per token is
+ * an assumption, not a measurement) but only if some text had already arrived. Calls that run at the same time can overshoot the
+ * cap by their own cost, because the cap is checked when a call starts. Local models cost nothing and pass straight through.
+ */
+class SpendGuard(
+    private val inner: ModelClient,
+    private val capUsd: Double,
+    private val file: File,
+    private val prices: () -> Map<String, Price> = { emptyMap() },
+    private val onWarn: (SpendStatus) -> Unit = {},
+) : ModelClient {
+    override val name get() = inner.name
+    override val local get() = inner.local
+
+    fun status(): SpendStatus = synchronized(lockFor(file)) { read().let { SpendStatus(it.usd, capUsd, it.unknownTokens) } }
+
+    override fun stream(req: ModelRequest): Flow<ModelDelta> = flow {
+        if (inner.local) { emitAll(inner.stream(req)); return@flow }
+        val s = status()
+        if (s.usd >= capUsd) {
+            throw ModelError("Spend limit reached: \$${"%.2f".format(s.usd)} of \$${"%.2f".format(capUsd)} used. Raise the limit in Settings to continue.", retryable = false)
+        }
+        var sawChars = 0
+        var ended = false
+        try {
+            emitAll(inner.stream(req).onEach {
+                when (it) {
+                    is ModelDelta.Text -> sawChars += it.text.length
+                    is ModelDelta.End -> { ended = true; charge(it.inputTokens, it.outputTokens, it.costUsd) }
+                }
+            })
+        } finally {
+            if (!ended && sawChars > 0) {
+                val inChars = req.system.length + req.messages.sumOf { it.text.length }
+                charge(inChars / 4, sawChars / 4, null)
+            }
+        }
+    }
+
+    private fun charge(inTok: Int?, outTok: Int?, cost: Double?) {
+        var warn: SpendStatus? = null
+        synchronized(lockFor(file)) {
+            val l = read()
+            val price = prices()[name]
+            val add = when {
+                cost != null && cost.isFinite() && cost >= 0 -> cost
+                inTok != null && outTok != null && price != null -> inTok * price.inPerMTok / 1e6 + outTok * price.outPerMTok / 1e6
+                else -> null
+            }
+            var n = if (add != null) l.copy(usd = l.usd + add) else l.copy(unknownTokens = l.unknownTokens + (inTok ?: 0) + (outTok ?: 0))
+            if (n.usd >= 0.8 * capUsd && n.warnedAtCap != capUsd) {
+                n = n.copy(warnedAtCap = capUsd)
+                warn = SpendStatus(n.usd, capUsd, n.unknownTokens)
+            }
+            write(n)
+        }
+        warn?.let(onWarn)
+    }
+
+    /** No file means nothing spent yet. A file that cannot be read counts as the cap being reached, so a damaged record never reopens the budget. */
+    private fun read(): Ledger =
+        if (!file.exists()) Ledger() else runCatching { Json.decodeFromString<Ledger>(file.readText()) }.getOrElse { Ledger(usd = capUsd) }
+
+    private fun write(l: Ledger) {
+        file.absoluteFile.parentFile?.mkdirs()
+        val tmp = File(file.path + ".tmp")
+        tmp.writeText(Json.encodeToString(Ledger.serializer(), l))
+        check(tmp.renameTo(file)) { "cannot save spend total" } // rename over an existing file is atomic on Android and Linux
+    }
+
+    private companion object {
+        val locks = ConcurrentHashMap<String, Any>()
+        fun lockFor(f: File): Any = locks.computeIfAbsent(f.canonicalPath) { Any() }
+    }
+}
