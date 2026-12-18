@@ -21,6 +21,7 @@ android {
         versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
+        manifestPlaceholders["label"] = "Toli"
     }
     signingConfigs {
         signing?.let { p ->
@@ -38,8 +39,8 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
-            // -Prc: the same release build under dev.toli.crew.rc, to try it on a phone beside the installed app and its models.
-            if (providers.gradleProperty("rc").isPresent) applicationIdSuffix = ".rc"
+            // -Prc: the same release build under dev.toli.crew.rc, named "Toli RC" in the launcher, to try it on a phone beside the installed app and its models.
+            if (providers.gradleProperty("rc").isPresent) { applicationIdSuffix = ".rc"; manifestPlaceholders["label"] = "Toli RC" }
         }
     }
     buildFeatures { compose = true; buildConfig = true }

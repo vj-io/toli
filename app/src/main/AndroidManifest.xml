@@ -39,7 +39,7 @@
 
     <application
         android:name=".Toli"
-        android:label="Toli"
+        android:label="${label}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:largeHeap="true"

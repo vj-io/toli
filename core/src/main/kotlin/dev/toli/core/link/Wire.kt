@@ -4,6 +4,7 @@ import dev.toli.core.Hash
 import dev.toli.core.sha256
 import java.io.BufferedInputStream
 import java.io.DataInputStream
+import java.io.IOException
 import java.net.ProtocolException
 import java.net.Socket
 import java.nio.ByteBuffer
@@ -75,6 +76,9 @@ internal class Wire(val raw: Socket, private val tls: SSLSocket) {
     fun free() { raw.close(); runCatching { tls.close() } }
 }
 
+/** The other phone answered a hello in another version of Toli, or closed instead of answering it. A JOIN that ends so keeps no friend. */
+internal class HelloRefused(why: String = "The other phone runs another version of Toli", cause: Throwable? = null) : IOException(why, cause)
+
 /** First frame on every path, from both sides. Tells which session the path belongs to and where each lane stands. */
 internal class Hello(
     val kind: PathKind,
@@ -93,7 +97,7 @@ internal class Hello(
 
     companion object {
         fun from(b: ByteBuffer): Hello {
-            if (b.get().toInt() != PROTOCOL) throw ProtocolException("The other phone runs another version of Toli")
+            if (b.get().toInt() != PROTOCOL) throw HelloRefused()
             val kind = PathKind.entries.getOrNull(b.get().toInt()) ?: throw ProtocolException("Path kind")
             return Hello(kind, b.getLong(), b.getLong(), longArrayOf(b.getLong(), b.getLong()), b.restAsText())
         }

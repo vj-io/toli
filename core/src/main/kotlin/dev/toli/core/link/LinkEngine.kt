@@ -161,13 +161,14 @@ class LinkEngine(
     private suspend fun welcome(raw: Socket) {
         val b = ByteBuffer.allocate(MAX_FRAME)
         var wire: Wire? = null
+        var added: NodeId? = null // the friend this JOIN made, taken back if its hello fails
         try {
             var kind: Byte = 0
             val w = limited(raw, HANDSHAKE_MS, lobby) { tls.open(raw, null).also { wire = it; kind = it.read(b) } }
             synchronized(strangers) { strangers.remove(raw) } // newcomers must not push out a friend or a joiner who waits for the owner
             if (kind == Frame.JOIN) {
                 val proof = ByteArray(32).also(b::get)
-                val yes = admit(w.peer, proof, b.restAsText()) ?: return w.free()
+                val yes = admit(w.peer, proof, b.restAsText()) { added = it } ?: return w.free()
                 limited(raw, HANDSHAKE_MS) {
                     w.send(Frame.JOINED) { put(if (yes) 1 else 0) }
                     if (yes) kind = w.read(b)
@@ -177,6 +178,7 @@ class LinkEngine(
             if (kind != Frame.HELLO || friends.all().none { it.certHash == w.peer }) return w.free()
             limited(raw, HANDSHAKE_MS) { answerHello(w, b) }
         } catch (e: Exception) {
+            if (e is HelloRefused || e is EOFException) added?.let(friends::remove) // before the close, which the joiner waits for
             wire?.free() ?: raw.close()
             throw e
         } finally {
@@ -187,7 +189,11 @@ class LinkEngine(
     private fun answerHello(wire: Wire, b: ByteBuffer) {
         val node = wire.peer.take(16)
         repeat(3) {
-            val h = Hello.from(b)
+            val h = try { Hello.from(b) } catch (e: HelloRefused) {
+                // This phone's version and no session: the other phone's own check then says why.
+                wire.send(Frame.HELLO) { Hello(PathKind.LAN, 0, 0, longArrayOf(0, 0), identity.name).put(this) }
+                throw e
+            }
             if (h.epoch == 0L) throw ProtocolException("Hello without a session")
             val s = synchronized(sessions) {
                 val old = sessions[node]
@@ -213,6 +219,7 @@ class LinkEngine(
         require(ticket == null || ticket.cert == expect) { "The ticket belongs to another phone" }
         val node = expect.take(16)
         var wire: Wire? = null
+        var added = false // the friend this JOIN made, taken back if its hello fails
         try {
             limited(socket, if (ticket == null) HANDSHAKE_MS else answerMs + 2 * HANDSHAKE_MS) {
                 val w = tls.open(socket, expect).also { wire = it }
@@ -220,11 +227,13 @@ class LinkEngine(
                 if (ticket != null) {
                     w.send(Frame.JOIN) { put(pairProof(ticket.token, expect, identity.certHash)); putText(identity.name) }
                     if (w.read(b) != Frame.JOINED || b.get().toInt() != 1) throw IOException("The other phone said no")
+                    added = friends.all().none { it.certHash == expect }
                     friends.put(Friend(node, tidy(ticket.name), expect))
                 }
                 sayHello(w, b, node, kind)
             }
         } catch (e: Exception) {
+            if (added && e is HelloRefused) friends.remove(node)
             wire?.free() ?: socket.close()
             throw if (e is EOFException) IOException("The other phone refused the connection", e) else e
         }
@@ -235,7 +244,11 @@ class LinkEngine(
         repeat(3) {
             val s = synchronized(sessions) { sessions[node] ?: newSession(node, "") }
             wire.send(Frame.HELLO) { s.hello(kind).put(this) }
-            if (wire.read(b) != Frame.HELLO) throw ProtocolException("Hello expected")
+            // An owner older than this answer (Toli 0.1.0) closes without a word when the versions differ.
+            val got = try { wire.read(b) } catch (e: EOFException) {
+                throw HelloRefused("The other phone refused the connection. If it has another version of Toli, install the same version on both phones.", e)
+            }
+            if (got != Frame.HELLO) throw ProtocolException("Hello expected")
             val h = Hello.from(b)
             if (s.fits(h, first = false)) {
                 if (!s.attach(wire, h, kind)) throw IOException("The session has just ended")
@@ -289,9 +302,9 @@ class LinkEngine(
 
     override fun pairCode(ticket: PairTicket): String = pairDigits(ticket.token, ticket.cert, identity.certHash)
 
-    /** Null: the proof is wrong. Otherwise the owner's answer. */
+    /** Null: the proof is wrong. Otherwise the owner's answer. [added] hears of a friend that this call stored and that was none before. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun admit(cert: Hash, proof: ByteArray, name: String): Boolean? {
+    private suspend fun admit(cert: Hash, proof: ByteArray, name: String, added: (NodeId) -> Unit): Boolean? {
         fun right(token: String) = MessageDigest.isEqual(proof, pairProof(token, identity.certHash, cert))
         var first = false
         val join = synchronized(pairing) {
@@ -313,7 +326,10 @@ class LinkEngine(
         _pairRequests.emit(request)
         val yes = withTimeoutOrNull(answerMs) { answer.await() } == true
         if (_pairRequests.replayCache.lastOrNull() === request) _pairRequests.resetReplayCache()
-        if (yes) friends.put(friend)
+        if (yes) {
+            if (friends.all().none { it.certHash == cert }) added(friend.node)
+            friends.put(friend)
+        }
         join.done.complete(yes)
         return yes
     }

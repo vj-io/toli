@@ -77,6 +77,16 @@ class TranslatedTest {
             AppBundle(app).problem()!!.let { assertTrue(translated("The app cannot be run: $it.", hindi).none { c -> c in 'a'..'z' && "index.html" !in it }, it) }
     }
 
+    /** The test above passes a sentence once any part of it is Hindi; this join failure must be Hindi all through. */
+    @Test fun aRefusalThatMayMeanAnotherVersionIsHindiAllThrough() {
+        val refused = "The other phone refused the connection. If it has another version of Toli, install the same version on both phones."
+        // Alone, and beside the reason of the other path, as Connector joins them.
+        for (said in listOf("Could not join Pixel 8a. $refused", "Could not join Pixel 8a. $refused. The other phone did not answer in time")) {
+            val t = translated(said, hindi)
+            assertTrue(t.replace("Pixel 8a", "").replace("Toli", "").none { it in 'a'..'z' || it in 'A'..'Z' }, t)
+        }
+    }
+
     @Test fun everyLineIsStillSaidAndKeepsItsParts() {
         assertEquals(0, hindi.size % 2)
         val code = listOf(File("src/main/kotlin"), File(app, "kotlin")).flatMap { it.walk().filter { f -> f.extension == "kt" } }.joinToString("\n") { it.readText() }.replace("\\$", "$").replace("\\\"", "\"")
