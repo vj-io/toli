@@ -270,8 +270,10 @@ class CrewEngine(
             is JobEvent.Disputed -> {}
             is JobEvent.Edited -> {
                 if (event.version == view?.current) return // Nothing changes.
-                val moved = view != null && (if (wish.prev.isEmpty()) view.log.drop(1) else view.log.dropWhile { it.hash != wish.prev }.drop(1))
-                    .any { it.event is JobEvent.Built || it.event is JobEvent.Edited || it.event is JobEvent.Pinned } // The sender saw an older version.
+                // The sender saw an older version. A `prev` we do not hold counts as moved.
+                val moved = view != null && (wish.prev.isNotEmpty() && view.log.none { it.hash == wish.prev } ||
+                    (if (wish.prev.isEmpty()) view.log.drop(1) else view.log.dropWhile { it.hash != wish.prev }.drop(1))
+                        .any { it.event is JobEvent.Built || it.event is JobEvent.Edited || it.event is JobEvent.Pinned })
                 if (view == null || !view.over || !view.checksReady || !view.built || moved) {
                     if (from == self) { unstored[wish.job] = "This could not be saved: ${if (moved) EDIT_NOT_TAKEN else EDIT_WHILE_RUNNING}"; publish() }
                     return
@@ -280,7 +282,7 @@ class CrewEngine(
             is JobEvent.Styled -> {} // Only the stage is shown again; no work is interrupted.
             else -> return
         }
-        if (attempt { append(wish.job, event, wish.at) }.onFailure { if (it !is Refused) { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() } }.isFailure) return
+        if (attempt { append(wish.job, event, wish.at) }.onFailure { if (it !is Refused && from == self) { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() } }.isFailure) return
         if (event is JobEvent.Styled) return views.getValue(wish.job).current?.let { present(wish.job, it) } ?: Unit
         paused -= wish.job
         if (event is JobEvent.Disputed && views.getValue(wish.job).done != null) again += wish.job // The finished app is tested on what is left.

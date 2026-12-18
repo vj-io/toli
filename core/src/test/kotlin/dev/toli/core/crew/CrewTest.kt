@@ -630,6 +630,49 @@ class CrewTest {
         assertTrue(a.state.waiting[job] == null)
     }
 
+    @Test fun `an edit made from a log the Lead never had is refused`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val before = a.log(job).size
+        fun wish(prev: String, js: String) = LogEntry(job, -1, 0, rig.now + 1, "b", prev, edited(a, job, js).let { JobEvent.Edited(it.hash, it, "b", "By hand") })
+        b.link.send("a", CrewMsg.Log(listOf(wish(sha256("a log nobody had"), "good() // stranger"))))
+        delay(5_000)
+        assertEquals(before, a.log(job).size, "refused")
+        b.link.send("a", CrewMsg.Log(listOf(wish(b.log(job).last().hash, "good() // known"))))
+        rig.until("the same wish from a log the Lead has is taken") { a.events(job).any { it is JobEvent.Edited } }
+    }
+
+    @Test fun `a storage failure on the Lead is shown on the Lead for its own wish and not for another phone's`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        a.store.onAppend = { _, e -> if (e.event is JobEvent.Edited) error("No space left") }
+        b.engine.edit(job, edited(a, job, "good() // from b"), "By hand")
+        delay(5_000)
+        assertTrue(a.state.waiting[job] == null, "the Lead's screen is not told about b's wish: ${a.state.waiting}")
+        a.engine.edit(job, edited(a, job, "good() // from a"), "By hand")
+        rig.until("a is told about its own") { a.state.waiting[job]?.contains("No space left") == true }
+    }
+
+    @Test fun `a log of large edits reaches a late phone in parts that fit one message`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        repeat(25) { i ->
+            b.engine.edit(job, edited(a, job, "good()\n// " + "x".repeat(190_000) + i), "Edit $i")
+            rig.until("edit $i is done") { a.events(job).count { it is JobEvent.Edited } == i + 1 && a.view(job).phase == JobPhase.DONE && b.view(job).phase == JobPhase.DONE && b.log(job).size == a.log(job).size }
+        }
+        val c = rig.phone("c", null, 8_000)
+        rig.net.connect("a", "c")
+        c.link.send("a", CrewMsg.LogWant(job, 0)) // A finished job is not pushed; the new phone asks.
+        rig.until("c has the whole log") { c.log(job).size == a.log(job).size }
+        val parts = rig.sent<CrewMsg.Log>(to = "c").map { it.msg as CrewMsg.Log }.filter { m -> m.entries.any { it.event is JobEvent.Edited } }
+        assertTrue(parts.size > 1, "split into parts")
+        parts.forEach { assertTrue(dev.toli.core.ToliJson.encodeToString(CrewMsg.serializer(), it).length < dev.toli.core.link.MAX_JSON) }
+        assertEquals(a.log(job), c.log(job))
+    }
+
     @Test fun `a wish for the current version that reaches the Lead adds nothing`() = runTest {
         val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         val job = a.engine.ask(REQUEST, "en")
