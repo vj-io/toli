@@ -432,4 +432,13 @@
     <string name="hints_title">Before a long job</string>
     <string name="hint_vivo">Let Toli use power in the background</string>
     <string name="hint_vivo_why">Open Battery, then High background power consumption, and switch Toli on. If you see Autostart, switch Toli on there too.</string>
+
+    <!-- Phone meter and why the Lead role moved (builder meter) -->
+    <string name="meter_memory">Memory %1$d\u00A0MB</string>
+    <string name="meter_cpu">Model on the CPU</string>
+    <string name="meter_gpu">Model on the GPU</string>
+    <string name="meter_cloud">Model in the cloud</string>
+    <string name="meter_speed">%1$s tokens a second</string>
+    <string name="lead_hot">%1$s is hot, so %2$s writes the code now.</string>
+    <string name="lead_low">%1$s is low on battery, so %2$s writes the code now.</string>
 </resources>

@@ -412,4 +412,9 @@ class JobLogTest {
         assertEquals(3, lanes(crew(status("a"), status("b"), status("c"), status("d")), 1).size)
         assertEquals(listOf("b", "b"), lanes(crew(status("a").copy(thermal = 3), status("b")), 1).map { it.node }.let { l -> if (l.size == 1) l + l else l }, "a hot phone rests")
     }
+
+    @Test fun `a phone that will soon be hot gets no fix lane, unless every phone will`() {
+        assertEquals(listOf("b", "b"), lanes(crew(status("a").copy(headroom = 0.95f), status("b")), 1).map { it.node })
+        assertEquals(setOf("a", "b"), lanes(crew(status("a").copy(headroom = 0.95f), status("b").copy(headroom = 0.95f)), 1).map { it.node }.toSet(), "with every phone tired, all of them work")
+    }
 }

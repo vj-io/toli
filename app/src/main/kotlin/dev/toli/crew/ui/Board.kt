@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.crew.Role
+import dev.toli.core.job.JobEvent
+import dev.toli.core.job.LogEntry
 import dev.toli.crew.R
 import kotlinx.coroutines.delay
 
@@ -66,9 +68,11 @@ data class Crew(val phones: List<PhoneUi>, val lead: NodeId?, val leads: Boolean
 fun BoardScreen(
     job: JobUi, writing: () -> String, crew: Crew, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions,
     onPhone: (NodeId) -> Unit, onModel: () -> Unit, onLog: () -> Unit, onLeave: () -> Unit, onStop: () -> Unit,
+    meter: @Composable (Modifier) -> Unit = {},
 ) = WithDetail(job, crew.step, shot, actions) { open, bounds ->
     Column(Modifier.fillMaxSize()) {
         TopRow(actions::closeJob, label = stringResource(R.string.back)) { Elapsed(job.startedAt); Overflow(onLog, onModel.takeIf { crew.leads }) }
+        meter(Modifier.padding(horizontal = Space.l))
         Board(job, writing, crew, open, bounds, onPhone, onModel, Modifier.weight(1f), actions::retryJob)
         Box(Modifier.clearOfBar().padding(start = Space.l, end = Space.l - Edge.hard, top = Space.s, bottom = Space.s)) {
             if (crew.leads) HoldButton(stringResource(R.string.stop_hold), stringResource(R.string.stop_hint), actions::stopJob, onStop, Modifier.fillMaxWidth())
@@ -90,6 +94,7 @@ fun Board(
         Request(job.request, side)
         HeaderTile(job, side.arrive(0, crew.fresh))
         CrewWire(crew.phones, crew.lead, job.phase, crew.working, job.checks.count { it.result != null }, onPhone, Modifier.arrive(1, crew.fresh))
+        if (job.replay == null) LeadMoved(job.log, crew.phones, crew.lead, side)
         NowTile(job, crew, onModel, onGoOn, side.arrive(2, crew.fresh))
         if (job.phase == Phase.BUILD && job.writingFile.isNotEmpty() && !crew.stuck) CodeTile(job.writingFile, writing, side)
         if (job.phase == Phase.FIX && job.lanes.isNotEmpty()) Lanes(job.lanes, side)
@@ -232,6 +237,25 @@ private fun NowTile(job: JobUi, crew: Crew, onModel: () -> Unit, onGoOn: () -> U
         else -> return
     }
     Tile(modifier.fillMaxWidth(), Face.WORK) { Say(words, Type.strong) }
+}
+
+/** The newest move of the Lead role and the words for it, when it moved because a phone was tired and [lead] still leads. The endings are CrewEngine's reasons; other moves and older logs say nothing. */
+fun tiredMove(log: List<LogEntry>, lead: NodeId?): Pair<JobEvent.LeadChanged, Int>? {
+    val move = (log.lastOrNull { it.event is JobEvent.LeadChanged }?.event as? JobEvent.LeadChanged)?.takeIf { it.to == lead } ?: return null
+    return when {
+        move.why.endsWith("is hot") -> move to R.string.lead_hot
+        move.why.endsWith("is low on battery") -> move to R.string.lead_low
+        else -> null
+    }
+}
+
+/** One plain line when the Lead role last moved because a phone was hot or low on battery. */
+@Composable
+private fun LeadMoved(log: List<LogEntry>, phones: List<PhoneUi>, lead: NodeId?, modifier: Modifier) {
+    val (move, words) = tiredMove(log, lead) ?: return
+    val unknown = stringResource(R.string.a_phone)
+    fun name(node: NodeId) = phones.firstOrNull { it.node == node }?.name ?: unknown
+    Say(stringResource(words, name(move.from), name(move.to)), Type.small, modifier.fillMaxWidth())
 }
 
 @Composable

@@ -432,4 +432,13 @@
     <string name="hints_title">लंबे काम से पहले</string>
     <string name="hint_vivo">टोली को बैकग्राउंड में बैटरी इस्तेमाल करने दें</string>
     <string name="hint_vivo_why">Battery खोलें, फिर High background power consumption में टोली को चालू करें। Autostart दिखे, तो वहाँ भी टोली को चालू करें।</string>
+
+    <!-- Phone meter and why the Lead role moved (builder meter) -->
+    <string name="meter_memory">मेमोरी %1$d\u00A0MB</string>
+    <string name="meter_cpu">मॉडल CPU पर</string>
+    <string name="meter_gpu">मॉडल GPU पर</string>
+    <string name="meter_cloud">मॉडल क्लाउड में</string>
+    <string name="meter_speed">हर सेकंड %1$s टोकन</string>
+    <string name="lead_hot">%1$s गर्म है, इसलिए अब %2$s कोड लिखता है।</string>
+    <string name="lead_low">%1$s की बैटरी कम है, इसलिए अब %2$s कोड लिखता है।</string>
 </resources>

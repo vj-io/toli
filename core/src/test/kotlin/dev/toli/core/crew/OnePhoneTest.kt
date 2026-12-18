@@ -15,7 +15,13 @@ import dev.toli.core.model.ModelDelta
 import dev.toli.core.model.ModelError
 import dev.toli.core.model.ModelRequest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -57,6 +63,38 @@ class OnePhoneTest {
         rig.ended(a, job)
         assertNull(a.state.code)
         assertFalse(a.state.checks(job).any { it.running })
+    }
+
+    @Test fun `the code on screen changes at most four times a second`() = runTest {
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", msPerPiece = 10, answer = script("good()\n" + "line()\n".repeat(600))))
+        val shown = ArrayList<Long>()
+        backgroundScope.launch { a.engine.state.map { it.code }.filterNotNull().distinctUntilChanged().collect { shown += currentTime } }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        val gaps = shown.zipWithNext { x, y -> y - x }
+        assertTrue(shown.size >= 3, "the code showed only ${shown.size} times, so this measures nothing")
+        assertTrue(gaps.all { it >= 250 }, "ms between two pieces of code on screen: $gaps")
+        val built = a.log(job).first { it.event is JobEvent.Built }.at
+        assertTrue(shown.all { it <= built }, "code came back after it was built: $shown, built at $built")
+    }
+
+    @Test fun `the newest code shows while the model pauses`() = runTest {
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script()))
+        val usual = a.model!!
+        a.other = object : ModelClient by usual {
+            override fun stream(req: ModelRequest) = if (req.kind != Ask.BUILD) usual.stream(req) else flow {
+                emit(ModelDelta.Text(app("good()").substringBefore("=== app.js") + "=== app.js\ngood()\n"))
+                delay(10)
+                emit(ModelDelta.Text("last()\n"))
+                delay(5_000) // the model thinks
+                emit(ModelDelta.Text("=== END"))
+                emit(ModelDelta.End())
+            }
+        }
+        a.engine.ask(REQUEST, "en")
+        rig.until("app.js shows") { a.state.code?.file == "app.js" }
+        delay(300)
+        assertTrue("last()" in a.state.code!!.tail, "the screen shows: ${a.state.code!!.tail}")
     }
 
     @Test fun `fails, is fixed, and the check that caught it stays as a regression check`() = runTest {
