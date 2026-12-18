@@ -46,6 +46,17 @@ class MirrorTest {
         *tail,
     )
 
+    /** Row 1 is built from [bs].first(), the others are edits; each version is linked after the rows. */
+    private fun rows(bs: List<AppBundle>, vararg tail: JobEvent) = log(
+        JobEvent.Pinned("make a counter", sha256("make a counter")),
+        JobEvent.ChecksReady("a", (1..4).map { UiId("a$it", "button", "go") }, checks, "m", 1),
+        JobEvent.Planned("Counter", listOf("one"), "m", 1),
+        JobEvent.Built(bs[0].hash, bs[0], "a", "first build", "m1", 1),
+        *bs.drop(1).mapIndexed { i, b -> JobEvent.Edited(b.hash, b, "a", "edit ${i + 2}") }.toTypedArray(),
+        JobEvent.Linked("o/r", "a", sha('0')),
+        *tail,
+    )
+
     private fun rowOf(view: JobView, n: Int) = view.history().first { it.n == n }
     private fun info(sha: String, message: String = "laptop change") = CommitInfo(sha, emptyList(), "tree", message)
     private fun edited(view: JobView, row: Int, change: (String) -> String): Map<String, String> {
@@ -227,5 +238,45 @@ class MirrorTest {
         assertEquals(Pull.Refuse("index.html is missing"), pullAction(view, info(sha('a')), listOf(sha('5')), full - "index.html"))
         val big = pullAction(view, info(sha('a')), listOf(sha('5')), full + ("big.txt" to "x".repeat(300_000)))
         assertTrue(big is Pull.Refuse && "200 KB" in big.reason, big.toString())
+    }
+
+    // fix round 1
+
+    private val odd = AppBundle(mapOf("index.html" to "<head></head><p>odd</p>", "toli.css" to "p { color: red }", "checks.json" to "[1]"))
+
+    @Test fun `a bundle that holds its own toli css and checks file round trips`() {
+        val view = rows(listOf(apps[0], odd))
+        for (row in view.history()) assertEquals(row.version, bundleFromRepo(repoFiles(view, row, phone)).hash, "row ${row.n}")
+    }
+
+    @Test fun `a lost Pushed for a row with its own toli css is recorded and not taken in as an edit`() {
+        val view = rows(listOf(apps[0], odd, apps[2]), JobEvent.Pushed(1, apps[0].hash, sha('1')), JobEvent.Done(apps[2].hash))
+        val files = repoFiles(view, rowOf(view, 2), phone)
+        assertEquals(Pull.Record(2, sha('a')), pullAction(view, info(sha('a')), listOf(sha('1')), files))
+    }
+
+    @Test fun `a laptop revert to an older version is taken in, not recorded against its old row`() {
+        val view = five(*(1..5).map { JobEvent.Pushed(it, apps[it - 1].hash, sha('0' + it)) }.toTypedArray(), JobEvent.Done(apps[4].hash))
+        val r = pullAction(view, info(sha('a')), listOf(sha('5')), repoFiles(view, rowOf(view, 2), phone))
+        assertTrue(r is Pull.Edit, r.toString())
+        assertEquals(apps[1].hash, (r as Pull.Edit).bundle.hash)
+    }
+
+    @Test fun `with a restore of the same version above, the commit is recorded against the row it was written for`() {
+        val view = rows(listOf(apps[0], apps[1], apps[2], apps[3], apps[2]), JobEvent.Pushed(2, apps[1].hash, sha('2')), JobEvent.Done(apps[2].hash))
+        val files = repoFiles(view, rowOf(view, 3), phone)
+        assertEquals(Pull.Record(3, sha('a')), pullAction(view, info(sha('a')), listOf(sha('2'), sha('0')), files))
+    }
+
+    @Test fun `after a crash with no Pushed the head is recorded against the row at its place in the backlog`() {
+        val view = rows(listOf(apps[0], apps[1], apps[2], apps[1]), JobEvent.Done(apps[1].hash))
+        val files = repoFiles(view, rowOf(view, 4), phone)
+        assertEquals(Pull.Record(4, sha('4')), pullAction(view, info(sha('4')), listOf(sha('3'), sha('2'), sha('1'), sha('0')), files))
+    }
+
+    @Test fun `a row taken from an older repository is pushed to a new one`() {
+        val e = app("laptop")
+        val view = five(JobEvent.Edited(e.hash, e, "a", "From GitHub", sha('9')), JobEvent.Unlinked("a"), JobEvent.Linked("o/new", "a", sha('8')))
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), toPush(view).map { it.n })
     }
 }
