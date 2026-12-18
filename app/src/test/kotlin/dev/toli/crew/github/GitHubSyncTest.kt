@@ -691,8 +691,8 @@ class GitHubSyncTest {
         assertTrue(other.statuses.none { "index.html is missing" in it })
     }
 
-    @Test(timeout = 20_000) fun aRefusalNotPostedYetIsNotPostedToARepositoryLinkedWhileGitHubAnswersTheHead() {
-        val other = Repo(time, root = "1".repeat(40), first = 0x100)
+    /** The statuses naming a refused commit, whose own status was lost, after [relink] lands while GitHub answers the next head read. */
+    private fun refusalStatusesAfterARelinkDuringTheHeadRead(relink: JobEvent.Linked, other: Repo): List<String> {
         val crew = Crew(five(repo.root))
         val hub = Hub(mapOf(FULL to repo, OTHER to other))
         val s = sync(crew, { hub })
@@ -706,13 +706,22 @@ class GitHubSyncTest {
             time.pass(60_000) // refused; its failure status is lost on the way
             assertEquals("index.html is missing", s.notes.value[J])
             assertEquals(emptyList<String>(), statusesOf(sha))
-            repo.fail = { if (it == "head" && !relinked) { relinked = true; crew.add(JobEvent.Unlinked(SELF)); crew.add(JobEvent.Linked(OTHER, SELF, other.root)) }; null }
+            repo.fail = { if (it == "head" && !relinked) { relinked = true; crew.add(JobEvent.Unlinked(SELF)); crew.add(relink) }; null }
             time.pass(60_000) // the next poll starts on the old link; the relink lands while GitHub answers the head read
             job.cancel()
         }
         assertTrue("the relink happened inside the head read", relinked)
+        return (repo.statuses + other.statuses).filter { "index.html is missing" in it }
+    }
+
+    @Test(timeout = 20_000) fun aRefusalNotPostedYetIsNotPostedToARepositoryLinkedWhileGitHubAnswersTheHead() {
+        val other = Repo(time, root = "1".repeat(40), first = 0x100)
+        assertEquals(emptyList<String>(), refusalStatusesAfterARelinkDuringTheHeadRead(JobEvent.Linked(OTHER, SELF, other.root), other))
         assertEquals("rows went to the new repository", 5, other.written.size)
-        assertEquals("the old repository's refused commit is not posted to the new one", emptyList<String>(), other.statuses.filter { "index.html is missing" in it })
+    }
+
+    @Test(timeout = 20_000) fun aRefusalNotPostedYetIsNotPostedToTheSameNameMadeAgainWhileGitHubAnswersTheHead() {
+        assertEquals(emptyList<String>(), refusalStatusesAfterARelinkDuringTheHeadRead(JobEvent.Linked(FULL, SELF, "1".repeat(40)), Repo(time)))
     }
 
     @Test(timeout = 20_000) fun theSameRefusedHeadInANewlyLinkedRepositoryGetsItsOwnFailureStatus() {
