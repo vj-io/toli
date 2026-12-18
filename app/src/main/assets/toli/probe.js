@@ -293,7 +293,10 @@
         if (off(select)) return { s: 'disabled' };
         if (!seen(select, false)) return { s: 'hidden' };
         const has = options(select);
-        const o = filter(has, (o) => optionValue(o) === want)[0] || filter(has, (o) => same(label(o), want))[0];
+        // A check asks for "10" where the list shows "10%" or "₹10": the one option with that number is meant.
+        const num = (s) => { const m = exec(/^\s*[^\d\s]{0,3}\s*(\d+(?:\.\d+)?)\s*%?\s*$/, text(s)); return m ? +m[1] : NaN; };
+        const byNumber = filter(has, (o) => num(label(o)) === num(want));
+        const o = filter(has, (o) => optionValue(o) === want)[0] || filter(has, (o) => same(label(o), want))[0] || (byNumber.length === 1 ? byNumber[0] : undefined);
         if (!o) return { s: 'nochoice', has: shown8(map(has, (o) => short(label(o)))) };
         if (optionOff(o)) return { s: 'disabled' };
         focus(select);
