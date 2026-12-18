@@ -1,5 +1,6 @@
 package dev.toli.crew.ui
 
+import android.content.Context
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dev.toli.core.NodeId
 import dev.toli.crew.R
+import dev.toli.crew.link.Hint
 
 /** Example requests: what the row says, and the full request it puts into the field. */
 private val examples = listOf(
@@ -56,7 +59,7 @@ private const val MAX_REQUEST = 2_000
 fun HomeScreen(
     crew: Crew, history: List<JobRow>, voice: VoiceUi, draft: MutableState<String>, ring: Ring, actions: CrewActions,
     onAsk: () -> Unit, onModel: () -> Unit, onRules: () -> Unit, onPhone: (NodeId) -> Unit, onAdd: () -> Unit,
-    webView: String? = null,
+    webView: String? = null, hints: List<Hint> = emptyList(),
 ) {
     val side = Modifier.padding(horizontal = Space.l)
     TwoPane(gap = Space.l, last = true, start = {
@@ -69,6 +72,7 @@ fun HomeScreen(
             BrainLine(crew.brain, onModel)
             DeskButton(stringResource(R.string.rules_title), onRules, Modifier.fillMaxWidth(), icon = R.drawable.ic_edit)
         }
+        BeforeLongJob(hints, side)
         Column(side, Arrangement.spacedBy(Space.s)) {
             Say(stringResource(R.string.home_try), Type.small)
             Rows(examples) { (row, full) -> ExampleRow(row, full) { draft.value = it } }
@@ -80,6 +84,29 @@ fun HomeScreen(
             Rows(history) { job -> key(job.id) { JobLine(job) { actions.openJob(job.id) } } }
         }
     })
+}
+
+/** The phone maker's battery settings, for jobs that go on with the screen off. A row hides once it is tapped. */
+@Composable
+private fun BeforeLongJob(hints: List<Hint>, modifier: Modifier) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("toli_brain", Context.MODE_PRIVATE) }
+    var done by remember { mutableStateOf(prefs.getStringSet("hints_done", null).orEmpty().toSet()) }
+    val left = hints.filter { it.key !in done }
+    if (left.isEmpty()) return
+    Column(modifier, Arrangement.spacedBy(Space.s)) {
+        Say(stringResource(R.string.hints_title), Type.small)
+        Rows(left) { hint ->
+            Column(Modifier.fillMaxWidth().tap(stringResource(R.string.open)) {
+                runCatching { context.startActivity(hint.intent) }
+                done = done + hint.key
+                prefs.edit().putStringSet("hints_done", done).apply()
+            }.padding(horizontal = Space.l, vertical = Space.m), Arrangement.spacedBy(Space.xs)) {
+                Say(hint.title, Type.strong)
+                Say(hint.why, Type.small)
+            }
+        }
+    }
 }
 
 /** A list inside one tile, ruled like a form. */

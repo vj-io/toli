@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toli.crew.link.Invite
 import dev.toli.crew.link.KeepScreenOn
 import dev.toli.crew.link.QrScanner
+import dev.toli.crew.link.oemHints
 import dev.toli.crew.link.rememberLinkPermission
 import dev.toli.crew.link.rememberNotificationAsk
 import dev.toli.crew.ui.CrewActions
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
                 state, actions,
                 stage = { m -> AndroidView({ toli.driver.view.apply { (parent as? ViewGroup)?.removeView(this) } }, m) },
                 shot = toli::shot, scanner = { m -> QrScanner(m, toli::joinWith) }, localModelMb = toli.brains.localMb,
+                hints = remember { oemHints(this) },
             )
             // The link may come from any web page or message, so the owner decides.
             invite?.let { text ->

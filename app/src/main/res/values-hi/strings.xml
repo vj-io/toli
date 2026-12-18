@@ -392,4 +392,7 @@
     <string name="exit_memory">मेमोरी कम पड़ने से Android ने काम के बीच टोली को बंद कर दिया। काम सेव है और अपने आप आगे चलेगा।</string>
     <string name="exit_limit">टोली ने Android की तय सीमा से ज़्यादा मेमोरी ली, इसलिए Android ने काम के बीच उसे बंद कर दिया। काम सेव है और अपने आप आगे चलेगा।</string>
     <string name="exit_crash">काम के बीच टोली गलती से रुक गया। काम सेव है और अपने आप आगे चलेगा।</string>
+    <string name="hints_title">लंबे काम से पहले</string>
+    <string name="hint_vivo">टोली को बैकग्राउंड में बैटरी इस्तेमाल करने दें</string>
+    <string name="hint_vivo_why">Battery खोलें, फिर High background power consumption में टोली को चालू करें। Autostart दिखे, तो वहाँ भी टोली को चालू करें।</string>
 </resources>

@@ -43,6 +43,7 @@ import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.job.JobEvent
 import dev.toli.crew.R
+import dev.toli.crew.link.Hint
 import kotlinx.coroutines.delay
 
 /** What is open on top of the main screen. */
@@ -56,12 +57,13 @@ val LocalOpening = staticCompositionLocalOf { Opening() }
  * Every screen of Toli. [stage] shows the app being built and is placed at most once at a time.
  * [scanner] is the camera preview for joining. [shot] loads a screenshot by its blob hash, or null when it is missing.
  * [localModelMb] is the size of this phone's model download, when known. [runningStep] is the step of the running check, when the driver reports it.
+ * [hints] are the phone maker's battery settings that Home offers before a long job.
  */
 @Composable
 fun ToliApp(
     state: CrewUiState, actions: CrewActions, stage: @Composable (Modifier) -> Unit,
     shot: suspend (Hash) -> ImageBitmap? = { null }, scanner: @Composable (Modifier) -> Unit = {},
-    localModelMb: Int? = null, runningStep: Int? = null,
+    localModelMb: Int? = null, runningStep: Int? = null, hints: List<Hint> = emptyList(),
 ) = ToliTheme {
     val latest = rememberUpdatedState(state)
     // The code arrives many times a second. Everything except the code itself reads this copy, which stays equal between pieces.
@@ -71,7 +73,7 @@ fun ToliApp(
     val oneStage = remember { movableContentOf<Modifier> { stageNow.value(it) } } // the live page survives a change of screen
     val ring = remember { Ring() }
     Box(Modifier.fillMaxSize().desk().drawWithContent { drawContent(); drawRing(ring) }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
-        Screens(s, writing, actions, ring, oneStage, scanner, shot, localModelMb, runningStep)
+        Screens(s, writing, actions, ring, oneStage, scanner, shot, localModelMb, runningStep, hints)
         s.notice?.let { Notice(it, actions::dismissNotice, Modifier.align(Alignment.BottomCenter).clearOfBar()) }
         // Three navigation buttons stand on plain paper. The gesture line has no such inset, so there the screen runs to the edge.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.tappableElement).background(Ink.paper))
@@ -85,7 +87,7 @@ fun ToliApp(
 @Composable
 private fun Screens(
     s: CrewUiState, writing: () -> String, actions: CrewActions, ring: Ring, stage: @Composable (Modifier) -> Unit, scanner: @Composable (Modifier) -> Unit,
-    shot: suspend (Hash) -> ImageBitmap?, localModelMb: Int?, runningStep: Int?,
+    shot: suspend (Hash) -> ImageBitmap?, localModelMb: Int?, runningStep: Int?, hints: List<Hint>,
 ) {
     val opening = LocalOpening.current
     var over by rememberSaveable { mutableStateOf(opening.over) }
@@ -157,7 +159,7 @@ private fun Screens(
         over == Over.CODE && job != null -> { BackHandler(onBack = close); CodeScreen(job, actions, close) }
         over == Over.CHECKS && job != null -> { BackHandler(onBack = close); ChecksScreen(job, actions, close) }
         over == Over.PAIR -> { BackHandler(onBack = closePair); PairScreen(s.pairing, linked, linking, joiner, scanner, actions, { linking = it }, addPhone, closePair) }
-        job == null -> HomeScreen(crew, s.history, s.voice, draft, ring, actions, build, openModel, { over = Over.RULES }, openPhone, addPhone, webView = s.webView)
+        job == null -> HomeScreen(crew, s.history, s.voice, draft, ring, actions, build, openModel, { over = Over.RULES }, openPhone, addPhone, webView = s.webView, hints = hints)
         else -> when (screenFor(s)) {
             Screen.STAGE -> StageScreen(job, crew, stage, leave)
             Screen.PROVER -> ProverScreen(job, crew, stage, actions, openLog, leave, stop)

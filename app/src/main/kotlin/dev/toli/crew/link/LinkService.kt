@@ -122,50 +122,52 @@ class LinkService : Service() {
     }
 }
 
-/** A settings page that keeps the phone maker's battery saver from freezing Toli. */
-data class Hint(val title: String, val why: String, val intent: Intent)
+/** A settings page that keeps the phone maker's battery saver from freezing Toli. [key] stays the same in every language. */
+data class Hint(val key: String, val title: String, val why: String, val intent: Intent)
 
-/** Only pages that exist on this phone and that Toli may open. Empty when nothing is left to do. */
-fun oemHints(context: Context): List<Hint> {
+/**
+ * Only pages that exist on this phone and that Toli may open. Empty when nothing is left to do. Every hint falls back to Android's
+ * own list of apps without battery limits, so a phone whose maker moved a page still gets somewhere useful.
+ */
+fun oemHints(context: Context, maker: String? = makerOf(Build.MANUFACTURER, Build.BRAND)): List<Hint> {
     val hints = mutableListOf<Hint>()
+    val battery = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
     fun add(title: Int, why: Int, vararg intents: Intent) {
-        val i = intents.firstOrNull { context.canOpen(it) } ?: return
-        hints += Hint(context.getString(title), context.getString(why), i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val i = (intents.toList() + battery).firstOrNull { context.canOpen(it) } ?: return
+        hints += Hint(context.resources.getResourceEntryName(title), context.getString(title), context.getString(why), i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
-    if (!context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)) add(
-        R.string.hint_battery,
-        R.string.hint_battery_why,
-        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-    )
-    val pages = AUTOSTART[Build.MANUFACTURER.lowercase()].orEmpty().map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
-    // OxygenOS keeps its own list for itself, so there the app's page is the way: Battery usage, then Allow auto launch.
+    if (!context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)) add(R.string.hint_battery, R.string.hint_battery_why)
     val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-    if (pages.isNotEmpty()) add(R.string.hint_start, R.string.hint_start_why, *pages.toTypedArray(), page)
-    val sleep = SLEEP[Build.MANUFACTURER.lowercase()].orEmpty().map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
-    add(R.string.hint_sleep, R.string.hint_sleep_why, *sleep.toTypedArray())
+    // OxygenOS keeps its own list for itself, so there the app's page is the way: Battery usage, then Allow auto launch.
+    if (maker == "oplus") add(R.string.hint_start, R.string.hint_start_why, *OPLUS.map(::page).toTypedArray(), page)
+    if (maker == "samsung") add(R.string.hint_sleep, R.string.hint_sleep_why, *SAMSUNG.map(::page).toTypedArray())
+    // vivo and iQOO publish no page another app may open, and https://dontkillmyapp.com/vivo (read 18 Dec 2026) names none,
+    // so this opens Android's battery screen and the hint names the switches it lists: high background power use, autostart.
+    if (maker == "vivo") add(R.string.hint_vivo, R.string.hint_vivo_why, Intent(Intent.ACTION_POWER_USAGE_SUMMARY), page)
     return hints
 }
+
+/** The phone maker whose battery saver Toli knows, from Build.MANUFACTURER and Build.BRAND: iQOO phones are made by vivo. */
+internal fun makerOf(vararg names: String): String? = names.firstNotNullOfOrNull { MAKERS[it.lowercase()] }
+
+private val MAKERS = mapOf("vivo" to "vivo", "iqoo" to "vivo", "oneplus" to "oplus", "oppo" to "oplus", "realme" to "oplus", "samsung" to "samsung")
+
+private fun page(name: Pair<String, String>) = Intent().setComponent(ComponentName(name.first, name.second))
 
 private fun Context.canOpen(i: Intent): Boolean {
     val a = i.resolveActivity(packageManager)?.let { runCatching { packageManager.getActivityInfo(it, 0) }.getOrNull() } ?: return false
     return a.exported && a.enabled && (a.permission == null || checkSelfPermission(a.permission) == PackageManager.PERMISSION_GRANTED)
 }
 
-private val VIVO = listOf(
-    "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
-    "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager",
-    "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
-)
 private val OPLUS = listOf(
     "com.oplus.battery" to "com.oplus.startupapp.view.StartupAppListActivity",
     "com.oplus.safecenter" to "com.oplus.safecenter.startupapp.view.StartupAppListActivity",
     "com.oneplus.security" to "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity",
 )
-private val AUTOSTART = mapOf("vivo" to VIVO, "iqoo" to VIVO, "oneplus" to OPLUS, "oppo" to OPLUS, "realme" to OPLUS)
-private val SLEEP = mapOf("samsung" to listOf(
+private val SAMSUNG = listOf(
     "com.samsung.android.lool" to "com.samsung.android.sm.battery.ui.BatteryActivity",
     "com.samsung.android.lool" to "com.samsung.android.sm.ui.battery.BatteryActivity",
-))
+)
 
 /**
  * Returns a function to call when the user taps "Add a phone" or "Join". It asks for what is missing, then reports whether the
