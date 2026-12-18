@@ -26,9 +26,13 @@ internal data class Grant(val allowed: Boolean? = null, val reminders: Map<Strin
 @Serializable
 internal data class Due(val at: Long, val title: String = "", val text: String = "")
 
-/** An app's name as Toli shows it in its own question and notification: no quotes or line breaks that could end Toli's sentence, no marks that turn text around. */
+/**
+ * An app's name as Toli shows it in its own question and notification: letters and digits of any script with their marks, the two joiners
+ * Devanagari needs, spaces and plain punctuation. Everything else goes, so no quote or look-alike can end Toli's sentence and no mark turns text around.
+ * Where it is shown, the name is also set apart from Toli's own words with BidiFormatter.
+ */
 internal fun plainName(name: String) =
-    name.replace(Regex("[\\p{Cc}\u2028\u2029]"), " ").replace(Regex("[\"\u201C\u201D\u201E\u201F\u00AB\u00BB\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]"), "").trim()
+    name.replace(Regex("[\\p{Cc}\\p{Z}]"), " ").replace(Regex("[^\\p{L}\\p{M}\\p{N}\u200C\u200D '.,:!?&()-]"), "").trim()
 
 /**
  * The one door from a built app to the phone: vibrate, set a reminder, cancel one. Nothing else passes, and nothing before the owner allows it.
@@ -108,7 +112,26 @@ internal class Bridge(
          * Whether a message may reach the bridge: from the app's own page, not from a frame inside it, at exactly the app's address [site].
          * The origin rule the bridge is offered under covers every app, so this is the wall between apps.
          */
-        fun from(main: Boolean, scheme: String?, host: String?, port: Int, site: String) = main && scheme == "https" && host == site && port == -1
+        fun from(main: Boolean, scheme: String?, host: String?, port: Int, site: String) = main && atSite(scheme, host, port, site)
+
+        /** The call in a message, as [read] gives it, only when it [from] the app's own page. The address is checked before the message is read. */
+        fun heard(main: Boolean, scheme: String?, host: String?, port: Int, site: String, message: () -> String?) =
+            if (from(main, scheme, host, port, site)) read(message()) else null
+
+        /** The origin rule the bridge is offered under: the app's own address and nothing else. */
+        fun origins(site: String) = setOf("https://$site")
+
+        /**
+         * After a restart: sets the reminders still ahead of every app again with [set], and keeps each [Grant] that changed with [keep].
+         * A reminder that cannot be set is dropped, and the others, and the other apps, go on.
+         */
+        fun rearmAll(grants: Map<String, Grant>, now: Long, keep: (String, Grant) -> Unit, set: (String, String, Due) -> Unit) {
+            for ((key, grant) in grants) {
+                val ahead = rearm(grant, now)
+                val next = ahead.copy(reminders = ahead.reminders.filter { (id, due) -> runCatching { set(key, id, due) }.isSuccess })
+                if (next != grant) keep(key, next)
+            }
+        }
 
         /**
          * Reads one message from the page: the number its answer goes back under, and the call, null when it is not one of the three or breaks a limit.

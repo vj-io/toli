@@ -65,15 +65,8 @@ internal object PhoneBridge {
     }
 
     /** After the phone restarts: sets every reminder still ahead again and forgets those that are past or belong to an app that is off. */
-    fun rearm(c: Context) {
-        val now = System.currentTimeMillis()
-        for (key in prefs(c).all.keys) {
-            val grant = grant(c, key)
-            val next = Bridge.rearm(grant, now)
-            if (next != grant) keep(c, key, next)
-            next.reminders.forEach { (id, due) -> set(c, key, id, due) }
-        }
-    }
+    fun rearm(c: Context) =
+        Bridge.rearmAll(prefs(c).all.keys.associateWith { grant(c, it) }, System.currentTimeMillis(), { key, grant -> keep(c, key, grant) }) { key, id, due -> set(c, key, id, due) }
 
     private fun set(c: Context, key: String, id: String, due: Due) =
         c.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, due.at, alarm(c, key, id, Intent().putExtra(TITLE, due.title).putExtra(TEXT, due.text)))
@@ -99,7 +92,7 @@ internal object PhoneBridge {
     fun show(c: Context, i: Intent) {
         val key = i.data?.authority ?: return
         if (grant(c, key).allowed != true) return // turned off after it was set
-        val app = plainName(RunActivity.title(c, key).orEmpty()).ifEmpty { c.getString(R.string.app_untitled) }
+        val app = RunActivity.shown(c, RunActivity.title(c, key).orEmpty())
         val notes = c.getSystemService(NotificationManager::class.java)
         channel(c)
         val open = PendingIntent.getActivity(c, 0, RunActivity.open(c, key).setData(i.data), PendingIntent.FLAG_IMMUTABLE)

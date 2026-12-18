@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.text.BidiFormatter
 import android.util.AtomicFile
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.PermissionRequest
@@ -66,7 +67,8 @@ class RunActivity : ComponentActivity() {
         site = Site("$key.toli.invalid", saved.bundle)
         Sandbox.problem(this)?.let { say(it); finish(); return }
         web = Sandbox.close(WebView(this), PROFILE)
-        WebViewCompat.addWebMessageListener(web, "toliAsk", ORIGINS) { _, _, _, _, reply ->
+        val own = Bridge.origins(site.host) // the page's questions are heard from this app's address alone
+        WebViewCompat.addWebMessageListener(web, "toliAsk", own) { _, _, _, _, reply ->
             ask(R.string.cap_sensors, R.string.run_about_sensors) { yes ->
                 if (yes) { sensors = true; WebViewCompat.removeWebMessageListener(web, "toliAsk"); web.reload() } else reply.postMessage("denied")
             }
@@ -75,8 +77,8 @@ class RunActivity : ComponentActivity() {
         // Reminders and vibration, once the owner allows them for this app. The bridge checks every call; the page reaches nothing else.
         // Only while the app is in front: one left in the background cannot buzz or ask.
         val bridge = Bridge({ PhoneBridge.grant(this, key) }, { PhoneBridge.keep(this, key, it) }, ::askOnce, { PhoneBridge.act(this, key, it) })
-        WebViewCompat.addWebMessageListener(web, "toliBridge", ORIGINS) { _, m, origin, main, reply ->
-            val (n, ask) = Bridge.read(runCatching { m.data }.getOrNull()).takeIf { Bridge.from(main, origin.scheme, origin.host, origin.port, site.host) } ?: return@addWebMessageListener
+        WebViewCompat.addWebMessageListener(web, "toliBridge", own) { _, m, origin, main, reply ->
+            val (n, ask) = Bridge.heard(main, origin.scheme, origin.host, origin.port, site.host) { runCatching { m.data }.getOrNull() } ?: return@addWebMessageListener
             bridge.call(ask.takeIf { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }) { reply.postMessage("$n $it") }
         }
         WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(this, "bridge.js"), ORIGINS)
@@ -126,7 +128,7 @@ class RunActivity : ComponentActivity() {
         asking = true
         var yes = false
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(getString(R.string.permission_title, title, getString(what)))
+            .setTitle(getString(R.string.permission_title, shown(this, title.toString()), getString(what)))
             .setMessage(about)
             .setPositiveButton(R.string.run_allow) { _, _ -> yes = true }
             .setNegativeButton(R.string.dont_allow, null)
@@ -143,7 +145,7 @@ class RunActivity : ComponentActivity() {
         asking = true
         var said: Boolean? = null
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(getString(R.string.bridge_ask, plainName(title.toString()).ifEmpty { getString(R.string.app_untitled) }))
+            .setTitle(getString(R.string.bridge_ask, shown(this, title.toString())))
             .setMessage(R.string.bridge_about)
             .setPositiveButton(R.string.bridge_allow) { _, _ -> said = true }
             .setNegativeButton(R.string.dont_allow) { _, _ -> said = false }
@@ -187,6 +189,9 @@ class RunActivity : ComponentActivity() {
 
         /** The name of the app kept under [key], null when there is none. */
         internal fun title(c: Context, key: String) = runCatching { ToliJson.decodeFromString(Saved.serializer(), file(c, key).readFully().decodeToString()).title }.getOrNull()
+
+        /** An app's name as Toli's own questions and notifications show it: [plainName], set apart from the words around it. */
+        internal fun shown(c: Context, name: String): String = BidiFormatter.getInstance().unicodeWrap(plainName(name).ifEmpty { c.getString(R.string.app_untitled) })
 
         /** Opens the app kept under [key]. */
         internal fun open(context: Context, key: String): Intent = Intent(context, RunActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(KEY, key)

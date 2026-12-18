@@ -268,7 +268,7 @@ class WebAppDriver(context: Context) : AppDriver {
         forget()
         val site = Site(UUID.randomUUID().toString().replace("-", "") + ".toli.invalid", bundle)
         page.clear()
-        page.site = site
+        page.serve(site)
         return settle(page) { page.web.loadUrl(site.url) }
     }
 
@@ -548,10 +548,6 @@ class WebAppDriver(context: Context) : AppDriver {
                 if (o != null) error(o.text("message").orEmpty(), o.text("file"), o.double("line")?.toInt() ?: 0)
             }
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js").replace("'__toli'", "'$probe'"), ORIGINS)
-            WebViewCompat.addWebMessageListener(web, "toliBridge", ORIGINS) { _, m, origin, main, reply ->
-                val (n, ask) = Bridge.read(runCatching { m.data }.getOrNull()).takeIf { site?.let { s -> Bridge.from(main, origin.scheme, origin.host, origin.port, s.host) } == true } ?: return@addWebMessageListener
-                bridge.call(ask) { reply.postMessage("$n $it") }
-            }
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "bridge.js"), ORIGINS)
             web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
                 override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) { loads++ }
@@ -601,6 +597,16 @@ class WebAppDriver(context: Context) : AppDriver {
             errors[m] = if (line > 0) " ($f:$line)" else ""
         }
         @Synchronized fun errors() = errors.map { it.key + it.value }
+        /** Serves [s] next. The bridge is offered to that app's address alone, so it is set up again for each app. */
+        fun serve(s: Site) {
+            site = s
+            WebViewCompat.removeWebMessageListener(web, "toliBridge")
+            WebViewCompat.addWebMessageListener(web, "toliBridge", Bridge.origins(s.host)) { _, m, origin, main, reply ->
+                val (n, ask) = Bridge.heard(main, origin.scheme, origin.host, origin.port, s.host) { runCatching { m.data }.getOrNull() } ?: return@addWebMessageListener
+                bridge.call(ask) { reply.postMessage("$n $it") }
+            }
+        }
+
         @Synchronized fun clear() { errors.clear(); popup = null; asked.clear(); granted = Grant(allowed = true); bridge = onPaper() }
 
         fun kill() { WebViewCompat.getWebViewRenderProcess(web)?.terminate() }

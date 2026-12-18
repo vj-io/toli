@@ -44,6 +44,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -242,6 +243,22 @@ class WebAppDriverTest {
         assertEquals(listOf("fee", "Fee due", "Pay the tutor"), (calls[0] as Ask.Remind).let { listOf(it.id, it.title, it.text) })
         assertEquals(listOf(Ask.Vibrate(500)), calls.drop(1))
         assertEquals("nothing kept on the phone", before, bridge.all.keys.toSet())
+    }
+
+    /** Only the tested app's own page reaches the bridge. A frame inside it, at the same address, calls and is not written down; the page's own call then is. */
+    @Test fun aFrameInsideATestedAppIsNotHeard() {
+        val app = page("<button data-testid=go>Go</button><p data-testid=out></p><iframe srcdoc='<b>in</b>'></iframe><script>" +
+            "const f = document.querySelector('iframe'), p = document.querySelector('p');" +
+            "f.onload = () => { try { const w = f.contentWindow;" +
+            " if (w.toli) { p.textContent = 'posted'; w.toli.vibrate(100).then((r) => { p.textContent = 'heard ' + r }) }" +
+            " else if (w.toliBridge) { p.textContent = 'posted'; w.toliBridge.onmessage = (e) => { p.textContent = 'heard ' + e.data }; w.toliBridge.postMessage(JSON.stringify({ n: '1', op: 'vibrate', args: [100] })) }" +
+            " else p.textContent = 'none' } catch (e) { p.textContent = 'none ' + e.name } };" +
+            "document.querySelector('button').onclick = () => toli.vibrate(200).then((r) => { p.textContent = 'main ' + r })</script>")
+        val r = run(app, Wait(2000), ExpectText("out", "posted"), Tap("go"), ExpectText("out", "main true")).result
+        note("frame in a tested app: ${r.pass} ${r.got}") // the test counts only when it ran and the frame posted
+        assumeTrue("the frame had no way to call: ${r.got}", r.pass || r.got?.contains("none") != true)
+        assertTrue(r.got, r.pass)
+        assertEquals("the frame's call is not written down", listOf<Ask>(Ask.Vibrate(200)), driver.asked)
     }
 
     @Test fun aCrashFailsAndTheNextAppRuns(): Unit = runBlocking {

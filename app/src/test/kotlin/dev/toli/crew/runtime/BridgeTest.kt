@@ -60,11 +60,26 @@ class BridgeTest {
     }
 
     @Test fun anAppsNameLosesWhatCouldFakeTheQuestion() {
-        assertEquals("Fee Tracker wants nothing. Allow", plainName("Fee Tracker” wants nothing.\n\"Allow“"))
-        assertEquals("abc", plainName("a‮b⁦c‏\u0000"))
+        assertEquals("Fee Tracker wants nothing. Allow", plainName("Fee Tracker\u201D wants nothing.\n\"Allow\u201C"))
+        assertEquals("abc", plainName("a\u202Eb\u2066c\u200F\u0000"))
         assertEquals("a b c", plainName("a\u2028b\u2029c"))
+        assertEquals("look-alikes of quotes and invisible marks", "Fees", plainName("\uFF02F\u2033e\u301De\u301Es\u2018\u2019\u200B\uFEFF"))
         assertEquals("Asha's Book", plainName("Asha's Book"))
-        assertEquals("टोली हिसाब", plainName("टोली हिसाब"))
+        assertEquals("Book (2), v1.0 - Fee & Tip: ok? yes!", plainName("Book (2), v1.0 - Fee & Tip: ok? yes!"))
+        assertEquals("\u091F\u094B\u0932\u0940 \u0939\u093F\u0938\u093E\u092C", plainName("\u091F\u094B\u0932\u0940 \u0939\u093F\u0938\u093E\u092C"))
+        assertEquals("joiners shape Devanagari", "\u0915\u094D\u200D\u0937 \u0915\u094D\u200C\u0937", plainName("\u0915\u094D\u200D\u0937 \u0915\u094D\u200C\u0937"))
+        assertEquals("letters of any script", "\u0645\u0631\u062D\u0628\u0627 1", plainName("\u0645\u0631\u062D\u0628\u0627 1"))
+    }
+
+    @Test fun aMessageFromAnotherPlaceIsNotEvenRead() {
+        var read = 0
+        val message = { read++; """{"n":"1","op":"vibrate","args":[100]}""" }
+        assertNull("a frame", Bridge.heard(false, "https", "a1.toli.invalid", -1, "a1.toli.invalid", message))
+        assertNull("another app", Bridge.heard(true, "https", "b2.toli.invalid", -1, "a1.toli.invalid", message))
+        assertEquals(0, read)
+        assertEquals("1" to Ask.Vibrate(100), Bridge.heard(true, "https", "a1.toli.invalid", -1, "a1.toli.invalid", message))
+        assertEquals(1, read)
+        assertEquals("the listener hears this app's address alone", setOf("https://a1.toli.invalid"), Bridge.origins("a1.toli.invalid"))
     }
 
     @Test fun vibratesAtMostOnceASecond() {
@@ -117,6 +132,20 @@ class BridgeTest {
         assertEquals(Grant(true, mapOf("ahead" to Due(clock + 1, "c", "")), listOf(clock - 5)), Bridge.rearm(due, clock))
         assertEquals("an app that is off sets none", emptyMap<String, Due>(), Bridge.rearm(due.copy(allowed = false), clock).reminders)
         assertEquals(emptyMap<String, Due>(), Bridge.rearm(due.copy(allowed = null), clock).reminders)
+    }
+
+    @Test fun aReminderThePhoneCannotSetAgainDoesNotStopTheRest() {
+        val a = Grant(true, mapOf("x" to Due(clock + 1, "a"), "y" to Due(clock + 2, "b")))
+        val b = Grant(true, mapOf("z" to Due(clock + 3, "c")))
+        val set = mutableListOf<String>()
+        val kept = mutableMapOf<String, Grant>()
+        var first = true
+        Bridge.rearmAll(mapOf("A" to a, "B" to b), clock, { k, g -> kept[k] = g }) { k, id, _ ->
+            if (first) { first = false; throw SecurityException("too many alarms") }
+            set += "$k/$id"
+        }
+        assertEquals(listOf("A/y", "B/z"), set)
+        assertEquals("the one that failed is no longer counted", mapOf("A" to Grant(true, mapOf("y" to Due(clock + 2, "b")))), kept)
     }
 
     @Test fun asksOnceAndKeepsTheAnswer() {
