@@ -187,6 +187,10 @@
         <item>इस फ़ोन पर मॉडल चालू नहीं हो पाया।</item>
         <item>Not enough free memory to load the model. Close some apps and try again.</item>
         <item>मॉडल चलाने के लिए मेमोरी कम है। कुछ ऐप बंद करके फिर कोशिश करें।</item>
+        <item>The model on this phone cannot read photos.</item>
+        <item>इस फ़ोन का मॉडल फ़ोटो नहीं पढ़ सकता।</item>
+        <item>The model on this phone could not read the photo.</item>
+        <item>इस फ़ोन का मॉडल यह फ़ोटो नहीं पढ़ पाया।</item>
         <item>This phone has too little memory to run a model on it. Use a cloud model instead.</item>
         <item>इस फ़ोन की मेमोरी मॉडल चलाने के लिए कम है। इसकी जगह क्लाउड मॉडल चलाएँ।</item>
         <item>This phone has enough memory for the larger model.</item>

@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
@@ -26,6 +27,7 @@ import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.Inbound
 import dev.toli.core.link.LinkEngine
 import dev.toli.core.agent.CheckEdit
+import dev.toli.core.agent.PhotoRequest
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.TraceRole
 import dev.toli.core.job.checksJson
@@ -38,6 +40,9 @@ import dev.toli.crew.link.LinkFailed
 import dev.toli.crew.link.LinkService
 import dev.toli.crew.link.LinkStore
 import dev.toli.crew.model.Brains
+import dev.toli.crew.model.LocalModel
+import dev.toli.crew.model.photoJpeg
+import dev.toli.crew.model.photoRefusal
 import dev.toli.crew.runtime.RunActivity
 import dev.toli.crew.runtime.TraceWords
 import dev.toli.crew.runtime.WebAppDriver
@@ -50,6 +55,7 @@ import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.CrewUiState
 import dev.toli.crew.ui.Ink
 import dev.toli.crew.ui.PairingUi
+import dev.toli.crew.ui.PhotoUi
 import dev.toli.crew.ui.addCheckRequest
 import dev.toli.crew.ui.cleanRules
 import dev.toli.crew.ui.editChecks
@@ -102,7 +108,7 @@ internal fun shippedShots(texts: List<String>): Set<String> =
     Regex("\"shot\":\"([0-9a-f]{64})\"").findAll(texts.joinToString("\n")).mapTo(HashSet()) { it.groupValues[1] }
 
 /** What only this phone's screen knows. */
-data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "")
+data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "", val photo: PhotoUi = PhotoUi())
 
 /** Joins the link, the crew engine, the sandbox and the models, and turns their state into what the screens draw. Use it from the main thread. */
 class Controller(private val app: Application, private val foreground: () -> Boolean) : CrewActions {
@@ -159,6 +165,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
                 }
         }
         resumeCrew()
+        // Photos of registers are not kept. One younger than half an hour may still be read: Android can close Toli while the camera is open.
+        scope.launch(Dispatchers.IO) { File(app.cacheDir, "photo").listFiles()?.forEach { if (it.lastModified() < System.currentTimeMillis() - 30 * 60_000) it.delete() } }
     }
 
     // ---- Jobs ----
@@ -360,6 +368,46 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     override fun useLocalModel() = brains.useLocal()
     override fun listen(lang: String) = voice.start(lang)
     override fun stopListening() = voice.stop()
+
+    /** Where the system camera writes the photo. A fixed name, so a photo taken while Android had closed Toli is still found. */
+    private val photoFile get() = File(app.cacheDir, "photo/photo.jpg")
+    fun photoUri(): Uri = FileProvider.getUriForFile(app, "${app.packageName}.files", photoFile.apply { parentFile!!.mkdirs(); delete() })
+    /** A register holds other people's names: the photo goes as soon as it was read, or not taken. */
+    fun dropPhoto() { scope.launch(Dispatchers.IO) { photoFile.delete() } }
+    /** Whether each model file takes images, read once from its header. */
+    private val seesImages = mutableMapOf<String, Boolean?>()
+
+    /** Null when this phone can read a photo now, otherwise why not, in one line. Asked before the camera opens. */
+    suspend fun photoRefusal(): String? {
+        val model = brains.client as? LocalModel
+        val sees = model?.let { m ->
+            seesImages.getOrPut(m.file.path) {
+                withContext(Dispatchers.IO) { runCatching { com.google.ai.edge.litertlm.ModelInfo.from(m.file.path).use { it.inputModalities().vision } }.getOrNull() }
+            }
+        }
+        return photoRefusal(model != null, jobRunning(), sees)?.let(app::getString)
+    }
+
+    /** Reads the photo the camera just wrote to [photoFile] into a request for the field; MainActivity takes the photo first. Never starts a job. */
+    override fun readPhoto(lang: String) {
+        val model = brains.client as? LocalModel
+        photoRefusal(model != null, jobRunning(), null)?.let { dropPhoto(); return notice(app.getString(it)) } // a job may have started while the camera was open
+        if (model == null || local.value.photo.reading) return
+        local.update { it.copy(photo = it.photo.copy(reading = true)) }
+        scope.launch {
+            try {
+                val jpeg = withContext(Dispatchers.IO) { try { photoJpeg(photoFile) } finally { photoFile.delete() } } ?: return@launch notice(app.getString(R.string.photo_unreadable))
+                val text = PhotoRequest.clean(model.readImage(jpeg, PhotoRequest.prompt(hindi = lang == "hi"), PhotoRequest.MAX_TOKENS))
+                if (text == null) notice(app.getString(R.string.photo_nothing)) else local.update { it.copy(photo = PhotoUi(text = text, n = it.photo.n + 1)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice(app.resources.said(e.message.orEmpty()))
+            } finally {
+                local.update { it.copy(photo = it.photo.copy(reading = false)) }
+            }
+        }
+    }
     override fun answerPermission(allow: Boolean) {} // RunActivity asks for itself.
     override fun dismissNotice() = local.update { it.copy(notice = null) }
     fun notice(text: String) = local.update { it.copy(notice = text) }

@@ -412,4 +412,15 @@
     <string name="trace_prover">Prover</string>
     <string name="trace_lane">Fix lane %1$d</string>
     <string name="trace_person">Person</string>
+
+    <!-- A photo of a register or sketch becomes a request -->
+    <string name="photo_start">Photo of a register or sketch</string>
+    <string name="photo_reading">Reading the photo…</string>
+    <string name="photo_no_model">Reading a photo needs the model on this phone. Download it or choose it first.</string>
+    <string name="photo_nothing">No register or sketch could be read in this photo. Try again with more light.</string>
+    <string name="photo_unreadable">The photo could not be opened. Take it again.</string>
+    <string name="photo_no_camera">This phone has no camera app.</string>
+    <string name="need_camera">Allow the camera to photograph a register or sketch.</string>
+    <string name="photo_busy">Toli is building on this phone. Take the photo when it finishes.</string>
+    <string name="photo_cannot">The model on this phone cannot read photos.</string>
 </resources>

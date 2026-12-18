@@ -1,6 +1,7 @@
 package dev.toli.crew
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -11,9 +12,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
@@ -27,6 +31,7 @@ import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.Question
 import dev.toli.crew.ui.ToliApp
 import dev.toli.crew.ui.ended
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var invite by mutableStateOf<String?>(null)
@@ -43,11 +48,24 @@ class MainActivity : ComponentActivity() {
             var next by remember { mutableStateOf({}) }
             val link = rememberUpdatedState(rememberLinkPermission { if (it) next() else toli.notice(getString(R.string.need_nearby)) })
             val mic = rememberLauncherForActivityResult(RequestPermission()) { if (it) next() else toli.notice(getString(R.string.need_microphone)) }
+            // Toli declares the camera permission, so the system camera refuses to start until it is given.
+            var photoLang by rememberSaveable { mutableStateOf("en") }
+            val camera = rememberLauncherForActivityResult(TakePicture()) { taken -> if (taken) toli.readPhoto(photoLang) else toli.dropPhoto() }
+            val cam = rememberLauncherForActivityResult(RequestPermission()) { if (it) next() else toli.notice(getString(R.string.need_camera)) }
+            val ui = rememberCoroutineScope()
             val actions = remember {
                 object : CrewActions by toli {
                     override fun hostCrew() { next = toli::hostCrew; link.value() }
                     override fun scanToJoin() { next = toli::scanToJoin; link.value() }
                     override fun listen(lang: String) { next = { toli.listen(lang) }; mic.launch(Manifest.permission.RECORD_AUDIO) }
+                    override fun readPhoto(lang: String) {
+                        ui.launch {
+                            toli.photoRefusal()?.let { toli.notice(it); return@launch }
+                            photoLang = lang
+                            next = { try { camera.launch(toli.photoUri()) } catch (e: ActivityNotFoundException) { toli.notice(getString(R.string.photo_no_camera)) } }
+                            cam.launch(Manifest.permission.CAMERA)
+                        }
+                    }
                 }
             }
             KeepScreenOn(state.job?.phase?.ended == false)

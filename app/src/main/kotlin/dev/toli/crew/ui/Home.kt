@@ -54,19 +54,19 @@ private val examples = listOf(
     R.string.example_daybook to R.string.example_daybook_full,
 )
 
-private const val MAX_REQUEST = 2_000
+internal const val MAX_REQUEST = 2_000
 
 @Composable
 fun HomeScreen(
     crew: Crew, history: List<JobRow>, voice: VoiceUi, draft: MutableState<String>, ring: Ring, actions: CrewActions,
-    onAsk: () -> Unit, onModel: () -> Unit, onRules: () -> Unit, onPhone: (NodeId) -> Unit, onAdd: () -> Unit,
+    onAsk: () -> Unit, onModel: () -> Unit, onRules: () -> Unit, onPhone: (NodeId) -> Unit, onAdd: () -> Unit, photo: PhotoUi = PhotoUi(),
 ) {
     val side = Modifier.padding(horizontal = Space.l)
     TwoPane(gap = Space.l, last = true, start = {
         Head(stringResource(R.string.home_question), side.padding(top = Space.xl), Type.hero)
         if (history.all { it.example }) Say(stringResource(R.string.home_about), modifier = side)
         Column(side, Arrangement.spacedBy(Space.s)) {
-            RequestTile(draft, voice, ring, actions, onAsk)
+            RequestTile(draft, voice, photo, ring, actions, onAsk)
             BrainLine(crew.brain, onModel)
             DeskButton(stringResource(R.string.rules_title), onRules, Modifier.fillMaxWidth(), icon = R.drawable.ic_edit)
         }
@@ -91,7 +91,7 @@ private fun <T> Rows(all: List<T>, row: @Composable (T) -> Unit) = Tile(Modifier
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RequestTile(draft: MutableState<String>, voice: VoiceUi, ring: Ring, actions: CrewActions, onAsk: () -> Unit) {
+private fun RequestTile(draft: MutableState<String>, voice: VoiceUi, photo: PhotoUi, ring: Ring, actions: CrewActions, onAsk: () -> Unit) {
     val question = stringResource(R.string.home_question)
     val bring = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
@@ -112,7 +112,10 @@ private fun RequestTile(draft: MutableState<String>, voice: VoiceUi, ring: Ring,
         ) { field -> Hinted(draft.value.isEmpty(), stringResource(if (voice.listening) R.string.voice_speak else R.string.home_hint), field) }
         Row(Modifier.fillMaxWidth().padding(start = Space.s, end = Space.s, bottom = Space.s), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (voice.listening) DeskButton(stringResource(R.string.voice_stop), actions::stopListening, Modifier.weight(1f, fill = false).padding(end = Space.s), icon = R.drawable.ic_stop)
-            else IcoButton(R.drawable.ic_mic, stringResource(R.string.voice_start), { beforeVoice = draft.value; actions.listen(if (hindi) "hi-IN" else "en-IN") })
+            else Row {
+                IcoButton(R.drawable.ic_mic, stringResource(R.string.voice_start), { beforeVoice = draft.value; actions.listen(if (hindi) "hi-IN" else "en-IN") })
+                if (!photo.reading) IcoButton(R.drawable.ic_camera, stringResource(R.string.photo_start), { actions.readPhoto(if (hindi) "hi" else "en") })
+            }
             DeskButton(stringResource(R.string.build_it), onAsk, look = Look.MAIN, enabled = draft.value.isNotBlank(), ring = ring)
         }
     }
@@ -123,6 +126,7 @@ private fun RequestTile(draft: MutableState<String>, voice: VoiceUi, ring: Ring,
             DeskButton(stringResource(if (inHindi) R.string.voice_use_english else R.string.voice_use_hindi), { actions.listen(if (inHindi) "en-IN" else "hi-IN") })
         }
     } else voice.error?.let { Say(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    if (photo.reading) Badge(stringResource(R.string.photo_reading), Face.WORK, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 /** Which model writes the code. Nothing is shown before one is chosen: the first "Build it" asks. */

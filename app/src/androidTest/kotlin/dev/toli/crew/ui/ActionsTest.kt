@@ -63,6 +63,7 @@ private val ways = listOf(
     Way("useLocalModel()", "model_ready") { press(s(R.string.model_phone_use), it) },
     Way("listen(en-IN)", "home_new") { press(s(R.string.voice_start), it) },
     Way("stopListening()", "home_voice") { press(s(R.string.voice_stop), it) },
+    Way("readPhoto(en)", "home_new") { press(s(R.string.photo_start), it) },
     Way("answerPermission(true)", "permission") { press(s(R.string.allow_once), it) },
     Way("answerPermission(false)", "permission") { press(s(R.string.dont_allow), it) },
     Way("dismissNotice()", "home_notice") { press(s(R.string.close), it) },
