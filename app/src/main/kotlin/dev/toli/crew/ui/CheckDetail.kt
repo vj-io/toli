@@ -123,10 +123,11 @@ private fun Dispute(onDrop: (String) -> Unit) {
     DeskButton(stringResource(R.string.dispute_send), { onDrop(why.trim()) }, look = Look.DANGER, enabled = why.isNotBlank())
 }
 
-/** A screenshot in a phone's outline, in its full width. What is too long is cut at the end. Stays an empty outline when the picture is missing. */
+/** A screenshot in a phone's outline, in its full width. What is too long is cut at the end. Draws nothing when the picture is missing (an example app comes without its screenshots); the outline stays while it loads. */
 @Composable
 fun Shot(hash: Hash?, label: String, shot: suspend (Hash) -> ImageBitmap?, modifier: Modifier = Modifier) {
-    val image by produceState<ImageBitmap?>(null, hash) { value = hash?.let { shot(it) } }
+    val (loaded, image) = produceState(false to null as ImageBitmap?, hash) { value = true to hash?.let { shot(it) } }.value
+    if (loaded && image == null) return
     Box(modifier.clip(Shapes.button).background(Ink.paper).border(Edge.line, Ink.ink, Shapes.button), Alignment.TopCenter) {
         image?.let { Image(it, label, Modifier.fillMaxWidth().padding(Edge.line).clip(Shapes.card), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter) }
     }
