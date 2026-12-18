@@ -392,7 +392,7 @@
     <string name="github_about">Toli आपका GitHub टोकन सिर्फ़ इसी फ़ोन पर, एन्क्रिप्ट करके रखता है। वह न किसी दूसरे फ़ोन को जाता है, न लॉग में लिखा जाता है।</string>
     <string name="github_sign_in">GitHub से साइन इन करें</string>
     <string name="github_paste">टोकन पेस्ट करें</string>
-    <string name="github_paste_button">टोकन पेस्ट करें</string>
+    <string name="github_paste_button">क्लिपबोर्ड से पेस्ट करें</string>
     <string name="github_token_safe">टोकन की GitHub से जाँच होती है, फिर वह इसी फ़ोन पर एन्क्रिप्ट होकर रहता है।</string>
     <string name="github_save">सेव करें</string>
     <string name="github_checking">GitHub से टोकन की जाँच हो रही है</string>

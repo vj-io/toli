@@ -392,7 +392,7 @@
     <string name="github_about">Toli keeps your GitHub token on this phone only, encrypted. It is never sent to another phone or written to the log.</string>
     <string name="github_sign_in">Sign in with GitHub</string>
     <string name="github_paste">Paste a token</string>
-    <string name="github_paste_button">Paste the token</string>
+    <string name="github_paste_button">Paste from clipboard</string>
     <string name="github_token_safe">The token is checked with GitHub, then kept encrypted on this phone.</string>
     <string name="github_save">Save</string>
     <string name="github_checking">Checking the token with GitHub</string>

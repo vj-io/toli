@@ -44,15 +44,27 @@ class DeviceFlowTest {
 
     @Test fun `it gives up when the code runs out, without asking after the end`() = runTest {
         val s = Script() // Pending for ever
-        assertEquals(Poll.Expired, awaitToken(code.copy(interval = 5, expiresIn = 20), s::poll, s::delay))
+        assertEquals(Poll.Expired, awaitToken(code.copy(interval = 5, expiresIn = 22), s::poll, s::delay))
         assertEquals(listOf(5_000L, 5_000L, 5_000L, 5_000L), s.waits)
         assertEquals(4, s.polls)
     }
 
     @Test fun `slow down also counts against the time that is left`() = runTest {
-        val s = Script(Poll.SlowDown) // waits 5, then 10, 10 ... of 25 s: 5 + 10 + 10 = 25
-        assertEquals(Poll.Expired, awaitToken(code.copy(interval = 5, expiresIn = 25), s::poll, s::delay))
+        val s = Script(Poll.SlowDown) // waits 5, then 10, 10 ... of 27 s: 5 + 10 + 10 = 25, a fourth wait of 10 would end at 35
+        assertEquals(Poll.Expired, awaitToken(code.copy(interval = 5, expiresIn = 27), s::poll, s::delay))
         assertEquals(listOf(5_000L, 10_000L, 10_000L), s.waits)
+    }
+
+    @Test fun `an interval of zero or less is five seconds`() = runTest {
+        for (bad in listOf(0, -3)) {
+            val s = Script(Poll.Token("x"))
+            awaitToken(code.copy(interval = bad), s::poll, s::delay)
+            assertEquals(listOf(5_000L), s.waits)
+        }
+    }
+
+    @Test fun `the device code never shows in toString`() {
+        assertFalse("dc-SECRET" in code.copy(deviceCode = "dc-SECRET").toString())
     }
 
     @Test fun `a token never shows in toString`() {

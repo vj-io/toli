@@ -59,6 +59,13 @@ class BrainStoreTest {
         assertEquals("", s.key()); assertFalse(s.hasKey)
     }
 
+    @Test fun aStoredEntryThatIsNotBase64IsDroppedNotThrown() {
+        val s = BrainStore(ctx, name); s.saveKey(secret)
+        ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit().putString("key", "not base64!").commit()
+        assertTrue(s.hasKey) // positive control: the bad entry is there before key() reads it
+        assertEquals("", s.key()); assertFalse(s.hasKey)
+    }
+
     @Test fun defaultsWhenNothingSaved() {
         val s = BrainStore(ctx, name)
         assertEquals(Brain.LOCAL, s.brain); assertEquals(BrainStore.DEFAULT_CAP_USD, s.spendCapUsd, 0.0); assertEquals("", s.key())

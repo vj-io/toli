@@ -1,7 +1,10 @@
 package dev.toli.core.github
 
 /** What GitHub answers when a phone asks to sign in with a code. [interval] and [expiresIn] are in seconds. */
-data class DeviceCode(val deviceCode: String, val userCode: String, val verificationUri: String, val interval: Int, val expiresIn: Int)
+data class DeviceCode(val deviceCode: String, val userCode: String, val verificationUri: String, val interval: Int, val expiresIn: Int) {
+    /** The device code can be traded for a token while it lasts, so it is not printed. */
+    override fun toString() = "DeviceCode($userCode)"
+}
 
 /** One answer to "has the person approved yet?". */
 sealed interface Poll {
@@ -19,7 +22,7 @@ sealed interface Poll {
  * ponytail: the time a call itself takes is not counted; GitHub says expired_token on its own a moment later.
  */
 suspend fun awaitToken(code: DeviceCode, poll: suspend () -> Poll, delay: suspend (Long) -> Unit): Poll {
-    var wait = code.interval.toLong()
+    var wait = if (code.interval > 0) code.interval.toLong() else 5L // 5 s is the default of RFC 8628
     var spent = 0L
     while (spent + wait <= code.expiresIn) {
         delay(wait * 1000)

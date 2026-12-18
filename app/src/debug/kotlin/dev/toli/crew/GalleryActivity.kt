@@ -120,8 +120,8 @@ fun actions(onReplay: (Int?) -> Unit = {}) = Proxy.newProxyInstance(CrewActions:
     if (m.declaringClass != CrewActions::class.java) return@newProxyInstance when (m.name) { "hashCode" -> System.identityHashCode(self); "equals" -> self === args?.get(0); else -> "actions" }
     val call = m.name + args.orEmpty().joinToString(prefix = "(", postfix = ")")
     GalleryActivity.calls += call
-    // The key of a cloud model must not reach the log, not even from a gallery.
-    Log.i(TAG, "action " + if (m.name == "setCloudModel") m.name else call)
+    // The key of a cloud model and the token of GitHub must not reach the log, not even from a gallery.
+    Log.i(TAG, "action " + if (m.name == "setCloudModel" || m.name == "githubToken") m.name else call)
     if (m.name == "replay") onReplay(args?.get(0) as Int?)
     null
 } as CrewActions

@@ -214,11 +214,18 @@ class Controller(private val app: Application, private val foreground: () -> Boo
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GitHubError) {
-                githubUi { it.copy(waiting = false, problem = app.resources.said(e.message.orEmpty())) }
+                githubUi { it.copy(waiting = false, problem = app.resources.said(githubWords(e))) }
             } catch (e: Exception) { // nothing of it is shown: a text of a failed call could hold what was sent
                 githubUi { it.copy(waiting = false, problem = app.getString(R.string.github_unchecked)) }
             }
         }
+    }
+
+    /** Only Toli's own sentences: what GitHub wrote itself (a 4xx or 5xx answer, a 422) is shown as its status. */
+    private fun githubWords(e: GitHubError): String = when {
+        e is GitHubError.Failed && e.status >= 400 -> "GitHub answered ${e.status}."
+        e is GitHubError.Invalid -> "GitHub answered 422."
+        else -> e.message.orEmpty()
     }
 
     override fun githubSignOut() {

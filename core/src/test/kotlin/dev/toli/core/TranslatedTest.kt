@@ -21,7 +21,7 @@ class TranslatedTest {
         "agent/Prompts.kt", "agent/CheckParser.kt", "prove/CheckRules.kt", "agent/ReplyReader.kt", // read by the model; the few that are shown have their own test below
         "runtime/WebAppDriver.kt", "prove/Prover.kt", // what a check measured: stays English for now, the model reads it too
         "link/Lanes.kt", "link/Session.kt", "link/Link.kt", "link/Pairing.kt", "link/LinkBench.kt", "store/FileLogStore.kt", "link/LinkStore.kt", // only in the system log
-        "github/GitHub.kt", // GitHubError messages are for the log; the sheet shows its own words for each kind of error
+        "github/GitHub.kt", // the sign-in sheet shows GitHubError messages, so the ones it can reach are kept by hand in said.xml
     )
     /** Here reasons also start with a small letter. Elsewhere such a text is a selector, a header or a line for the log. */
     private val smallToo = setOf("WifiDirectPath.kt", "CrewEngine.kt")

@@ -65,7 +65,7 @@ fun HomeScreen(
             RequestTile(draft, voice, ring, actions, onAsk)
             BrainLine(crew.brain, onModel)
             DeskButton(stringResource(R.string.rules_title), onRules, Modifier.fillMaxWidth(), icon = R.drawable.ic_edit)
-            DeskButton(stringResource(R.string.github_title), onGithub, Modifier.fillMaxWidth())
+            DeskButton(stringResource(R.string.github_title), onGithub, Modifier.fillMaxWidth(), icon = R.drawable.ic_share)
         }
         Column(side, Arrangement.spacedBy(Space.s)) {
             Say(stringResource(R.string.home_try), Type.small)
