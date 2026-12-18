@@ -38,6 +38,8 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // -Prc: the same release build under dev.toli.crew.rc, to try it on a phone beside the installed app and its models.
+            if (providers.gradleProperty("rc").isPresent) applicationIdSuffix = ".rc"
         }
     }
     buildFeatures { compose = true; buildConfig = true }
