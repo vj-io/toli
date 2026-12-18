@@ -35,7 +35,7 @@ import dev.toli.core.link.PairRequest
 import dev.toli.core.store.FileLogStore
 import dev.toli.crew.github.GitHubStore
 import dev.toli.crew.github.GitHubSync
-import dev.toli.crew.github.linkRepo
+import dev.toli.crew.github.Linker
 import dev.toli.crew.link.Connector
 import dev.toli.crew.link.LinkFailed
 import dev.toli.crew.link.LinkService
@@ -121,6 +121,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     @Volatile private var api: GitHub? = null
     private fun client(): GitHub? = api ?: github.token().takeIf { it.isNotEmpty() }?.let(::GitHub)?.also { api = it }
     private val sync = GitHubSync(engine.state, engine::pushed, ::client, foreground)
+    private val linker = Linker(engine.state, engine::link)
     private var syncing: Job? = null
     private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules, github = GitHubUi(login = github.login(), deviceFlow = BuildConfig.GITHUB_CLIENT_ID.isNotEmpty())))
     private val words = Words(app)
@@ -257,7 +258,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         }
     }
 
-    /** One repository per tap: a tap while GitHub answers, or on a job that is linked already, does nothing. */
+    /** A tap while GitHub answers or the Linked is on its way, or on a job that is linked already, does nothing; [Linker] makes one repository per job. */
     override fun linkGitHub() = onJob { id ->
         val view = engine.state.value.jobs[id] ?: return@onJob
         if (local.value.github.waiting || view.repo.isNotEmpty()) return@onJob
@@ -265,8 +266,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         scope.launch {
             try {
                 val client = withContext(Dispatchers.IO) { client() } ?: return@launch
-                val (full, base) = linkRepo(client, view.title.ifBlank { view.request })
-                engine.link(id, full, base)
+                linker.link(client, id, view.title.ifBlank { view.request })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) { // GitHub's own words are not shown, as in githubWords

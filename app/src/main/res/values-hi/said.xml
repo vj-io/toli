@@ -367,5 +367,9 @@
         <item>GitHub पर ऐसे बदलाव हैं जिन्हें Toli अभी नहीं लेता</item>
         <item>GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository.</item>
         <item>GitHub पर 100 से ज़्यादा ऐसे कमिट हैं जो Toli ने नहीं देखे। उन्हें एक कमिट में भेजें, या नई रिपॉज़िटरी जोड़ें।</item>
+        <item>GitHub cannot find this repository. If it was deleted, unlink the app and link it again.</item>
+        <item>GitHub को यह रिपॉज़िटरी नहीं मिल रही। अगर वह हटा दी गई है, तो ऐप को GitHub से अलग करके फिर से जोड़ें।</item>
+        <item>GitHub refused this token for the repository. It needs the Contents and Commit statuses permissions; sign in again with them.</item>
+        <item>GitHub ने इस रिपॉज़िटरी के लिए यह टोकन नहीं माना। इसे Contents और Commit statuses की अनुमति चाहिए; उनके साथ फिर से साइन इन करें।</item>
     </string-array>
 </resources>

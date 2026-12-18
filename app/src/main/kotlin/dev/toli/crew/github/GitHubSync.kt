@@ -15,6 +15,7 @@ import dev.toli.core.job.Proof
 import dev.toli.core.job.VersionRow
 import dev.toli.core.job.history
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -34,23 +35,75 @@ private const val ACK_STEPS = 100
 private const val MAX_ANCESTORS = 100
 private const val NOT_TAKEN = "GitHub has changes Toli does not take yet"
 private const val TOO_MANY = "GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository."
+private const val GONE = "GitHub cannot find this repository. If it was deleted, unlink the app and link it again."
+private const val REFUSED = "GitHub refused this token for the repository. It needs the Contents and Commit statuses permissions; sign in again with them."
+private const val HEAD_TRIES = 3
+private const val HEAD_RETRY_MS = 2_000L
+private const val LINKED_WAIT_MS = 30_000L
+
+/** The note for a refusal that will not pass by itself: a repository GitHub cannot find, or a token without a permission. */
+private fun noteOf(e: Exception) = when {
+    e is GitHubError.NotFound -> GONE
+    e is GitHubError.Failed && e.status == 403 -> REFUSED
+    else -> null
+}
 
 /** A repository name from an app's title: lowercase letters, digits, dots, underscores and single dashes, at most 100 characters. */
 fun repoName(title: String): String =
     title.lowercase().replace(Regex("[^a-z0-9._-]+"), "-").replace(Regex("-+"), "-").trim('-').take(100).trim('-').ifEmpty { "toli-app" }
 
-/** Creates the app's private repository and returns its full name and its first commit. A name already taken gets -2, then -3, up to -9. */
-suspend fun linkRepo(api: GitHubApi, title: String): Pair<String, String> {
+/** Creates the app's private repository and returns its full name. A name already taken gets -2, then -3, up to -9. */
+suspend fun makeRepo(api: GitHubApi, title: String): String {
     val name = repoName(title)
     for (i in 1..9) {
-        val full = try {
-            api.createRepo(if (i == 1) name else name.take(98).trimEnd('-') + "-$i")
+        try {
+            return api.createRepo(if (i == 1) name else name.take(98).trimEnd('-') + "-$i")
         } catch (e: GitHubError.Invalid) {
             if (i < 9 && "already exists" in e.message.orEmpty()) continue else throw e
         }
-        return full to checkNotNull(api.head(full)).sha
     }
     error("not reached")
+}
+
+/**
+ * Links a job to a new private repository named after the app. The repository made for a job is remembered until its Linked is in
+ * the log, so a lost answer or a second tap links that one instead of making another.
+ */
+class Linker(
+    private val state: StateFlow<EngineState>,
+    private val link: (job: String, full: String, base: String) -> Unit,
+    private val wait: suspend (Long) -> Unit = { delay(it) },
+) {
+    private val made = HashMap<String, String>()
+    private val busy = HashSet<String>()
+
+    /** Returns when the Linked is in the log, or after [LINKED_WAIT_MS]. A linked job, or one being linked, is left alone. Throws GitHub's refusal. */
+    suspend fun link(api: GitHubApi, job: String, title: String) {
+        if (state.value.jobs[job]?.repo?.isEmpty() != true || !busy.add(job)) return
+        try {
+            val full = made.getOrPut(job) { makeRepo(api, title) }
+            link(job, full, firstCommit(api, full))
+            repeat((LINKED_WAIT_MS / ACK_STEP_MS).toInt()) {
+                if (state.value.jobs[job]?.repo == full) { made.remove(job); return }
+                wait(ACK_STEP_MS)
+            }
+        } finally {
+            busy.remove(job)
+        }
+    }
+
+    /** The first commit of a repository just made; an answer lost on the way is asked for again. */
+    private suspend fun firstCommit(api: GitHubApi, full: String): String {
+        for (i in 1..HEAD_TRIES) {
+            try {
+                return checkNotNull(api.head(full)).sha
+            } catch (e: GitHubError) {
+                if (i == HEAD_TRIES) throw e
+            }
+            wait(HEAD_RETRY_MS)
+        }
+        error("not reached")
+    }
 }
 
 /**
@@ -74,39 +127,53 @@ class GitHubSync(
     /** A head that gave no Record: not read again while it, and whether the job is over, stay the same. */
     private class Held(val sha: String, val over: Boolean)
 
+    /** When a job that failed is tried again, and the back-off after that. */
+    private class Retry(val at: Long, val next: Long)
+
     private val heads = HashMap<String, Head>()
     private val held = HashMap<String, Held>()
+    private val retry = HashMap<String, Retry>()
+    /** Jobs whose statuses GitHub refused for good, with the note to keep showing; asked again only with a new token. */
+    private val refused = HashMap<String, String>()
+    private var token: GitHubApi? = null
     // ponytail: in memory, so a restart posts each status once more; GitHub keeps the newest of a context.
     private val posted = HashSet<Pair<String, Proof>>()
 
-    /** Runs until GitHub refuses the token. */
+    /** Runs until GitHub refuses the token. A job that fails waits on its own, so it never holds up another. */
     suspend fun run() = coroutineScope {
         val wake = Channel<Unit>(Channel.CONFLATED)
-        val watch = launch { state.map { e -> mine(e).map { it.id to it.log.size } }.distinctUntilChanged().collect { wake.send(Unit) } }
-        val tick = launch { while (true) { wait(POLL_MS); if (foreground()) wake.send(Unit) } }
-        var backoff = FIRST_BACKOFF_MS
-        while (true) {
-            wake.receive()
-            if (mine(state.value).isEmpty()) continue
-            val api = client() ?: continue
-            try {
+        launch { state.map { e -> mine(e).map { it.id to it.log.size } }.distinctUntilChanged().collect { wake.send(Unit) } }
+        launch { while (true) { wait(POLL_MS); if (foreground()) wake.send(Unit) } }
+        try {
+            while (true) {
+                wake.receive()
+                if (mine(state.value).isEmpty()) continue
+                val api = client() ?: continue
+                if (api !== token) { token = api; refused.clear() } // a new sign-in may have the permission
                 for (job in mine(state.value)) {
-                    mirror(api, job.id)
-                    statuses(api, job.id)
+                    val last = retry[job.id]
+                    if (last != null && clock() < last.at) continue
+                    try {
+                        mirror(api, job.id)
+                        statuses(api, job.id)
+                        retry.remove(job.id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: GitHubError.Unauthorized) {
+                        throw e
+                    } catch (e: Exception) {
+                        noteOf(e)?.let { say(job.id, it) }
+                        val backoff = last?.next ?: FIRST_BACKOFF_MS
+                        // A reset time behind this phone's clock waits the first back-off, so a clock that is ahead cannot make it ask again at once.
+                        val ms = if (e is GitHubError.RateLimited) maxOf(e.resetAt * 1000 - clock(), FIRST_BACKOFF_MS) else backoff
+                        retry[job.id] = Retry(clock() + ms, if (e is GitHubError.RateLimited) backoff else minOf(backoff * 2, MAX_BACKOFF_MS))
+                        launch { wait(ms); wake.send(Unit) }
+                    }
                 }
-                backoff = FIRST_BACKOFF_MS
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: GitHubError.Unauthorized) {
-                break
-            } catch (e: Exception) {
-                // A reset time behind this phone's clock waits the first back-off, so a clock that is ahead cannot make it ask again at once.
-                wait(if (e is GitHubError.RateLimited) maxOf(e.resetAt * 1000 - clock(), FIRST_BACKOFF_MS) else backoff.also { backoff = minOf(it * 2, MAX_BACKOFF_MS) })
-                wake.trySend(Unit)
             }
+        } catch (e: GitHubError.Unauthorized) {
+            coroutineContext.cancelChildren()
         }
-        watch.cancel()
-        tick.cancel()
     }
 
     /** Only a linked job has a GitHub phone. */
@@ -126,7 +193,7 @@ class GitHubSync(
             }
             view = state.value.jobs[job] ?: return // with the Pushed just recorded, so that row is not sent again
         }
-        say(job, null)
+        say(job, refused[job])
         var parent = head
         for (row in toPush(view)) {
             val phone = phone(view, row)
@@ -170,14 +237,23 @@ class GitHubSync(
     private fun phone(view: JobView, row: VersionRow) =
         state.value.phones.firstOrNull { it.node == row.by }?.name ?: view.proofs.firstOrNull { it.by == row.by }?.device ?: row.by
 
-    /** The newest proof of each row on GitHub, once, as the commit's status. */
+    /**
+     * The newest proof of each row on GitHub, once, as the commit's status. A status never holds up the commits: one GitHub refuses
+     * for good is not asked again, and one lost on the way is tried on the next pass.
+     */
     private suspend fun statuses(api: GitHubApi, job: String) {
+        if (job in refused) return
         val view = mine(state.value).firstOrNull { it.id == job } ?: return
         for (row in view.history()) {
             val commit = view.commits[row.n] ?: continue
             val proof = view.proofs.lastOrNull { it.version == row.version } ?: continue
             if (commit to proof in posted) continue
-            api.status(view.repo, commit, if (proof.pass) "success" else "failure", "${proof.results.count { it.pass }} of ${proof.results.size} checks proved on ${proof.device}")
+            try {
+                api.status(view.repo, commit, if (proof.pass) "success" else "failure", "${proof.results.count { it.pass }} of ${proof.results.size} checks proved on ${proof.device}")
+            } catch (e: GitHubError) {
+                noteOf(e)?.let { refused[job] = it; say(job, it) }
+                return // a refused token or a lost answer shows on the next call, which the mirror makes too
+            }
             posted += commit to proof
         }
     }
