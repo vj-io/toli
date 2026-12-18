@@ -351,5 +351,51 @@
         <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर कोड बदलिए।</item>
         <item>Tap Try again so the crew finishes your last request, then change the checks.</item>
         <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर जाँचें बदलिए।</item>
+
+        <!-- Agent steps -->
+        <item>Request received</item>
+        <item>माँग मिली</item>
+        <item>Request tried again</item>
+        <item>माँग फिर से आज़माई गई</item>
+        <item>Follow-up request received</item>
+        <item>आगे की माँग मिली</item>
+        <item>House rules sent with the request</item>
+        <item>माँग के साथ आपके नियम भेजे गए</item>
+        <item>Wrote %1$s checks</item>
+        <item>%1$s जाँचें लिखीं</item>
+        <item>Planned the app</item>
+        <item>ऐप की योजना बनी</item>
+        <item>Repaired the first version after a start-up error</item>
+        <item>शुरू होने की गड़बड़ी के बाद पहला वर्शन सुधारा गया</item>
+        <item>Built the first version</item>
+        <item>पहला वर्शन बना</item>
+        <item>Wrote a fix in lane %1$s of round %2$s</item>
+        <item>दौर %2$s की लेन %1$s में सुधार लिखा गया</item>
+        <item>Tested the app: %1$s of %2$s checks passed</item>
+        <item>ऐप की जाँच हुई: %2$s में से %1$s जाँचें पास हुईं</item>
+        <item>Fix race %1$s started, number of lanes: %2$s</item>
+        <item>सुधार की दौड़ %1$s शुरू हुई, लेन: %2$s</item>
+        <item>Fix race %1$s kept the old version</item>
+        <item>सुधार की दौड़ %1$s में पुराना वर्शन ही रखा गया</item>
+        <item>Fix race %1$s was won by lane %2$s</item>
+        <item>सुधार की दौड़ %1$s लेन %2$s ने जीती</item>
+        <item>Check %1$s taken out</item>
+        <item>जाँच %1$s हटाई गई</item>
+        <item>The Lead moved to another phone</item>
+        <item>काम संभालने का ज़िम्मा दूसरे फ़ोन पर गया</item>
+        <item>Finished with every check passed</item>
+        <item>सारी जाँचें पास होकर काम पूरा हुआ</item>
+        <item>Stopped</item>
+        <item>रुका</item>
+        <item>The look of the app was changed</item>
+        <item>ऐप का रूप बदला गया</item>
+        <item>Restored version %1$s</item>
+        <item>वर्शन %1$s वापस लाया गया</item>
+        <item>The code was changed by hand</item>
+        <item>कोड हाथ से बदला गया</item>
+        <item>The checks were replaced by hand</item>
+        <item>जाँचें हाथ से बदली गईं</item>
+        <item>Event of an unknown type: %1$s</item>
+        <item>अनजाने प्रकार की घटना: %1$s</item>
     </string-array>
 </resources>

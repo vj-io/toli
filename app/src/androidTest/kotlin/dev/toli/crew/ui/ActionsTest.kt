@@ -33,6 +33,8 @@ private val ways = listOf(
     },
     Way("restore(${sha256("version 1")}, 1)", "card_proven") { press(s(R.string.versions_title)); press(s(R.string.version_restore), it) },
     Way("exportZip()", "card_proven") { press(s(R.string.code_title)); press(s(R.string.export_zip), it) },
+    Way("exportSteps(true)", "card_proven") { press(s(R.string.trace_title), it) },
+    Way("exportSteps(false)", "card_proven") { press(s(R.string.trace_text_button), it) },
     Way("replay(5)", "card_proven") { find(hasContentDescription(s(R.string.replay))).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) } },
     Way("dropCheck(c3, the payer counts too)", "job_fixing") { press("Each person owes an equal share"); press(s(R.string.check_wrong)); type("the payer counts too"); press(s(R.string.dispute_send), it) },
     Way("addCheck(the total shows two decimals)", "card_proven") { press(s(R.string.checks_title)); type("the total shows two decimals", s(R.string.checks_add_label)); press(s(R.string.checks_add_send), it) },

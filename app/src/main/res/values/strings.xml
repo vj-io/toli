@@ -395,4 +395,21 @@
     <string name="rules_label">Your rules</string>
     <string name="rules_hint">What every app should follow</string>
     <string name="rules_count">%1$d/%2$d</string>
+
+    <!-- Agent steps: the readable record of a job -->
+    <string name="trace_title">Agent steps</string>
+    <string name="trace_text_button">Agent steps as text</string>
+    <string name="trace_intact">The log\'s hash chain is intact.</string>
+    <string name="trace_broken">The log\'s hash chain is broken at line %1$d.</string>
+    <string name="trace_total">Total time</string>
+    <string name="trace_model_time">Model calls, added up</string>
+    <string name="trace_test_time">Phone-test time</string>
+    <string name="trace_rounds">Fix rounds</string>
+    <string name="trace_versions">Versions</string>
+    <string name="trace_proved">Checks proved</string>
+    <string name="trace_proved_of">%1$d of %2$d</string>
+    <string name="trace_lead">Lead</string>
+    <string name="trace_prover">Prover</string>
+    <string name="trace_lane">Fix lane %1$d</string>
+    <string name="trace_person">Person</string>
 </resources>
