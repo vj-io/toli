@@ -75,6 +75,6 @@ private fun JobView.ui(now: EngineState, replay: Int?, words: LaneWords): JobUi 
         checks = e.checks(id).map { CheckRow(it.check, it.running, it.result, it.by?.let(names::get)) },
         version = view.current, proven = view.proven, round = view.races.lastOrNull()?.round ?: 0,
         lanes = e.lanes(id).map { LaneUi(it.lane, names[it.lane.node].orEmpty(), words.of(it.state), it.passed, it.of, it.kept) },
-        proofs = view.proofs, log = log, why = view.stopped ?: e.waiting[id], startedAt = since, endedAt = view.endedAt?.let { firstEndAfter(view.log, since) ?: it }, replay = step,
+        proofs = view.proofs, log = log, why = view.stopped ?: e.waiting[id], startedAt = since, endedAt = view.endedAt?.let { firstEndAfter(view.log, since) ?: it }, replay = step, theme = view.theme,
     )
 }

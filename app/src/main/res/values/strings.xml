@@ -288,6 +288,20 @@
     <string name="log_done">Done. Version %1$s is proven.</string>
     <string name="log_stopped">Stopped. %1$s</string>
     <string name="log_styled">Look changed: %1$s</string>
+    <string name="theme_title">Theme</string>
+    <string name="theme_colour">Colour</string>
+    <string name="theme_mode">Light or dark</string>
+    <string name="theme_large">Large text</string>
+    <string name="theme_square">Square corners</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_rose">Rose</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_green">Green</string>
+    <string name="mode_light">Light</string>
+    <string name="mode_dark">Dark</string>
+    <string name="mode_auto">Auto</string>
 
     <!-- What Android asks and says -->
     <string name="voice_none">This phone has no speech service. Type your request instead.</string>

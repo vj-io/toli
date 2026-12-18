@@ -152,6 +152,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     override fun proveAgain() = onJob(engine::proveAgain)
     override fun changeJob(request: String) = onJob { if (request.isNotBlank()) engine.change(it, request) }
     override fun replay(step: Int?) = local.update { it.copy(replay = step) }
+    override fun setTheme(theme: dev.toli.core.job.Theme) = onJob { engine.style(it, theme) }
     override fun dropCheck(checkId: String, reason: String) = onJob { engine.dispute(it, checkId, reason) }
     private fun onJob(act: (String) -> Unit) { local.value.open?.let { local.update { l -> l.copy(replay = null) }; act(it) } }
     private fun languageOf(text: String) = if (isDevanagari(text)) "hi" else "en"
@@ -163,7 +164,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     /** [version] null is the current version; the card passes the last proven one while a newer change is not proven. */
     private fun withApp(id: String, version: Hash?, act: suspend (title: String, bundle: dev.toli.core.job.AppBundle) -> Unit) {
         val view = engine.state.value.jobs[id] ?: return
-        val bundle = (if (version == null) view.bundle else view.versions[version]) ?: return
+        val bundle = (if (version == null) view.bundle else view.versions[version])?.let { dev.toli.core.job.styled(it, view.theme) } ?: return
         scope.launch {
             try { act(view.title.ifBlank { app.getString(R.string.app_untitled) }, bundle) } catch (e: CancellationException) { throw e } catch (e: Exception) { notice(app.getString(R.string.app_failed, app.resources.said(e.message.orEmpty()))) }
         }

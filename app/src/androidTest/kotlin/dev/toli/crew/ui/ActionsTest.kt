@@ -24,6 +24,7 @@ private val ways = listOf(
     },
     Way("retryJob()", "card_stopped") { press(s(R.string.try_again), it) },
     Way("changeJob(larger text)", "card_proven") { press(s(R.string.change_app)); type("larger text"); press(s(R.string.change_send), it) },
+    Way("setTheme(Theme(accent=blue, mode=auto, large=false, square=false))", "card_proven") { press(s(R.string.theme_title)); press(s(R.string.accent_blue), it) },
     Way("replay(5)", "card_proven") { find(hasContentDescription(s(R.string.replay))).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) } },
     Way("dropCheck(c3, the payer counts too)", "job_fixing") { press("Each person owes an equal share"); press(s(R.string.check_wrong)); type("the payer counts too"); press(s(R.string.dispute_send), it) },
     Way("runApp(j1, null)", "card_proven") { press(s(R.string.open_app), it) },

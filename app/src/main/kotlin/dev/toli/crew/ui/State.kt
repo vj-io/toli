@@ -7,6 +7,7 @@ import dev.toli.core.crew.Role
 import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
 import dev.toli.core.job.Lane
+import dev.toli.core.job.Theme
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.Proof
 import dev.toli.core.link.PathKind
@@ -76,6 +77,8 @@ data class JobUi(
     val replay: Int? = null,
     /** The newest version that was proven, also after a change or test run that failed. Null when none ever was. Equal to [version] when that is it. */
     val proven: Hash? = null,
+    /** How the app looks: what the sheet shows and what run, share and pin carry. */
+    val theme: Theme = Theme(),
 )
 
 data class CheckRow(val check: Check, val running: Boolean = false, val result: CheckResult? = null, val by: String? = null)
@@ -94,6 +97,7 @@ interface CrewActions {
     fun changeJob(request: String)                 // follow-up request on the open job
     fun replay(step: Int?)                         // drag through the finished job; null returns to now
     fun proveAgain()                               // run every check of the finished app again, without a model
+    fun setTheme(theme: Theme)                     // open job: the look of its app
     fun dropCheck(checkId: String, reason: String) // user disputes a check; recorded in the log
     fun runApp(id: String, version: Hash?)         // full screen, outside a job; null is the current version
     fun shareApp(id: String, version: Hash?)
