@@ -1,0 +1,266 @@
+# OnePlus 10T: app state and series steps read over adb (run-as dev.toli.crew), 18 to 19 December 2026. Raw script output; the adb serial is replaced by the phone name. The GitHub token file was never read.
+
+## Series start: state, force-stop, backups, install, seed self-test, rest, T0 (prep)
+call state: mCallState=0
+== start 2026-12-18 23:32:31 battery 262 thermal 0
+-- ip addr show p2p0 (before force-stop)
+28: p2p0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP group default qlen 3000
+    link/ether 6a:07:ab:da:0f:9f brd ff:ff:ff:ff:ff:ff
+    inet 192.168.49.1/24 brd 192.168.49.255 scope global p2p0
+       valid_lft forever preferred_lft forever
+    inet6 fe80::6807:abff:feda:f9f/64 scope link 
+       valid_lft forever preferred_lft forever
+-- app processes: [20367]
+    versionCode=2 minSdk=29 targetSdk=36
+    lastUpdateTime=2026-12-18 23:01:40
+    topResumedActivity=ActivityRecord{41e7acf u0 dev.toli.crew/.MainActivity t4506}
+-- am force-stop dev.toli.crew
+-- app processes after force-stop: []
+-- ip addr show p2p0 (after force-stop)
+28: p2p0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP group default qlen 3000
+    link/ether 6a:07:ab:da:0f:9f brd ff:ff:ff:ff:ff:ff
+    inet 192.168.49.1/24 brd 192.168.49.255 scope global p2p0
+       valid_lft forever preferred_lft forever
+    inet6 fe80::6807:abff:feda:f9f/64 scope link 
+       valid_lft forever preferred_lft forever
+-- speed folder
+total 16
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 04:25 gemma-4-E4B-1
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 22:35 gemma-4-E4B-2
+-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1
+-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2
+gemma-4-E4B-1: untrusted
+gemma-4-E4B-2: untrusted
+gemma-4-E4B-tps-1: 7.1779378260552935
+gemma-4-E4B-tps-2: 5.898882367170842
+-- brain settings
+    <string name="baseUrl">(value not recorded)</string>
+    <string name="cap">(value not recorded)</string>
+    <boolean name="working" value="false" />
+    <string name="model">(value not recorded)</string>
+    <string name="brain">(value not recorded)</string>
+-- backups
+-rw-rw---- 1 u0_a39 u0_a39  465 2026-12-18 23:32 files/mtp-brain-backup-p.xml
+
+files/mtp-speed-backup-p:
+total 16
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 04:25 gemma-4-E4B-1
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 22:35 gemma-4-E4B-2
+-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1
+-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2
+-- jobs in history:       99
+call state: mCallState=0
+-- install
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+    versionCode=2 minSdk=29 targetSdk=36
+    lastUpdateTime=2026-12-18 23:32:38
+call state: mCallState=0
+-- seed self-test 2026-12-18 23:32:40 battery 262 thermal 0
+
+dev.toli.crew.model.LocalBenchTest:.
+
+Time: 41.72
+
+OK (1 test)
+
+
+-- after self-test 2026-12-18 23:33:23 battery 263 thermal 0
+--------- beginning of main
+12-18 23:33:23.522 I/TOLI_MODEL(28461): selftest gemma-4-E2B: copy same, typical call cpu 164.5 s, gpu 99.6 s (gpuSpec=false)
+12-18 23:33:23.534 I/TOLI_BENCH(28461): E2B selftest gpu_ok=true took 41634 ms temp=26.3 verdict=gpu
+-- self-test verdict: [gpu]
+-- seed written
+total 20
+-rw-rw-rw- 1 u0_a39 u0_a39  3 2026-12-18 23:33 gemma-4-E2B-2-t2
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 04:25 gemma-4-E4B-1
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 22:35 gemma-4-E4B-2
+-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1
+-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2
+gpu
+-- rest 10 minutes
+  23:34:24 battery 265 thermal 0
+  23:35:24 battery 265 thermal 0
+  23:36:24 battery 266 thermal 0
+  23:37:24 battery 266 thermal 0
+  23:38:25 battery 265 thermal 0
+  23:39:25 battery 265 thermal 0
+  23:40:25 battery 265 thermal 0
+  23:41:26 battery 263 thermal 0
+  23:42:26 battery 263 thermal 0
+  23:43:26 battery 263 thermal 0
+== T0 263 at 2026-12-18 23:43:26 thermal 0
+
+## Series end: restore
+call state: mCallState=0
+== restore 2026-12-19 03:31:13 battery 336 thermal 1
+-- app processes: []
+-- brain settings DIFFER; lines now:
+    <string name="baseUrl">(value not recorded)</string>
+    <string name="cap">(value not recorded)</string>
+    <boolean name="working" value="true" />
+    <string name="model">(value not recorded)</string>
+    <string name="brain">(value not recorded)</string>
+-- brain settings restored from the copy
+-- now identical to the copy
+-- speed folder before restore
+total 24
+-rw-rw-rw- 1 u0_a39 u0_a39  3 2026-12-18 23:33 gemma-4-E2B-2-t2
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 04:25 gemma-4-E4B-1
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 22:35 gemma-4-E4B-2
+-rw------- 1 u0_a39 u0_a39  9 2026-12-19 00:15 gemma-4-E4B-2-t2
+-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1
+-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2
+-- speed folder restored from the copy
+total 16
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 04:25 gemma-4-E4B-1
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 22:35 gemma-4-E4B-2
+-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1
+-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2
+gemma-4-E4B-1: untrusted
+gemma-4-E4B-2: untrusted
+gemma-4-E4B-tps-1: 7.1779378260552935
+gemma-4-E4B-tps-2: 5.898882367170842
+-- brain copy removed
+-- jobs in history:      107
+-- ip addr show p2p0 (after the series)
+28: p2p0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP group default qlen 3000
+    link/ether 6a:07:ab:da:0f:9f brd ff:ff:ff:ff:ff:ff
+    inet 192.168.49.1/24 brd 192.168.49.255 scope global p2p0
+       valid_lft forever preferred_lft forever
+    inet6 fe80::6807:abff:feda:f9f/64 scope link 
+       valid_lft forever preferred_lft forever
+Starting: Intent { cmp=dev.toli.crew/.MainActivity }
+    topResumedActivity=ActivityRecord{b5b8ee6 u0 dev.toli.crew/.MainActivity t4524}
+    versionCode=2 minSdk=29 targetSdk=36
+    lastUpdateTime=2026-12-18 23:32:38
+== end 2026-12-19 03:31:18 battery 336 thermal 1
+
+== after the series: cool-down and battery (read-only, 03:32 to 04:14)
+call state: mCallState=0
+== cool-down start 2026-12-19 03:32:20 battery 339 thermal 1; target battery <= 272 and thermal 0, cap 45 min
+  03:32:21 battery 339 thermal 1
+  03:32:51 battery 340 thermal 1
+  03:33:21 battery 341 thermal 1
+  03:33:51 battery 343 thermal 2
+  03:34:22 battery 344 thermal 2
+  03:34:52 battery 346 thermal 2
+  03:35:22 battery 347 thermal 2
+  03:35:52 battery 348 thermal 2
+  03:36:23 battery 350 thermal 2
+  03:36:53 battery 350 thermal 2
+  03:37:23 battery 352 thermal 2
+  03:37:54 battery 353 thermal 2
+  03:38:24 battery 354 thermal 2
+  03:38:54 battery 355 thermal 2
+  03:39:25 battery 356 thermal 2
+  03:39:55 battery 356 thermal 2
+  03:40:25 battery 357 thermal 2
+  03:41:46 battery 356 thermal 2
+  03:42:16 battery 355 thermal 2
+  03:42:46 battery 354 thermal 1
+  03:43:17 battery 352 thermal 1
+  03:43:47 battery 350 thermal 1
+  03:44:17 battery 348 thermal 1
+  03:44:47 battery 345 thermal 1
+  03:45:17 battery 343 thermal 0
+  03:45:47 battery 340 thermal 0
+  03:46:18 battery 338 thermal 0
+  03:46:48 battery 335 thermal 0
+  03:47:18 battery 333 thermal 0
+  03:47:48 battery 330 thermal 0
+  03:48:18 battery 327 thermal 0
+  03:48:49 battery 325 thermal 0
+  03:49:19 battery 323 thermal 0
+  03:49:49 battery 321 thermal 0
+  03:50:19 battery 319 thermal 0
+  03:50:49 battery 318 thermal 0
+  03:51:19 battery 316 thermal 0
+  03:51:50 battery 314 thermal 0
+  03:52:20 battery 312 thermal 0
+  03:52:50 battery 310 thermal 0
+  03:53:20 battery 310 thermal 0
+  03:53:50 battery 307 thermal 0
+  03:54:20 battery 306 thermal 0
+  03:54:51 battery 304 thermal 0
+  03:55:21 battery 303 thermal 0
+  03:55:51 battery 301 thermal 0
+  03:56:21 battery 300 thermal 0
+  03:56:51 battery 300 thermal 0
+  03:57:21 battery 298 thermal 0
+  03:57:52 battery 297 thermal 0
+  03:58:22 battery 295 thermal 0
+  03:58:52 battery 293 thermal 0
+  03:59:22 battery 293 thermal 0
+  03:59:52 battery 292 thermal 0
+  04:00:23 battery 291 thermal 0
+  04:00:53 battery 290 thermal 0
+  04:01:23 battery 290 thermal 0
+  04:01:53 battery 288 thermal 0
+  04:02:23 battery 288 thermal 0
+  04:02:53 battery 287 thermal 0
+  04:03:24 battery 286 thermal 0
+  04:03:54 battery 285 thermal 0
+  04:04:24 battery 285 thermal 0
+  04:04:54 battery 283 thermal 0
+  04:05:24 battery 283 thermal 0
+  04:05:54 battery 282 thermal 0
+  04:06:25 battery 281 thermal 0
+  04:06:55 battery 280 thermal 0
+  04:07:25 battery 280 thermal 0
+  04:07:55 battery 280 thermal 0
+  04:08:25 battery 278 thermal 0
+  04:08:55 battery 278 thermal 0
+  04:09:26 battery 277 thermal 0
+  04:09:56 battery 277 thermal 0
+  04:10:26 battery 276 thermal 0
+  04:10:56 battery 275 thermal 0
+  04:11:26 battery 275 thermal 0
+  04:11:56 battery 274 thermal 0
+  04:12:27 battery 274 thermal 0
+  04:12:57 battery 274 thermal 0
+  04:13:27 battery 273 thermal 0
+  04:13:57 battery 273 thermal 0
+  04:14:27 battery 272 thermal 0
+call state: mCallState=0
+== end 2026-12-19 04:14:27 battery 272 thermal 0
+  AC powered: false
+  USB powered: true
+  status: 5
+  health: 2
+  present: true
+  level: 100
+  scale: 100
+  temperature: 272
+app processes: [19498]
+    topResumedActivity=ActivityRecord{b5b8ee6 u0 dev.toli.crew/.MainActivity t4524}
+
+== after the series: speed folder and app (read-only)
+call state: mCallState=0
+== after 2026-12-19 04:14:38 battery 272 thermal 0
+total 20
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 04:25 gemma-4-E4B-1
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 22:35 gemma-4-E4B-2
+-rw------- 1 u0_a39 u0_a39  9 2026-12-19 03:40 gemma-4-E4B-2-t2
+-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1
+-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2
+gemma-4-E4B-1: untrusted
+gemma-4-E4B-2: untrusted
+gemma-4-E4B-2-t2: untrusted
+gemma-4-E4B-tps-1: 7.1779378260552935
+gemma-4-E4B-tps-2: 5.898882367170842
+app processes: [19498]
+    topResumedActivity=ActivityRecord{b5b8ee6 u0 dev.toli.crew/.MainActivity t4524}
+jobs in history:      107
+
+== after the series: Brain settings (read-only, values and hashes not recorded)
+call state: mCallState=0
+== brain check 2026-12-19 04:18:30 battery 270 thermal 0
+baseUrl: same as at the start (23:32), compared by hash
+cap: same as at the start (23:32), compared by hash
+model: same as at the start (23:32), compared by hash
+brain: same as at the start (23:32), compared by hash
+working: <boolean name="working" value="false" />
+rules, key: not compared (their start values were never read out)

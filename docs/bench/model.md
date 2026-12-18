@@ -186,3 +186,20 @@ What the code does now (`LocalModel`, `w/mtp` after 32791ac):
 - OnePlus jobs: see 8.3 (5 jobs in round 0 and 1 in round 1; none excluded).
 - `LocalModelTest#e4bSpeedIsMeasuredInTheSpeedTestProcessAndDecidesTheModel` failed on the OnePlus (8.2). It deleted `files/speed` by design, which also removed the owner's versionCode-1 speed files; they were written back by hand afterwards from an earlier read that is not logged here. Since 939a05d the test moves the folder aside and back.
 - Phone settings (`phone-state-*.txt`): the brain settings (`toli_brain.xml`) were copied on each phone at 18:09 and compared at the end of round 0 (OnePlus 19:36, Samsung 19:08): unchanged on both (OnePlus LOCAL, Samsung CLOUD at localhost:8791), so nothing had to be put back. The Samsung's three adb reverses (tcp:8791, tcp:8792 and tcp:8793) were not touched. The versionCode-2 speed and verdict files written by these runs were removed. After round 0 the OnePlus app ran its own E4B trial (`gemma-4-E4B-tps-2` 5.8989 tok/s, file time 19:37); at 19:49 and at 22:28 it had no versionCode-2 verdict file yet. Round 1 on the OnePlus (22:28 to 22:35): the brain settings were copied again and found unchanged at the end; the seed self-test's verdict (`gemma-4-E2B-2` "gpu") was removed; the app was opened on its home screen. The six test jobs stay in the OnePlus's app history.
+
+## 9. Paired repeat: GPU (mode off) against CPU (mode on) for whole jobs (main e2e9f7e, 18 to 19 December 2026)
+
+Question: as shipped, the OnePlus self-test picks the GPU, which writes with speculative decoding off (gpu-off). Does gpu-off finish whole jobs as well as the CPU with the mode on (cpu-on)? Everything here is in [bench/results/2026-12-19-paired-gpu-e2e9f7e/](../../bench/results/2026-12-19-paired-gpu-e2e9f7e/), whose README.md holds the full report, per-job table, state before and after, and deviations.
+
+Setup: main e2e9f7e with no code changes, APK sha256 5c20513d… (app) and a0591f15… (test), installed on the OnePlus 10T only; E2B, no cloud model, one phone, 15-minute cap. The decision rule (`decision-rule.txt`, sha256 11659f6c…) was committed in 4d29182 at 23:30:08, before the series started (23:32:31). On this build the OnePlus self-test passed the copy check and timed a typical call at 164.5 s on the CPU and 99.6 s on the GPU, so its verdict is gpu. Four pairs, both arms back to back on the same request, the first arm alternating; before every job the battery was cooled to at most 1.0 C above the reference reading (26.3 C) with thermal status 0 (waits 0 to 30.7 minutes, no cap reached).
+
+| Pair | Request | Order | cpu-on | gpu-off |
+|---|---|---|---|---|
+| 1 | gst-04 | cpu-on first | done, 4/4, 184 s | stopped with a model error, no version proved, 432 s |
+| 2 | gst-04 | gpu-off first | done, 4/4, 183 s | stopped with a model error, no version proved, 418 s |
+| 3 | kharcha-11 | cpu-on first | cut off at 15 minutes, 0/2 | stopped after 3 rounds of fixes, 0/3, 669 s |
+| 4 | kharcha-11 | gpu-off first | cut off at 15 minutes, 0/2 | stopped after 3 rounds of fixes, 0/3, 314 s |
+
+Verdict under the rule: recommend jobs on the CPU (the self-test verdict then governs only reading). gpu-off ended Done in 0 of 4 pairs against 2 of 4 for cpu-on, and stopped with a model error in both gst-04 pairs. All eight jobs passed the arm-identity checks; none was excluded.
+
+These are single runs per arm and pair, and they repeat: the same arm on the same request wrote the same checks and the same app versions in both of its pairs, whichever arm went first, and the cpu-on gst-04, gpu-off gst-04 and cpu-on kharcha-11 versions are the same as in the runs of section 8 on build 32791ac. The sampler's seed is fixed, so the four pairs are two requests' worth of evidence, not four samples. Neither arm finished kharcha-11. Outside any job the app wrote its own E4B verdict twice, once between pair 1 and pair 2 and once after it was opened on its home screen at the end (README, "Deviations"); the cooling rule held before every job.

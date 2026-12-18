@@ -1,0 +1,46 @@
+WAIT start 2026-12-18 23:46:41 rule: battery <= 273 (T0 263 + 1.0 C) and thermal 0, cap 45 min
+  23:46:41 battery 277 thermal 0
+  23:47:11 battery 278 thermal 0
+  23:47:41 battery 280 thermal 0
+  23:48:12 battery 282 thermal 0
+  23:48:42 battery 283 thermal 0
+  23:49:12 battery 283 thermal 0
+  23:49:42 battery 283 thermal 0
+  23:50:12 battery 282 thermal 0
+  23:50:43 battery 282 thermal 0
+  23:51:13 battery 281 thermal 0
+  23:51:43 battery 281 thermal 0
+  23:52:13 battery 280 thermal 0
+  23:52:43 battery 280 thermal 0
+  23:53:13 battery 280 thermal 0
+  23:53:44 battery 278 thermal 0
+  23:54:14 battery 277 thermal 0
+  23:54:44 battery 277 thermal 0
+  23:55:14 battery 276 thermal 0
+  23:55:45 battery 275 thermal 0
+  23:56:15 battery 274 thermal 0
+  23:56:45 battery 274 thermal 0
+  23:57:15 battery 273 thermal 0
+WAIT end 2026-12-18 23:57:15 cooling cap: no
+ARM gpu-off task gst-04 model E2B gpu yes gpuSpec no tag pair1-b-gpu-off-gst-04 phone OnePlus 10T T0 263
+before battery 273 thermal 0 2026-12-18 23:57:15
+speed files before: total 20;-rw-rw-rw- 1 u0_a39 u0_a39 3 2026-12-18 23:33 gemma-4-E2B-2-t2;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 04:25 gemma-4-E4B-1;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 22:35 gemma-4-E4B-2;-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1;-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2;
+FAILURES!!!
+Tests run: 1,  Failures: 1
+after battery 316 thermal 1 2026-12-19 00:04:35
+speed files after: total 20;-rw-rw-rw- 1 u0_a39 u0_a39 3 2026-12-18 23:33 gemma-4-E2B-2-t2;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 04:25 gemma-4-E4B-1;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 22:35 gemma-4-E4B-2;-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1;-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2;
+speedtest process after: []
+12-18 23:57:19.113 I/ToliTest( 1599): arm gpu-off model gemma-4-E2B forceGpu true gpuSpec false verdict true specMode ON
+12-18 23:57:20.556 I/ToliTest( 1599): job 13b20b87-3fc0-4531-be20-dc66069fe7ae
+12-18 23:57:20.561 I/ToliTest( 1599): 0 s CHECKS round 0 proofs 0 
+12-18 23:58:28.889 I/ToliTest( 1599): 68 s PLAN round 0 proofs 0 
+12-18 23:58:33.701 I/ToliTest( 1599): 73 s BUILD round 0 proofs 0 
+12-19 00:04:28.390 I/ToliTest( 1599): 427 s PROVE round 0 proofs 0 
+12-19 00:04:32.615 I/ToliTest( 1599): 432 s STOPPED round 0 proofs 0 The model on this phone stopped with an error.
+12-19 00:04:34.050 I/ToliTest( 1599): log 0 s Pinned 
+12-19 00:04:34.051 I/ToliTest( 1599): log 68 s ChecksReady 68309 ms Calculates tax amount for a 5% rate | Calculates tax amount for a 12% rate | Calculates tax amount for a 18% rate | Calculates tax amount for a 28% rate | Calculates the total amount including tax for a 5% rate
+12-19 00:04:34.051 I/ToliTest( 1599): log 73 s Planned GST Calculator App: [The app will allow users to input a price., Users will select a tax rate from 5%, 12%, 18%, or 28%., It will instantly calculate and display the tax amount and the total amount., All data will be saved to and loaded from localStorage.]
+12-19 00:04:34.051 I/ToliTest( 1599): log 427 s Built round 0 lane 0 359434 ms {index.html=1607, style.css=15182} First version
+12-19 00:04:34.051 I/ToliTest( 1599): log 432 s Stopped The model on this phone stopped with an error.
+12-19 00:04:34.243 I/ToliTest( 1599): model at the end: LocalStats(loaded=true, backend=gpu, loadMs=6754, prefillTps=942.5973970037551, decodeTps=20.778483820348374, peakMemMb=644)
+12-19 00:04:34.244 I/ToliTest( 1599): network during the job: 480 bytes sent, 320 received

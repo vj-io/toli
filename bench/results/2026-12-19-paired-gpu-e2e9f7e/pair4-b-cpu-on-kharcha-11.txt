@@ -1,0 +1,60 @@
+WAIT start 2026-12-19 02:55:28 rule: battery <= 273 (T0 263 + 1.0 C) and thermal 0, cap 45 min
+  02:55:28 battery 301 thermal 0
+  02:55:58 battery 303 thermal 0
+  02:56:28 battery 306 thermal 0
+  02:56:58 battery 306 thermal 0
+  02:57:29 battery 306 thermal 0
+  02:57:59 battery 306 thermal 0
+  02:58:29 battery 305 thermal 0
+  02:58:59 battery 304 thermal 0
+  02:59:29 battery 303 thermal 0
+  02:59:59 battery 302 thermal 0
+  03:00:30 battery 301 thermal 0
+  03:01:00 battery 300 thermal 0
+  03:01:30 battery 298 thermal 0
+  03:02:00 battery 297 thermal 0
+  03:02:30 battery 296 thermal 0
+  03:03:00 battery 295 thermal 0
+  03:03:30 battery 293 thermal 0
+  03:04:01 battery 293 thermal 0
+  03:04:31 battery 291 thermal 0
+  03:05:01 battery 290 thermal 0
+  03:05:31 battery 290 thermal 0
+  03:06:01 battery 288 thermal 0
+  03:06:32 battery 287 thermal 0
+  03:07:02 battery 286 thermal 0
+  03:07:32 battery 285 thermal 0
+  03:08:02 battery 285 thermal 0
+  03:08:32 battery 283 thermal 0
+  03:09:02 battery 282 thermal 0
+  03:09:33 battery 281 thermal 0
+  03:10:03 battery 280 thermal 0
+  03:10:33 battery 280 thermal 0
+  03:11:03 battery 280 thermal 0
+  03:11:33 battery 278 thermal 0
+  03:12:03 battery 278 thermal 0
+  03:12:34 battery 277 thermal 0
+  03:13:04 battery 277 thermal 0
+  03:13:34 battery 276 thermal 0
+  03:14:04 battery 275 thermal 0
+  03:14:34 battery 274 thermal 0
+  03:15:04 battery 274 thermal 0
+  03:15:35 battery 274 thermal 0
+  03:16:05 battery 273 thermal 0
+WAIT end 2026-12-19 03:16:05 cooling cap: no
+ARM cpu-on task kharcha-11 model E2B gpu no gpuSpec no tag pair4-b-cpu-on-kharcha-11 phone OnePlus 10T T0 263
+before battery 273 thermal 0 2026-12-19 03:16:05
+speed files before: total 24;-rw-rw-rw- 1 u0_a39 u0_a39 3 2026-12-18 23:33 gemma-4-E2B-2-t2;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 04:25 gemma-4-E4B-1;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 22:35 gemma-4-E4B-2;-rw------- 1 u0_a39 u0_a39 9 2026-12-19 00:15 gemma-4-E4B-2-t2;-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1;-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2;
+FAILURES!!!
+Tests run: 1,  Failures: 1
+after battery 336 thermal 1 2026-12-19 03:31:12
+speed files after: total 24;-rw-rw-rw- 1 u0_a39 u0_a39 3 2026-12-18 23:33 gemma-4-E2B-2-t2;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 04:25 gemma-4-E4B-1;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 22:35 gemma-4-E4B-2;-rw------- 1 u0_a39 u0_a39 9 2026-12-19 00:15 gemma-4-E4B-2-t2;-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1;-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2;
+speedtest process after: []
+12-19 03:16:08.735 I/ToliTest(15009): arm cpu-on model gemma-4-E2B forceGpu false gpuSpec false verdict true specMode ON
+12-19 03:16:10.351 I/ToliTest(15009): job 3cd8a630-b87a-4bc4-a674-9e79cf8f1535
+12-19 03:16:10.355 I/ToliTest(15009): 0 s CHECKS round 0 proofs 0 
+12-19 03:26:56.009 I/ToliTest(15009): 645 s PLAN round 0 proofs 0 
+12-19 03:27:09.450 I/ToliTest(15009): 659 s BUILD round 0 proofs 0 
+12-19 03:29:13.557 I/ToliTest(15009): 783 s PROVE round 0 proofs 0 
+12-19 03:29:15.411 I/ToliTest(15009): 785 s FIX round 0 proofs 1 
+12-19 03:29:17.014 I/ToliTest(15009): 786 s FIX round 1 proofs 1 

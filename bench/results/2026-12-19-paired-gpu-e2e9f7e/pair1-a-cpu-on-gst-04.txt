@@ -1,0 +1,25 @@
+WAIT start 2026-12-18 23:43:27 rule: battery <= 273 (T0 263 + 1.0 C) and thermal 0, cap 45 min
+  23:43:28 battery 263 thermal 0
+WAIT end 2026-12-18 23:43:28 cooling cap: no
+ARM cpu-on task gst-04 model E2B gpu no gpuSpec no tag pair1-a-cpu-on-gst-04 phone OnePlus 10T T0 263
+before battery 263 thermal 0 2026-12-18 23:43:28
+speed files before: total 20;-rw-rw-rw- 1 u0_a39 u0_a39 3 2026-12-18 23:33 gemma-4-E2B-2-t2;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 04:25 gemma-4-E4B-1;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 22:35 gemma-4-E4B-2;-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1;-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2;
+OK (1 test)
+after battery 276 thermal 0 2026-12-18 23:46:40
+speed files after: total 20;-rw-rw-rw- 1 u0_a39 u0_a39 3 2026-12-18 23:33 gemma-4-E2B-2-t2;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 04:25 gemma-4-E4B-1;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 22:35 gemma-4-E4B-2;-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1;-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2;
+speedtest process after: []
+12-18 23:43:31.770 I/ToliTest(30784): arm cpu-on model gemma-4-E2B forceGpu false gpuSpec false verdict true specMode ON
+12-18 23:43:33.156 I/ToliTest(30784): job 03222a8b-4632-44b0-9c16-ae46eb5ac68e
+12-18 23:43:33.158 I/ToliTest(30784): 0 s CHECKS round 0 proofs 0 
+12-18 23:44:46.858 I/ToliTest(30784): 73 s PLAN round 0 proofs 0 
+12-18 23:44:58.898 I/ToliTest(30784): 85 s BUILD round 0 proofs 0 
+12-18 23:46:35.334 I/ToliTest(30784): 182 s PROVE round 0 proofs 0 
+12-18 23:46:37.705 I/ToliTest(30784): 184 s DONE round 0 proofs 1 
+12-18 23:46:39.161 I/ToliTest(30784): log 0 s Pinned 
+12-18 23:46:39.161 I/ToliTest(30784): log 73 s ChecksReady 73559 ms Calculates tax amount for 5% rate | Calculates tax amount for 12% rate | Calculates tax amount for 18% rate | Calculates tax amount for 28% rate
+12-18 23:46:39.161 I/ToliTest(30784): log 85 s Planned GST Calculator App: [Allows the user to enter a base price., Allows the user to select a GST rate (5%, 12%, 18%, or 28%)., Calculates and displays the GST amount and the total price instantly., Saves the current calculation to local storage.]
+12-18 23:46:39.161 I/ToliTest(30784): log 182 s Built round 0 lane 0 108433 ms {index.html=1393, style.css=925, app.js=3465} First version
+12-18 23:46:39.161 I/ToliTest(30784): log 184 s Proved 4/4 [] [] Metrics(loadMs=46, jsHeapKb=null, appPssKb=2727252, slowFrames=14, frames=117, thermalStatus=0, batteryTempC=27.6, widthPx=1080, heightPx=1143, density=2.55)
+12-18 23:46:39.161 I/ToliTest(30784): log 184 s Done 
+12-18 23:46:39.321 I/ToliTest(30784): model at the end: LocalStats(loaded=true, backend=cpu, loadMs=1019, prefillTps=74.54426212925873, decodeTps=17.207203094576005, peakMemMb=2492)
+12-18 23:46:39.321 I/ToliTest(30784): network during the job: 1140 bytes sent, 760 received
