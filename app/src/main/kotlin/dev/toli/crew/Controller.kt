@@ -222,6 +222,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
                 val login = client.user()
                 withContext(Dispatchers.IO) { github.save(t, login) }
                 api = client
+                linker.forget()
                 githubUi { GitHubUi(login = login, deviceFlow = it.deviceFlow, notes = it.notes) }
                 startSync()
             } catch (e: CancellationException) {
@@ -243,6 +244,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
 
     override fun githubSignOut() {
         api = null
+        linker.forget()
         github.clear()
         local.update { it.copy(github = signedOut()) }
     }

@@ -10,6 +10,7 @@ import dev.toli.core.github.commitMessage
 import dev.toli.core.github.pullAction
 import dev.toli.core.github.repoFiles
 import dev.toli.core.github.toPush
+import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobView
 import dev.toli.core.job.Proof
 import dev.toli.core.job.VersionRow
@@ -79,18 +80,23 @@ class Linker(
 
     /** Returns when the Linked is in the log, or after [LINKED_WAIT_MS]. A linked job, or one being linked, is left alone. Throws GitHub's refusal. */
     suspend fun link(api: GitHubApi, job: String, title: String) {
-        if (state.value.jobs[job]?.repo?.isEmpty() != true || !busy.add(job)) return
+        val view = state.value.jobs[job] ?: return
+        if (view.repo.isNotEmpty() || !busy.add(job)) return
         try {
-            val full = made.getOrPut(job) { makeRepo(api, title) }
+            // A repository the job was linked to once holds its old history, however late that Linked came: a new one is made.
+            val full = made[job]?.takeIf { m -> view.log.none { (it.event as? JobEvent.Linked)?.repo == m } } ?: makeRepo(api, title).also { made[job] = it }
             link(job, full, firstCommit(api, full))
             repeat((LINKED_WAIT_MS / ACK_STEP_MS).toInt()) {
-                if (state.value.jobs[job]?.repo == full) { made.remove(job); return }
+                if (state.value.jobs[job]?.repo == full) return
                 wait(ACK_STEP_MS)
             }
         } finally {
             busy.remove(job)
         }
     }
+
+    /** On sign-out and on a new sign-in: a repository made with another account is never linked. */
+    fun forget() = made.clear()
 
     /** The first commit of a repository just made; an answer lost on the way is asked for again. */
     private suspend fun firstCommit(api: GitHubApi, full: String): String {
@@ -133,6 +139,8 @@ class GitHubSync(
     private val heads = HashMap<String, Head>()
     private val held = HashMap<String, Held>()
     private val retry = HashMap<String, Retry>()
+    /** The repository and first commit each job's state above belongs to. */
+    private val linkOf = HashMap<String, String>()
     /** Jobs whose statuses GitHub refused for good, with the note to keep showing; asked again only with a new token. */
     private val refused = HashMap<String, String>()
     private var token: GitHubApi? = null
@@ -147,6 +155,7 @@ class GitHubSync(
         try {
             while (true) {
                 wake.receive()
+                forgetStale()
                 if (mine(state.value).isEmpty()) continue
                 val api = client() ?: continue
                 if (api !== token) { token = api; refused.clear() } // a new sign-in may have the permission
@@ -174,6 +183,16 @@ class GitHubSync(
         } catch (e: GitHubError.Unauthorized) {
             coroutineContext.cancelChildren()
         }
+    }
+
+    /** Drops what is known of a job that is no longer linked here, or is linked to a new repository, so it starts afresh. */
+    private fun forgetStale() {
+        val now = mine(state.value).associate { it.id to "${it.repo} ${it.base}" }
+        val stale = (linkOf.keys + retry.keys + refused.keys + heads.keys + held.keys + _notes.value.keys).filter { linkOf[it] != now[it] }
+        for (job in stale) { retry.remove(job); refused.remove(job); heads.remove(job); held.remove(job) }
+        _notes.update { it - stale.toSet() }
+        linkOf.clear()
+        linkOf.putAll(now)
     }
 
     /** Only a linked job has a GitHub phone. */

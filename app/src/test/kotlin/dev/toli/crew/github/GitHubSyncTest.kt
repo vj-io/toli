@@ -71,9 +71,8 @@ private class Time {
 }
 
 /** One GitHub repository in memory that answers as GitHub does: a write whose parent is not the head is Moved. */
-private class Repo(private val time: Time) : GitHubApi {
+private class Repo(private val time: Time, val root: String = "0".repeat(40)) : GitHubApi {
     class Commit(val parent: String?, val files: Map<String, String>, val message: String)
-    val root = "0".repeat(40)
     val commits = linkedMapOf(root to Commit(null, mapOf("README.md" to "# counter\n"), "Initial commit"))
     var head = root
     /** Every call in order, with the virtual time it was made at. */
@@ -560,6 +559,109 @@ class GitHubSyncTest {
         assertEquals(GONE, s.notes.value[J])
         assertEquals(listOf(0L, 30, 90, 210, 450), repo.calls.map { (it.first - start) / 1000 })
         assertEquals((1..5).associateWith { other.written[it - 1] }, crew.view(K).commits)
+    }
+
+    @Test fun aJobRelinkedAfterADeletedRepositoryMirrorsTheNewOneWithNoStaleNote() {
+        val other = Repo(time)
+        repo.fail = { if (it == "head") GitHubError.NotFound() else null }
+        val crew = Crew(five(repo.root))
+        val hub = Hub(mapOf(FULL to repo, OTHER to other))
+        val s = sync(crew, { hub })
+        runBlocking {
+            val job = launch { s.run() }
+            time.pass(5 * 60_000) // tried at 0, 30, 90 and 210 s; the next try would be at 450 s
+            assertEquals(GONE, s.notes.value[J])
+            crew.add(JobEvent.Unlinked(SELF)) // the person does what the note says
+            crew.add(JobEvent.Linked(OTHER, SELF, other.root))
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals((1..5).associateWith { other.written[it - 1] }, crew.view.commits)
+        assertEquals(null, s.notes.value[J])
+        assertEquals(3, other.statuses.size)
+    }
+
+    @Test fun aJobRelinkedToARepositoryMadeAgainUnderTheSameNameStartsAfresh() {
+        val repos = mutableMapOf(FULL to repo)
+        repo.fail = { if (it == "head") GitHubError.NotFound() else null }
+        val crew = Crew(five(repo.root))
+        val hub = Hub(repos)
+        val s = sync(crew, { hub })
+        val again = Repo(time, root = "1".repeat(40)) // deleted on GitHub and made again: a new first commit
+        again.fail = { if (it == "head" && again.count("head") == 1) GitHubError.Failed(503, "GitHub answered 503.") else null }
+        runBlocking {
+            val job = launch { s.run() }
+            time.pass(5 * 60_000)
+            assertEquals(GONE, s.notes.value[J])
+            repos[FULL] = again
+            crew.add(JobEvent.Unlinked(SELF))
+            crew.add(JobEvent.Linked(FULL, SELF, again.root))
+            time.pass(1_000)
+            assertEquals("asked at once, not at the old back-off", 1, again.count("head"))
+            assertEquals("the old repository's note is gone", null, s.notes.value[J])
+            time.pass(60_000) // the new repository's own first back-off: 30 s
+            job.cancel()
+        }
+        assertEquals((1..5).associateWith { again.written[it - 1] }, crew.view.commits)
+    }
+
+    @Test fun aJobRelinkedAfterARefusedStatusPostsTheNewRepositorysStatuses() {
+        val other = Repo(time)
+        repo.fail = { if (it == "status") GitHubError.Failed(403, "Resource not accessible by personal access token") else null }
+        val crew = Crew(five(repo.root))
+        val hub = Hub(mapOf(FULL to repo, OTHER to other))
+        val s = sync(crew, { hub })
+        runBlocking {
+            val job = launch { s.run() }
+            time.pass(1_000)
+            assertEquals(REFUSED, s.notes.value[J])
+            crew.add(JobEvent.Unlinked(SELF))
+            crew.add(JobEvent.Linked(OTHER, SELF, other.root)) // a repository the token may write statuses to
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(5, other.written.size)
+        assertEquals(3, other.statuses.size)
+        assertEquals(null, s.notes.value[J])
+    }
+
+    @Test fun aStatusOnARepositoryGitHubCannotFindShowsItsNoteAndIsNotAskedAgain() {
+        repo.fail = { if (it == "status") GitHubError.NotFound() else null }
+        val crew = Crew(five(repo.root))
+        val s = sync(crew)
+        runBlocking { val job = launch { s.run() }; time.pass(10 * 60_000); job.cancel() }
+        assertEquals(5, repo.written.size)
+        assertEquals(1, repo.count("status"))
+        assertEquals(GONE, s.notes.value[J])
+    }
+
+    @Test fun aLinkedThatArrivesAfterTheWaitStillMakesTheNextLinkANewRepository() {
+        val crew = Crew(five(repo.root, linked = false))
+        val sent = ArrayList<String>()
+        val l = linker(crew, lead = false, sent = sent)
+        runBlocking {
+            launch { l.link(repo, J, "Counter") }
+            time.pass(60_000) // the wait ends before the Linked arrives
+            crew.add(JobEvent.Linked("octo/counter", SELF, repo.root)) // late
+            crew.add(JobEvent.Unlinked(SELF))
+            launch { l.link(repo, J, "Counter") }
+            time.pass(60_000)
+        }
+        assertEquals("the old repository holds the old history", listOf("octo/counter", "octo/counter-2"), sent)
+    }
+
+    @Test fun aSignOutForgetsTheRepositoryMade() {
+        val crew = Crew(five(repo.root, linked = false))
+        val sent = ArrayList<String>()
+        val l = linker(crew, lead = false, sent = sent)
+        runBlocking {
+            launch { l.link(repo, J, "Counter") }
+            time.pass(60_000)
+            l.forget() // signed out, or signed in to another account
+            launch { l.link(repo, J, "Counter") }
+            time.pass(60_000)
+        }
+        assertEquals(listOf("octo/counter", "octo/counter-2"), sent)
     }
 
     private fun linker(crew: Crew, lead: Boolean = true, sent: MutableList<String> = ArrayList()) =
