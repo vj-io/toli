@@ -34,6 +34,10 @@ class MeterTest {
         assertEquals(MeterUi(81, true, 2), m)
     }
 
+    @Test fun noBatteryReadingShowsNoBattery() {
+        assertEquals(MeterUi(null, false, 2, null, 412, Runs.CLOUD, null), meterOf(status.copy(batteryPct = -1, charging = false), null, 412 * 1024L, model(local = false), null))
+    }
+
     @Test fun nothingMeasuredShowsNothing() {
         assertEquals(MeterUi(), meterOf(null, null, 0, null, null))
     }

@@ -13,6 +13,7 @@ data class NodeStatus(
     val model: String,
     val ramMb: Int,
     val freeMb: Int,
+    /** 0 to 100, or -1 when the phone gives no reading. */
     val batteryPct: Int,
     val charging: Boolean,
     /** PowerManager thermal status, 0 (none) to 6 (shutdown). */

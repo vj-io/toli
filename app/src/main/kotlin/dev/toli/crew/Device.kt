@@ -49,7 +49,7 @@ class Device(private val context: Context) {
         return NodeStatus(
             node = node, name = name, model = "${Build.MANUFACTURER} ${Build.MODEL}",
             ramMb = (mem.totalMem shr 20).toInt(), freeMb = (mem.availMem shr 20).toInt(),
-            batteryPct = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100),
+            batteryPct = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 } ?: -1, // Integer.MIN_VALUE: no reading
             charging = battery.isCharging, thermal = power.currentThermalStatus, headroom = headroom(),
             brain = brain, brainIsLocal = brainIsLocal,
             widthPx = screen.widthPixels, heightPx = screen.heightPixels, density = screen.density, foreground = foreground,

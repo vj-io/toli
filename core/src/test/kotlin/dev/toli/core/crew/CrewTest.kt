@@ -363,6 +363,50 @@ class CrewTest {
         rig.checkLogs("a", "b")
     }
 
+    @Test fun `a hot Lead hands over to a warm phone that never rested`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        b.headroom = 0.8f
+        rig.until("a knows b is warm") { a.state.phones.first { it.node == "b" }.status?.headroom == 0.8f }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        a.thermal = 4
+        rig.done(job, "a", "b")
+        assertEquals("b", a.state.lead)
+        assertEquals("Phone a is hot", a.events(job).all<JobEvent.LeadChanged>().single().why)
+    }
+
+    @Test fun `a Lead that handed over hot does not take the lead back before it is cool`() = runTest {
+        val rig = pair(ScriptModel("ma", msPerPiece = 1_000, answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        fun seen(by: Rig.Phone, of: String) = by.state.phones.first { it.node == of }.status
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        a.thermal = 4
+        rig.until("b knows a is hot") { seen(b, "a")?.thermal == 4 }
+        rig.done(job, "a", "b")
+        assertEquals("b", b.state.lead)
+        a.thermal = 0; a.headroom = 0.8f; b.thermal = 4
+        rig.until("b knows a cooled a little") { seen(b, "a")?.headroom == 0.8f && seen(b, "a")?.thermal == 0 }
+        delay(10_000) // An idle Lead weighs the roles again at every beat.
+        assertEquals(listOf("b", "b"), listOf(a.state.lead, b.state.lead), "a cooled only a little")
+        a.headroom = 0.6f
+        rig.until("a cooled well and leads again") { a.state.lead == "a" && b.state.lead == "a" }
+    }
+
+    @Test fun `a code update that comes late does not show after a lane step`() = runTest {
+        val mb = ScriptModel("mb", msPerPiece = 10, answer = { patch("good()", "better()") })
+        val rig = pair(ScriptModel("ma", answer = script()), mb); val b = rig.phones.getValue("b")
+        val bundle = dev.toli.core.job.AppBundle(mapOf("index.html" to "<html></html>", "app.js" to "good()"))
+        val proof = dev.toli.core.job.Proof(bundle.hash, "a", "X", listOf(CheckResult("c1", false)), dev.toli.core.job.Metrics(1), emptyList())
+        val check = dev.toli.core.job.Check("c1", "one", steps = listOf(dev.toli.core.job.Step.ExpectVisible("a")))
+        fun fix(id: String) = CrewMsg.TryFix(id, "j1", 1, 0, Prompts.STRATEGIES[0], REQUEST, emptyList(), bundle, proof, listOf(check), "")
+        b.link.arrive("a", fix("f1"), null)
+        rig.until("the first lane step ended") { mb.finished == 1 }
+        b.link.arrive("a", fix("f2"), null) // Its first piece comes within 250 ms of the last code shown, so it waits.
+        rig.until("the second lane step ended") { mb.finished == 2 }
+        delay(1_000)
+        assertNull(b.state.code, "no code shows once the step is over")
+    }
+
     @Test fun `a Lead low on battery hands over between two steps and says so`() = runTest {
         val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         val job = a.engine.ask(REQUEST, "en")

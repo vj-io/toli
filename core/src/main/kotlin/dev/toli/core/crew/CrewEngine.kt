@@ -137,7 +137,10 @@ class CrewEngine(
     // Crew
     private var term = 0
     private var lead: NodeId = self
+    /** Phones that lost a role while tired, see [assignRoles]. Every phone follows it from the rosters, so a new Lead knows it too. */
+    private var resting: Set<NodeId> = emptySet()
     private var roles: Map<NodeId, List<Role>> = emptyMap()
+        set(value) { resting = restingAfter(resting, statuses, field, value); field = value }
     private var members: List<Member> = emptyList()
     private val statuses = HashMap<NodeId, NodeStatus>()
     private val heard = HashMap<NodeId, Long>()
@@ -597,7 +600,7 @@ class CrewEngine(
         claims.clear(); shunned.clear(); tries.clear()
         statuses[self] = status()
         roles = roles.mapValues { it.value - Role.LEAD }.let { it + (self to it[self].orEmpty() + Role.LEAD) }
-        roles = assignRoles(here().values, roles).takeIf { Role.LEAD in it[self].orEmpty() } ?: roles
+        roles = assignRoles(here().values, roles, resting).takeIf { Role.LEAD in it[self].orEmpty() } ?: roles
         driving = scope.launch {
             if (sync) { // The phone that handed over may still be sending its last entries.
                 views.values.filter { it.shared() }.forEach { v -> sessions().forEach { post(it, CrewMsg.LogWant(v.id, v.log.size)) } }
@@ -616,7 +619,7 @@ class CrewEngine(
     /** Assigns roles again and hands the lead over when another phone should have it. Not while a step is running. */
     private fun rebalance() {
         statuses[self] = status()
-        val next = assignRoles(here().values, roles)
+        val next = assignRoles(here().values, roles, resting)
         members = here().keys.mapNotNull(reach)
         val to = next.entries.first { Role.LEAD in it.value }.key
         if (to == self) { roles = next; return }
@@ -637,7 +640,7 @@ class CrewEngine(
     private fun giveWay() {
         val job = busy?.job ?: return
         if (lead != self || myModel()?.local != true) return
-        val next = assignRoles(here().values, roles).entries.first { Role.LEAD in it.value }.key
+        val next = assignRoles(here().values, roles, resting).entries.first { Role.LEAD in it.value }.key
         if (next != self && statuses[next]?.brainIsLocal == false) interrupt(job)
     }
 
@@ -924,7 +927,7 @@ class CrewEngine(
                 post(from, reply, blob)
             } finally {
                 running -= req.id
-                if (code != null && busy == null) { code = null; publish() }
+                if (busy == null) { val shown = code != null; code = null; if (shown) publish() } // Setting it also drops a late update.
             }
         }
         running[req.id] = from to job

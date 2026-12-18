@@ -32,7 +32,7 @@ fun meterOf(status: NodeStatus?, batteryTempC: Float?, rssKb: Long?, model: Mode
         else -> null // before a load LocalStats says "cpu" by default, which is no measurement
     }
     return MeterUi(
-        status?.batteryPct, status?.charging == true, status?.thermal, batteryTempC, rssKb?.takeIf { it > 0 }?.let { it / 1024 },
+        status?.batteryPct?.takeIf { it >= 0 }, status?.charging == true, status?.thermal, batteryTempC, rssKb?.takeIf { it > 0 }?.let { it / 1024 },
         runs, stats?.decodeTps?.takeIf { runs == Runs.CPU || runs == Runs.GPU },
     )
 }
