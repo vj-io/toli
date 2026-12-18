@@ -26,6 +26,7 @@ fun VersionsSheet(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Sheet
     var compare by rememberSaveable { mutableStateOf<Int?>(null) }
     Head(stringResource(R.string.versions_title))
     val newest = job.history.lastOrNull { it.version == job.version }?.n // after Try again or a restore, older rows can hold the same files
+    val top = job.commits.keys.maxOrNull() ?: 0
     job.history.asReversed().forEach { row ->
         val now = row.n == newest
         val before = job.history.firstOrNull { it.n == row.n - 1 }
@@ -36,6 +37,9 @@ fun VersionsSheet(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Sheet
                 listOfNotNull(
                     if (row.passed != null && row.of != null) stringResource(R.string.version_checks, row.passed, row.of) else stringResource(R.string.version_untested),
                     row.model.ifBlank { null }, day(row.at),
+                    // A row below the newest one on GitHub that has no commit was left behind and is never sent.
+                    job.commits[row.n]?.let { stringResource(R.string.version_commit, it.take(7)) }
+                        ?: if (job.repo.isEmpty()) null else stringResource(if (row.n < top) R.string.version_not_sent else R.string.version_not_yet),
                 ).joinToString("  ·  "),
                 Type.label,
             )

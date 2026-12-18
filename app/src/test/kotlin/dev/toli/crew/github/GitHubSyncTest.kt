@@ -1,0 +1,496 @@
+package dev.toli.crew.github
+
+import dev.toli.core.Hash
+import dev.toli.core.crew.Doing
+import dev.toli.core.crew.EngineState
+import dev.toli.core.crew.PhoneState
+import dev.toli.core.github.CommitInfo
+import dev.toli.core.github.GitHubApi
+import dev.toli.core.github.GitHubError
+import dev.toli.core.github.Head
+import dev.toli.core.github.commitMessage
+import dev.toli.core.github.repoFiles
+import dev.toli.core.job.AppBundle
+import dev.toli.core.job.Check
+import dev.toli.core.job.CheckResult
+import dev.toli.core.job.JobEvent
+import dev.toli.core.job.JobView
+import dev.toli.core.job.LogEntry
+import dev.toli.core.job.Metrics
+import dev.toli.core.job.Proof
+import dev.toli.core.job.Step
+import dev.toli.core.job.Theme
+import dev.toli.core.job.UiId
+import dev.toli.core.job.genesis
+import dev.toli.core.job.history
+import dev.toli.core.sha256
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.coroutines.resume
+
+private const val SELF = "me"
+private const val J = "j1"
+private const val FULL = "octo/counter"
+private const val NOT_TAKEN = "GitHub has changes Toli does not take yet"
+
+/** Virtual time for runBlocking: [wait] parks a coroutine until [pass] moves the clock to its end. No real clock is read. */
+private class Time {
+    var now = 1_800_000_000_000L
+    private val sleepers = ArrayList<Pair<Long, CancellableContinuation<Unit>>>()
+
+    suspend fun wait(ms: Long) = suspendCancellableCoroutine { c -> sleepers += now + ms to c }
+
+    /** Lets everything run that can, then wakes the earliest sleepers, until [ms] have passed. */
+    suspend fun pass(ms: Long) {
+        val end = now + ms
+        while (true) {
+            settle()
+            sleepers.removeAll { !it.second.isActive }
+            now = sleepers.minOfOrNull { it.first }?.takeIf { it <= end } ?: break
+            sleepers.filter { it.first <= now }.forEach { sleepers.remove(it); it.second.resume(Unit) }
+        }
+        now = end
+        settle()
+    }
+
+    private suspend fun settle() = repeat(300) { yield() }
+}
+
+/** One GitHub repository in memory that answers as GitHub does: a write whose parent is not the head is Moved. */
+private class Repo(private val time: Time) : GitHubApi {
+    class Commit(val parent: String?, val files: Map<String, String>, val message: String)
+    val root = "0".repeat(40)
+    val commits = linkedMapOf(root to Commit(null, mapOf("README.md" to "# counter\n"), "Initial commit"))
+    var head = root
+    /** Every call in order, with the virtual time it was made at. */
+    val calls = ArrayList<Pair<Long, String>>()
+    val statuses = ArrayList<String>()
+    val taken = HashSet<String>()
+    /** Head reads answered 304, because the ETag sent still matched. */
+    var notModified = 0
+    /** Asked after each call is counted: the error to throw instead of answering. */
+    var fail: (String) -> GitHubError? = { null }
+
+    fun count(kind: String) = calls.count { it.second == kind }
+    /** Commits made after the initial one, oldest first. */
+    val written: List<String> get() = commits.keys.drop(1)
+    /** A commit made on GitHub, not by Toli. */
+    fun push(files: Map<String, String>, message: String): String = add(head, files, message)
+
+    private fun add(parent: String, files: Map<String, String>, message: String) =
+        "%040x".format(commits.size).also { commits[it] = Commit(parent, files, message); head = it }
+    private fun call(kind: String) { calls += time.now to kind; fail(kind)?.let { throw it } }
+    private fun tag(sha: String) = "\"$sha\""
+
+    override suspend fun createRepo(name: String, private: Boolean): String {
+        call("create $name")
+        if (name in taken) throw GitHubError.Invalid("Repository creation failed. name already exists on this account")
+        taken += name
+        return "octo/$name"
+    }
+    override suspend fun head(full: String, branch: String, etag: String?): Head? {
+        call("head")
+        if (etag == tag(head)) { notModified++; return null }
+        return Head(head, tag(head))
+    }
+    override suspend fun commit(full: String, sha: String): CommitInfo {
+        call("commit")
+        val c = commits[sha] ?: throw GitHubError.NotFound()
+        return CommitInfo(sha, listOfNotNull(c.parent), "t$sha", c.message)
+    }
+    override suspend fun ancestors(full: String, sha: String, max: Int): List<String> {
+        call("ancestors")
+        return generateSequence(commits.getValue(sha).parent) { commits.getValue(it).parent }.take(max).toList()
+    }
+    override suspend fun files(full: String, treeSha: String): Map<String, String> { call("files"); return commits.getValue(treeSha.removePrefix("t")).files }
+    override suspend fun write(full: String, branch: String, parent: String, files: Map<String, String>, message: String, newBranch: Boolean): String {
+        call("write")
+        if (parent != head) throw GitHubError.Moved()
+        return add(parent, files, message)
+    }
+    override suspend fun status(full: String, sha: String, state: String, description: String) { call("status"); statuses += "$sha $state $description" }
+}
+
+/** The engine as the sync sees it: the Lead appends each wish at once, unless [lose] says it was lost on the way. */
+private class Crew(view: JobView, phones: List<PhoneState> = emptyList()) {
+    val state = MutableStateFlow(EngineState(SELF, SELF, phones = phones, jobs = mapOf(J to view)))
+    val view: JobView get() = state.value.jobs.getValue(J)
+    val wishes = ArrayList<Pair<Int, String>>()
+    var lose: (Int) -> Boolean = { false }
+    /** How the Lead's append comes back: at once, or later. */
+    var deliver: (() -> Unit) -> Unit = { it() }
+
+    fun pushed(job: String, n: Int, version: Hash, commit: String) {
+        assertEquals(J, job)
+        wishes += n to commit
+        if (!lose(n)) deliver { add(JobEvent.Pushed(n, version, commit)) }
+    }
+
+    fun add(event: JobEvent) = state.update { it.copy(jobs = mapOf(J to it.jobs.getValue(J).plus(event))) }
+}
+
+private operator fun JobView.plus(event: JobEvent) = this + LogEntry(J, log.size, 0, 100L + log.size, "a", log.lastOrNull()?.hash ?: genesis(J), event)
+
+private val checks = (1..4).map { Check("c$it", "check $it", steps = listOf(Step.ExpectVisible("a$it"))) }
+private val apps = (1..6).map { AppBundle(mapOf("index.html" to "<html><head><title>t</title></head><body>v$it</body></html>", "app.js" to "// v$it")) }
+private fun proved(b: AppBundle, ok: Boolean = true) = JobEvent.Proved(Proof(b.hash, "a", "OnePlus 10T", checks.map { CheckResult(it.id, ok) }, Metrics(1)))
+
+/** Rows 1 (the first build) to 5 (four hand edits), with proofs of versions 1 (passed), 3 (failed) and 5 (passed), linked by [by] to a repository whose first commit is [base]. */
+private fun five(base: String, done: Boolean = true, by: String = SELF): JobView = (listOf(
+    JobEvent.Pinned("make a counter", sha256("make a counter")),
+    JobEvent.ChecksReady("a", (1..4).map { UiId("a$it", "button", "go") }, checks, "m", 1),
+    JobEvent.Planned("Counter", listOf("one"), "m", 1),
+    JobEvent.Built(apps[0].hash, apps[0], "a", "first build", "m1", 1),
+    proved(apps[0]),
+    JobEvent.Edited(apps[1].hash, apps[1], "a", "edit 2"),
+    JobEvent.Edited(apps[2].hash, apps[2], "a", "edit 3"),
+    proved(apps[2], ok = false),
+    JobEvent.Edited(apps[3].hash, apps[3], "a", "edit 4"),
+    JobEvent.Edited(apps[4].hash, apps[4], "a", "edit 5"),
+    proved(apps[4]),
+) + listOfNotNull(if (done) JobEvent.Done(apps[4].hash) else null) + JobEvent.Linked(FULL, by, base)).fold(JobView(J)) { v, e -> v + e }
+
+class GitHubSyncTest {
+    private val time = Time()
+    private val repo = Repo(time)
+
+    private var inFront = true
+    private fun sync(crew: Crew, client: () -> GitHubApi? = { repo }) = GitHubSync(crew.state, crew::pushed, client, { inFront }, { time.now }, time::wait)
+
+    /** Runs one sync for [ms] of virtual time, then stops it the way a phone that is switched off does. */
+    private suspend fun CoroutineScope.runFor(crew: Crew, ms: Long, client: () -> GitHubApi? = { repo }) {
+        val job = launch { sync(crew, client).run() }
+        time.pass(ms)
+        job.cancel()
+    }
+
+    private fun allOnGitHub(crew: Crew) = assertEquals((1..5).associateWith { repo.written[it - 1] }, crew.view.commits)
+
+    @Test fun fiveRowsBecomeFiveCommitsInOrderEachOnTheOneBefore() {
+        val crew = Crew(five(repo.root), listOf(PhoneState("a", "Galaxy A17", emptyList(), null, null, Doing.READY))) // the phone that made the rows is in the crew
+        runBlocking { runFor(crew, 1_000) }
+        val rows = crew.view.history()
+        assertEquals(5, repo.written.size)
+        repo.written.forEachIndexed { i, sha ->
+            val c = repo.commits.getValue(sha)
+            assertEquals("parent of commit ${i + 1}", if (i == 0) repo.root else repo.written[i - 1], c.parent)
+            assertEquals(commitMessage(rows[i], "Galaxy A17"), c.message)
+            assertEquals(repoFiles(crew.view, rows[i], "Galaxy A17"), c.files)
+        }
+        allOnGitHub(crew)
+        assertEquals(5, repo.count("write"))
+    }
+
+    @Test fun aFailureAfterTheThirdCommitIsTriedAgainLaterWithCommitsFourAndFiveOnly() {
+        val crew = Crew(five(repo.root))
+        repo.fail = { if (it == "write" && repo.count("write") == 4) GitHubError.Failed(0, "The connection to GitHub was lost.") else null }
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(29_000)
+            assertEquals(3, repo.written.size)
+            time.pass(2_000)
+            job.cancel()
+        }
+        assertEquals(5, repo.written.size)
+        assertEquals(6, repo.count("write"))
+        assertEquals((1..5).toList(), crew.wishes.map { it.first })
+        allOnGitHub(crew)
+        assertEquals(repo.written[2], repo.commits.getValue(repo.written[3]).parent)
+        assertTrue("a phone no longer in the crew is named by its proof", "Toli-Phone: OnePlus 10T" in repo.commits.getValue(repo.written[0]).message)
+    }
+
+    @Test fun aLostPushedAfterCommitThreeIsRecordedFromGitHubsHeadNotWrittenAgain() {
+        val crew = Crew(five(repo.root))
+        var lost = 0
+        crew.lose = { n -> (n == 3 && lost < 2).also { if (it) lost++ } } // the write's wish, then the Record's at once after it
+        runBlocking {
+            runFor(crew, 30_000) // the wishes for row 3 never reach the Lead, then the phone stops before the next poll
+            assertEquals(3, repo.written.size)
+            assertEquals(setOf(1, 2), crew.view.commits.keys)
+            runFor(crew, 1_000) // a new start knows only the log and GitHub
+        }
+        assertEquals(5, repo.written.size)
+        assertEquals(5, repo.count("write"))
+        allOnGitHub(crew)
+        assertEquals(List(3) { 3 to repo.written[2] }, crew.wishes.filter { it.first == 3 })
+    }
+
+    @Test fun aWishLostTwiceIsFoundAgainAtTheNextPollsWithoutARestart() {
+        val crew = Crew(five(repo.root))
+        var lost = 0
+        crew.lose = { n -> (n == 3 && lost < 2).also { if (it) lost++ } } // the write's wish, then the first Record's
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(30_000)
+            assertEquals("nothing is written on a head the log does not know", 3, repo.count("write"))
+            time.pass(31_000) // the poll at one minute
+            job.cancel()
+        }
+        assertEquals(5, repo.count("write"))
+        allOnGitHub(crew)
+        assertEquals(List(3) { 3 to repo.written[2] }, crew.wishes.filter { it.first == 3 })
+    }
+
+    @Test fun eachRowWaitsForTheLeadToAppendItsPushedEvenWhenOtherEntriesComeFirst() {
+        val crew = Crew(five(repo.root))
+        runBlocking {
+            crew.deliver = { append ->
+                crew.add(JobEvent.Styled(Theme(), "a")) // another entry of the job overtakes the Pushed
+                launch { time.wait(300); append() } // the Lead is another phone
+            }
+            runFor(crew, 10_000)
+        }
+        assertEquals(5, repo.count("write"))
+        allOnGitHub(crew)
+        assertEquals("no row is recorded twice", (1..5).toList(), crew.wishes.map { it.first })
+        assertEquals("GitHub's head is not read back while a Pushed is on its way", 0, repo.count("commit"))
+    }
+
+    @Test fun aMovedRefUpdateIsWrittenAgainOnTheHeadReadAfterIt() {
+        val crew = Crew(five(repo.root))
+        repo.fail = { if (it == "write" && repo.count("write") == 2) GitHubError.Moved() else null }
+        runBlocking { runFor(crew, 1_000) } // not a failure: no back-off
+        assertEquals(5, repo.written.size)
+        assertEquals(6, repo.count("write"))
+        val kinds = repo.calls.map { it.second }
+        val moved = kinds.withIndex().filter { it.value == "write" }[1].index
+        assertTrue("the head is read again after Moved: $kinds", "head" in kinds.drop(moved + 1).takeWhile { it != "write" })
+        assertEquals(repo.written[0], repo.commits.getValue(repo.written[1]).parent)
+        allOnGitHub(crew)
+    }
+
+    @Test fun unauthorizedStopsTheLoopWithoutTryingAgain() {
+        val crew = Crew(five(repo.root))
+        repo.fail = { GitHubError.Unauthorized() }
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(3_600_000)
+            assertTrue("run returned", job.isCompleted)
+        }
+        assertEquals(listOf("head"), repo.calls.map { it.second })
+    }
+
+    @Test fun eachRowsNewestProofIsPostedOnceAsAStatus() {
+        val crew = Crew(five(repo.root))
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(5 * 60_000) // five more polls
+            val c = repo.written
+            assertEquals(
+                listOf("${c[0]} success 4 of 4 checks proved on OnePlus 10T", "${c[2]} failure 0 of 4 checks proved on OnePlus 10T", "${c[4]} success 4 of 4 checks proved on OnePlus 10T"),
+                repo.statuses,
+            )
+            crew.add(proved(apps[4], ok = false)) // tested again, and it failed
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(4, repo.statuses.size)
+        assertEquals("${repo.written[4]} failure 0 of 4 checks proved on OnePlus 10T", repo.statuses.last())
+        assertTrue("polls send the ETag and get 304: ${repo.notModified}", repo.notModified >= 5)
+    }
+
+    @Test fun anUnlinkDuringAPassPostsNoStatus() {
+        val crew = Crew(five(repo.root))
+        crew.deliver = { append -> append(); if (crew.view.commits.size == 5) crew.add(JobEvent.Unlinked(SELF)) }
+        runBlocking { runFor(crew, 1_000) }
+        assertEquals(5, repo.written.size)
+        assertEquals(emptyList<String>(), repo.statuses)
+    }
+
+    @Test fun aRateLimitWaitsUntilGitHubsResetTime() {
+        val crew = Crew(five(repo.root))
+        val start = time.now
+        repo.fail = {
+            when {
+                it != "head" -> null
+                repo.count("head") == 1 -> GitHubError.RateLimited(start / 1000 + 95)
+                repo.count("head") == 2 -> GitHubError.RateLimited(start / 1000 + 80) // behind this phone's clock by then
+                else -> null
+            }
+        }
+        runBlocking { runFor(crew, 200_000) }
+        assertEquals(listOf(0L, 95, 125), repo.calls.filter { it.second == "head" }.take(3).map { (it.first - start) / 1000 })
+        assertEquals(5, repo.written.size)
+    }
+
+    @Test fun failuresBackOffFromThirtySecondsDoublingToTenMinutes() {
+        val crew = Crew(five(repo.root))
+        repo.fail = { if (it == "head") GitHubError.Failed(503, "GitHub answered 503.") else null }
+        runBlocking { runFor(crew, 40 * 60_000) }
+        assertEquals(listOf(30L, 60, 120, 240, 480, 600, 600), repo.calls.map { it.first }.zipWithNext { a, b -> (b - a) / 1000 })
+    }
+
+    @Test fun aSuccessStartsTheBackOffAtThirtySecondsAgain() {
+        val crew = Crew(five(repo.root))
+        val start = time.now
+        var down = true
+        repo.fail = { if (it == "head" && down) GitHubError.Failed(503, "GitHub answered 503.") else null }
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(45_000); down = false // failed at 0 s and 30 s; the try at 90 s works
+            time.pass(155_000); down = true // from 200 s on it fails again: first at the poll at 240 s
+            time.pass(100_000)
+            job.cancel()
+        }
+        assertEquals(5, repo.written.size)
+        assertEquals(listOf(240L, 270), repo.calls.filter { it.second == "head" && it.first > start + 200_000 }.map { (it.first - start) / 1000 }.take(2))
+    }
+
+    @Test fun moreThanAHundredUnknownCommitsAreRefusedWithTheirOwnSentenceAndReadOnce() {
+        repeat(101) { repo.push(mapOf("index.html" to "laptop $it"), "laptop $it") }
+        val crew = Crew(five(repo.root))
+        val s = sync(crew)
+        runBlocking { val job = launch { s.run() }; time.pass(5 * 60_000); job.cancel() }
+        assertEquals("GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository.", s.notes.value[J])
+        assertEquals(0, repo.count("write"))
+        assertEquals(1, repo.count("commit"))
+        assertTrue(crew.view.commits.isEmpty())
+    }
+
+    @Test fun aLaptopCommitStopsTheMirrorWithANoteAndIsReadOnce() {
+        val crew = Crew(five(repo.root))
+        val s = sync(crew)
+        runBlocking {
+            val job = launch { s.run() }
+            time.pass(1_000)
+            repo.push(repoFiles(crew.view, crew.view.history().last(), "Laptop") + ("app.js" to "// laptop"), "laptop change")
+            crew.add(JobEvent.Edited(apps[5].hash, apps[5], "a", "edit 6")) // a sixth row that waits to be sent
+            crew.add(JobEvent.Done(apps[5].hash))
+            time.pass(5 * 60_000)
+            job.cancel()
+        }
+        assertEquals(NOT_TAKEN, s.notes.value[J])
+        assertEquals(5, repo.count("write"))
+        assertEquals(1, repo.count("files"))
+        assertEquals(null, crew.view.commits[6])
+        runBlocking {
+            val job = launch { s.run() }
+            time.pass(1_000)
+            crew.add(JobEvent.Linked(FULL, SELF, repo.head)) // linked again, from what GitHub holds now
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(null, s.notes.value[J])
+        assertEquals(6, crew.view.commits.size)
+    }
+
+    @Test fun aShortHistoryWithoutAKnownCommitIsNotTakenYet() {
+        repeat(3) { repo.push(mapOf("index.html" to "elsewhere $it"), "elsewhere $it") }
+        val crew = Crew(five("f".repeat(40))) // linked to a first commit this repository does not have
+        val s = sync(crew)
+        runBlocking { val job = launch { s.run() }; time.pass(1_000); job.cancel() }
+        assertEquals(NOT_TAKEN, s.notes.value[J])
+        assertEquals(0, repo.count("write"))
+    }
+
+    @Test fun pollsRunOnlyWhileToliIsInFront() {
+        val crew = Crew(five(repo.root))
+        inFront = false
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            val before = repo.count("head")
+            time.pass(5 * 60_000)
+            assertEquals("no poll in the background", before, repo.count("head"))
+            inFront = true
+            time.pass(60_000)
+            job.cancel()
+        }
+        assertEquals(5, repo.written.size)
+        assertTrue(repo.notModified >= 1)
+    }
+
+    @Test fun aHundredLaptopCommitsOnAKnownOneAreNotTakenYetRatherThanTooMany() {
+        val crew = Crew(five(repo.root))
+        val s = sync(crew)
+        runBlocking {
+            val job = launch { s.run() }
+            time.pass(1_000)
+            repeat(99) { repo.push(mapOf("index.html" to "laptop $it"), "laptop $it") }
+            repo.push(mapOf("index.html" to "laptop 99"), "laptop 99") // the 100th; its 100th ancestor is Toli's commit 5
+            time.pass(60_000)
+            job.cancel()
+        }
+        assertEquals(NOT_TAKEN, s.notes.value[J])
+    }
+
+    @Test fun filesToliCannotReadStopTheMirrorWithANote() {
+        val crew = Crew(five(repo.root))
+        val s = sync(crew)
+        repo.push(mapOf("link" to "x"), "a symbolic link")
+        repo.fail = { if (it == "files") GitHubError.Unsupported("link is a symbolic link.") else null }
+        runBlocking { val job = launch { s.run() }; time.pass(5 * 60_000); job.cancel() }
+        assertEquals(NOT_TAKEN, s.notes.value[J])
+        assertEquals(0, repo.count("write"))
+        assertEquals(1, repo.count("files"))
+    }
+
+    @Test fun aHeadSkippedWhileTheJobRunsIsLookedAtAgainWhenItEnds() {
+        val crew = Crew(five(repo.root, done = false))
+        var lost = false
+        crew.lose = { n -> (n == 3 && !lost).also { if (it) lost = true } }
+        runBlocking {
+            runFor(crew, 20_000) // rows 1 to 3 are written while the job still runs; the wish for row 3 is lost
+            val job = launch { sync(crew).run() } // a new start: GitHub's head is not in the log, and the job is not over
+            time.pass(5 * 60_000)
+            assertEquals(setOf(1, 2), crew.view.commits.keys)
+            assertEquals("read once before the stop and once after the new start, not at each poll", 2, repo.count("files"))
+            crew.add(JobEvent.Done(apps[4].hash))
+            time.pass(1_000)
+            job.cancel()
+        }
+        allOnGitHub(crew)
+        assertEquals(5, repo.count("write"))
+    }
+
+    @Test fun aJobLinkedByAnotherPhoneOrWithoutATokenIsLeftAlone() {
+        var asked = 0
+        runBlocking {
+            runFor(Crew(five(repo.root, by = "other")), 120_000, client = { asked++; repo })
+            assertEquals("no job of this phone: the token is not even read", 0, asked)
+            runFor(Crew(five(repo.root)), 120_000, client = { asked++; null })
+        }
+        assertTrue(asked > 0)
+        assertEquals(emptyList<Pair<Long, String>>(), repo.calls)
+    }
+
+    @Test fun aRepositoryIsNamedAfterTheApp() {
+        assertEquals("hostel-splitter", repoName("Hostel splitter"))
+        assertEquals("tip-calc", repoName("  Tip -- Calc!! "))
+        assertEquals("v1.2_beta", repoName("V1.2_beta"))
+        assertEquals("toli-app", repoName("हिसाब किताब"))
+        assertEquals("x".repeat(100), repoName("x".repeat(150)))
+        assertEquals("x".repeat(100), repoName("  " + "x".repeat(150))) // the start is cleaned before the name is cut
+        assertEquals("x".repeat(99), repoName("x".repeat(99) + " y"))
+    }
+
+    @Test fun aTakenNameGetsTheNextNumberAndTheFirstCommitIsTheBase() {
+        repo.taken += listOf("counter", "counter-2")
+        val (full, base) = runBlocking { linkRepo(repo, "Counter") }
+        assertEquals("octo/counter-3", full)
+        assertEquals(repo.root, base)
+        assertEquals(listOf("create counter", "create counter-2", "create counter-3", "head"), repo.calls.map { it.second })
+        repo.taken += "x".repeat(100)
+        assertEquals("octo/" + "x".repeat(98) + "-2", runBlocking { linkRepo(repo, "x".repeat(150)) }.first) // still at most 100 characters
+    }
+
+    @Test fun nineTakenNamesOrAnotherRefusalEndTheTry() {
+        repo.taken += listOf("counter") + (2..9).map { "counter-$it" }
+        assertThrows(GitHubError.Invalid::class.java) { runBlocking { linkRepo(repo, "Counter") } }
+        assertEquals(9, repo.calls.size)
+        repo.calls.clear()
+        repo.fail = { GitHubError.Invalid("Repository creation failed. name is invalid") }
+        assertThrows(GitHubError.Invalid::class.java) { runBlocking { linkRepo(repo, "Other") } }
+        assertEquals(1, repo.calls.size)
+    }
+}

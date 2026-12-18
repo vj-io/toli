@@ -406,4 +406,13 @@
     <string name="github_code_about">Type this code on GitHub, then approve Toli.</string>
     <string name="github_open">Open GitHub</string>
     <string name="github_waiting">Waiting for you to approve</string>
+    <string name="github_link">Link to GitHub</string>
+    <string name="github_link_about">Toli makes a private repository named after this app and sends it every version with its proof. Unlink stops it.</string>
+    <string name="github_linking">Making the repository on GitHub</string>
+    <string name="github_unlink">Unlink</string>
+    <string name="github_link_failed">Could not link to GitHub: %1$s</string>
+    <string name="github_sign_in_again">GitHub refused the token. Sign in again.</string>
+    <string name="version_commit">GitHub %1$s</string>
+    <string name="version_not_sent">Not sent to GitHub</string>
+    <string name="version_not_yet">Not on GitHub yet</string>
 </resources>

@@ -23,13 +23,15 @@ import kotlinx.coroutines.launch
 
 private const val VERIFY = "https://github.com/login/device"
 
-/** Signed out: a code or a pasted token. Waiting for the person: the code. Signed in: who, and Sign out. */
+/** The open [job] on GitHub, if any. Signed out: a code or a pasted token. Waiting for the person: the code. Signed in: who, and Sign out. */
 @Composable
-fun GitHubSheet(github: GitHubUi, actions: CrewActions, onClose: () -> Unit) = Sheet(onClose) {
+fun GitHubSheet(github: GitHubUi, job: JobUi?, actions: CrewActions, onClose: () -> Unit) = Sheet(onClose) {
     Head(stringResource(R.string.github_title))
+    job?.let { JobPart(it, github, actions) }
     when {
         github.login.isNotEmpty() -> {
             Say(stringResource(R.string.github_signed_in, github.login), Type.strong)
+            if (github.problem.isNotEmpty()) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(github.problem, Type.strong) }
             Say(stringResource(R.string.github_kept))
             Say(stringResource(R.string.github_scope))
             Say(stringResource(R.string.github_revoke))
@@ -42,6 +44,21 @@ fun GitHubSheet(github: GitHubUi, actions: CrewActions, onClose: () -> Unit) = S
             if (github.deviceFlow) DeskButton(stringResource(R.string.github_sign_in), actions::githubSignIn, Modifier.fillMaxWidth(), Look.MAIN)
             TokenForm(github, actions)
         }
+    }
+}
+
+/** Where the job is linked, and why it is not mirrored; on a phone that is signed in also Unlink, or Link for an app with code. Other phones only read it. */
+@Composable
+private fun JobPart(job: JobUi, github: GitHubUi, actions: CrewActions) {
+    val signedIn = github.login.isNotEmpty()
+    if (job.repo.isNotEmpty()) {
+        Say(stringResource(R.string.log_linked, job.repo), Type.strong)
+        github.notes[job.id]?.let { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(said(it), Type.strong) }
+        if (signedIn) DeskButton(stringResource(R.string.github_unlink), actions::unlinkGitHub, Modifier.fillMaxWidth())
+    } else if (signedIn && job.version != null) {
+        Say(stringResource(R.string.github_link_about))
+        if (github.waiting) Line(Face.WORK) { Say(stringResource(R.string.github_linking), Type.strong) }
+        DeskButton(stringResource(R.string.github_link), actions::linkGitHub, Modifier.fillMaxWidth(), Look.MAIN, enabled = !github.waiting)
     }
 }
 

@@ -406,4 +406,13 @@
     <string name="github_code_about">यह कोड GitHub पर लिखें, फिर Toli को मंज़ूरी दें।</string>
     <string name="github_open">GitHub खोलें</string>
     <string name="github_waiting">आपकी मंज़ूरी का इंतज़ार है</string>
+    <string name="github_link">GitHub से जोड़ें</string>
+    <string name="github_link_about">Toli इस ऐप के नाम से एक प्राइवेट रिपॉज़िटरी बनाता है और उसमें हर वर्शन उसके सबूत के साथ भेजता है। अलग करने पर भेजना रुक जाता है।</string>
+    <string name="github_linking">GitHub पर रिपॉज़िटरी बन रही है</string>
+    <string name="github_unlink">GitHub से अलग करें</string>
+    <string name="github_link_failed">GitHub से नहीं जुड़ सका: %1$s</string>
+    <string name="github_sign_in_again">GitHub ने टोकन नहीं माना। फिर से साइन इन करें।</string>
+    <string name="version_commit">GitHub %1$s</string>
+    <string name="version_not_sent">GitHub पर नहीं भेजा गया</string>
+    <string name="version_not_yet">अभी GitHub पर नहीं</string>
 </resources>

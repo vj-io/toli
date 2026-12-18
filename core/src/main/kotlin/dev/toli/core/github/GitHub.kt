@@ -62,7 +62,18 @@ private operator fun JsonElement?.get(k: String): JsonElement? = (this as? JsonO
  * HttpURLConnection cannot send PATCH, and GitHub accepts POST for the one PATCH call used here (the ref update).
  * The token is sent only in the Authorization header and is in no message or toString().
  */
-class GitHub(private val token: String, val api: String = "https://api.github.com") {
+/** The calls the sync loop makes, so its tests can run against an in-memory repository. [GitHub] is the real one. */
+interface GitHubApi {
+    suspend fun createRepo(name: String, private: Boolean = true): String
+    suspend fun head(full: String, branch: String = "main", etag: String? = null): Head?
+    suspend fun commit(full: String, sha: String): CommitInfo
+    suspend fun ancestors(full: String, sha: String, max: Int = 20): List<String>
+    suspend fun files(full: String, treeSha: String): Map<String, String>
+    suspend fun write(full: String, branch: String, parent: String, files: Map<String, String>, message: String, newBranch: Boolean = false): String
+    suspend fun status(full: String, sha: String, state: String, description: String)
+}
+
+class GitHub(private val token: String, val api: String = "https://api.github.com") : GitHubApi {
     override fun toString() = "GitHub($api)"
 
     private suspend fun call(method: String, path: String, body: JsonObject? = null, etag: String? = null, moved422: Boolean = false): Raw =
@@ -92,7 +103,11 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
                 if (bytes.size > MAX_BODY) throw GitHubError.Failed(0, "GitHub's answer was too large.")
                 val text = bytes.toString(Charsets.UTF_8)
                 if (status < 400) return@withContext Raw(status, conn.getHeaderField("ETag"), text)
-                val message = runCatching { Json.parseToJsonElement(text)["message"].str() }.getOrDefault("").ifBlank { "GitHub answered $status." }
+                // A 422 often gives its reason only in errors[] ("name already exists on this account"), so those messages are kept too.
+                val message = runCatching {
+                    val j = Json.parseToJsonElement(text)
+                    (listOf(j["message"].str()) + (j["errors"] as? JsonArray).orEmpty().map { it["message"].str() }).filter { it.isNotBlank() }.joinToString(" ")
+                }.getOrDefault("").ifBlank { "GitHub answered $status." }
                 throw when {
                     status == 401 -> GitHubError.Unauthorized()
                     status == 403 && conn.getHeaderField("X-RateLimit-Remaining") == "0" ->
@@ -115,16 +130,16 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
     suspend fun user(): String = call("GET", "/user").let { it.must(it.obj["login"]) }
 
     /** Returns the full name, owner/name. The repository starts with one commit (auto_init) so it has a head. */
-    suspend fun createRepo(name: String, private: Boolean = true): String =
+    override suspend fun createRepo(name: String, private: Boolean): String =
         call("POST", "/user/repos", buildJsonObject { put("name", name); put("private", private); put("auto_init", true) }).let { it.must(it.obj["full_name"]) }
 
     /** The branch's head commit, or null when [etag] still matches (HTTP 304). */
-    suspend fun head(full: String, branch: String = "main", etag: String? = null): Head? {
+    override suspend fun head(full: String, branch: String, etag: String?): Head? {
         val r = call("GET", "/repos/$full/git/ref/heads/$branch", etag = etag)
         return if (r.status == 304) null else Head(r.must(r.obj["object"]["sha"]), r.etag)
     }
 
-    suspend fun commit(full: String, sha: String): CommitInfo {
+    override suspend fun commit(full: String, sha: String): CommitInfo {
         val r = call("GET", "/repos/$full/git/commits/$sha")
         val o = r.obj
         return CommitInfo(
@@ -136,7 +151,7 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
     }
 
     /** First-parent shas of [sha], nearest first, not including it: one commit read per step, at most [max], stopping at a root. */
-    suspend fun ancestors(full: String, sha: String, max: Int = 20): List<String> {
+    override suspend fun ancestors(full: String, sha: String, max: Int): List<String> {
         val out = ArrayList<String>()
         var at = sha
         while (out.size < max) {
@@ -150,7 +165,7 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
      * Every file of a tree, path to UTF-8 text. Anything Toli cannot carry through unchanged is [GitHubError.Unsupported]:
      * a truncated tree, a submodule, a symlink, a file over 1 MB, a file that is not UTF-8. The tree is checked whole, in tree order, before any file is downloaded.
      */
-    suspend fun files(full: String, treeSha: String): Map<String, String> {
+    override suspend fun files(full: String, treeSha: String): Map<String, String> {
         val r = call("GET", "/repos/$full/git/trees/$treeSha?recursive=1")
         val o = r.obj
         if ((o["truncated"] as? JsonPrimitive)?.contentOrNull == "true") throw GitHubError.Unsupported("The file list is too large to read.")
@@ -183,7 +198,7 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
      * One commit with exactly [files] (a tree without base_tree, so removed files disappear) on top of [parent], then the ref.
      * [newBranch] creates the branch; otherwise [branch] is moved, and a refused move is [GitHubError.Moved]. Returns the commit sha.
      */
-    suspend fun write(full: String, branch: String, parent: String, files: Map<String, String>, message: String, newBranch: Boolean = false): String {
+    override suspend fun write(full: String, branch: String, parent: String, files: Map<String, String>, message: String, newBranch: Boolean): String {
         val blobs = files.map { (path, text) ->
             path to call("POST", "/repos/$full/git/blobs", buildJsonObject { put("content", text); put("encoding", "utf-8") }).let { it.must(it.obj["sha"]) }
         }
@@ -199,7 +214,7 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
     }
 
     /** A commit status in the context `toli/proved`. */
-    suspend fun status(full: String, sha: String, state: String, description: String) {
+    override suspend fun status(full: String, sha: String, state: String, description: String) {
         call("POST", "/repos/$full/statuses/$sha", buildJsonObject { put("state", state); put("description", description.take(140).dropLastWhile { it.isHighSurrogate() }); put("context", "toli/proved") })
     }
 

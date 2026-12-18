@@ -72,6 +72,7 @@ class GitHubTest {
     @Test fun existingRepoNameIsInvalidWithGitHubsMessage() = fake("POST /user/repos" to "02-create-repo-exists").use { f ->
         val e = assertFailsWith<GitHubError.Invalid> { runBlocking { f.gh.createRepo("toli-github-test") } }
         assertTrue("Repository creation failed" in e.message!!)
+        assertTrue("already exists" in e.message!!, e.message) // the reason is in errors[], which linking needs to try the next name
     }
 
     @Test fun headReturnsShaAndEtag() = fake("GET /repos/$REPO/git/ref/heads/main" to "04-get-ref-main").use { f ->

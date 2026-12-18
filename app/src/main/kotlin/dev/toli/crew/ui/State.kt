@@ -33,8 +33,9 @@ data class CrewUiState(
  * [login] is who is signed in ("" when nobody). [code] is the code to type on GitHub while a sign-in with a code waits.
  * [waiting] is true while a token is checked or while GitHub waits for the person. [problem] is one sentence for the sheet.
  * [deviceFlow] is whether "Sign in with GitHub" is offered at all (this build knows the client id of Toli's GitHub app).
+ * [notes] says, by job, why a linked job is not mirrored (only this phone's sync knows).
  */
-data class GitHubUi(val login: String = "", val code: String = "", val waiting: Boolean = false, val problem: String = "", val deviceFlow: Boolean = false)
+data class GitHubUi(val login: String = "", val code: String = "", val waiting: Boolean = false, val problem: String = "", val deviceFlow: Boolean = false, val notes: Map<String, String> = emptyMap())
 
 data class PhoneUi(
     val node: NodeId, val name: String, val isSelf: Boolean, val roles: List<Role>,
@@ -96,6 +97,10 @@ data class JobUi(
     val freshFrom: Int = 0,
     /** The ui ids the checks refer to: the editor of the checks writes them back. */
     val ui: List<dev.toli.core.job.UiId> = emptyList(),
+    /** The GitHub repository, owner/name, "" when not linked. */
+    val repo: String = "",
+    /** History row number to its GitHub commit. Stays after an unlink. */
+    val commits: Map<Int, String> = emptyMap(),
 )
 
 /** One row of the Versions sheet. [passed] of [of] is null when the version was never tested. [model] is empty for a hand edit. */
@@ -127,6 +132,8 @@ interface CrewActions {
     fun githubSignIn()                             // sign in with a code (only when this build has the client id)
     fun githubToken(token: String)                 // sign in with a pasted token: GitHub checks it first, then it is kept encrypted on this phone
     fun githubSignOut()                            // forget the token on this phone
+    fun linkGitHub()                               // open job: a new private repository named after the app, which gets every version
+    fun unlinkGitHub()                             // open job: nothing more is sent to its repository
     fun setRules(text: String)                     // the house rules: saved on this phone and sent with every build, change and retry
     fun runApp(id: String, version: Hash?)         // full screen, outside a job; null is the current version
     fun shareApp(id: String, version: Hash?)

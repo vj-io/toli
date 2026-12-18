@@ -362,5 +362,10 @@
         <item>GitHub का जवाब बहुत बड़ा था।</item>
         <item>GitHub answered %1$s.</item>
         <item>GitHub ने %1$s जवाब दिया।</item>
+        <!-- GitHub mirror -->
+        <item>GitHub has changes Toli does not take yet</item>
+        <item>GitHub पर ऐसे बदलाव हैं जिन्हें Toli अभी नहीं लेता</item>
+        <item>GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository.</item>
+        <item>GitHub पर 100 से ज़्यादा ऐसे कमिट हैं जो Toli ने नहीं देखे। उन्हें एक कमिट में भेजें, या नई रिपॉज़िटरी जोड़ें।</item>
     </string-array>
 </resources>

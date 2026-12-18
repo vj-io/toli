@@ -41,6 +41,8 @@ class TranslatedTest {
         "Check that ◌",
         // ModelSheet takes the end off, because the model is on the other phone
         "◌ on this phone", "on this phone",
+        // a commit status, read on GitHub
+        "◌ of ◌ checks proved on ◌",
     )
 
     private fun sentences(): List<Pair<String, String>> = listOf(File("src/main/kotlin"), File(app, "kotlin")).flatMap { root ->

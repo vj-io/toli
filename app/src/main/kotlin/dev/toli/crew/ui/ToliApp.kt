@@ -161,7 +161,7 @@ private fun Screens(
         else -> when (screenFor(s)) {
             Screen.STAGE -> StageScreen(job, crew, stage, leave)
             Screen.PROVER -> ProverScreen(job, crew, stage, actions, openLog, leave, stop)
-            Screen.FINISHED -> FinishedScreen(job, crew, stage, name, celebrate, shot, actions, { change = ""; over = Over.CHANGE }, { over = Over.THEME }, { over = Over.VERSIONS }, { over = Over.CODE }, { over = Over.CHECKS }, openPhone, openModel, openLog)
+            Screen.FINISHED -> FinishedScreen(job, crew, stage, name, celebrate, shot, actions, { change = ""; over = Over.CHANGE }, { over = Over.THEME }, { over = Over.VERSIONS }, { over = Over.CODE }, { over = Over.CHECKS }, { over = Over.GITHUB }, openPhone, openModel, openLog)
             Screen.HOME, Screen.BOARD -> BoardScreen(job, writing, crew, shot, actions, openPhone, openModel, openLog, leave, stop)
         }
     }
@@ -180,7 +180,7 @@ private fun Screens(
         Over.LEAVE -> Question(stringResource(R.string.leave_title), stringResource(R.string.leave_about), stringResource(R.string.leave_crew), stringResource(R.string.stay), true, { close(); actions.leaveCrew() }, close)
         Over.STOP -> Question(stringResource(R.string.stop_title), stringResource(R.string.stop_about), stringResource(R.string.stop), stringResource(R.string.keep_going), true, { close(); actions.stopJob() }, close)
         Over.RULES -> RulesSheet(s.rules, actions, close)
-        Over.GITHUB -> GitHubSheet(s.github, actions, close)
+        Over.GITHUB -> GitHubSheet(s.github, job, actions, close)
         Over.NONE, Over.LOG, Over.PAIR, Over.CODE, Over.CHECKS -> {}
     }
 }

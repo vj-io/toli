@@ -41,6 +41,8 @@ private val ways = listOf(
     Way("githubToken(made-up-token)", "github_signed_out") { press(s(R.string.github_paste)); type("made-up-token", s(R.string.github_paste)); press(s(R.string.github_save), it) },
     Way("githubSignIn()", "github_signed_out") { press(s(R.string.github_sign_in), it) },
     Way("githubSignOut()", "github_signed_in") { press(s(R.string.github_sign_out), it) },
+    Way("linkGitHub()", "github_job") { press(s(R.string.github_link), it) },
+    Way("unlinkGitHub()", "github_linked") { press(s(R.string.github_unlink), it) },
     Way("runApp(j1, null)", "card_proven") { press(s(R.string.open_app), it) },
     Way("proveAgain()", "card_proven") { press(s(R.string.test_again), it) },
     Way("cancelPairing()", "pair_host") { press(s(R.string.back), it) },

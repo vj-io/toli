@@ -34,6 +34,8 @@ import dev.toli.core.github.GitHubError
 import dev.toli.core.link.PairRequest
 import dev.toli.core.store.FileLogStore
 import dev.toli.crew.github.GitHubStore
+import dev.toli.crew.github.GitHubSync
+import dev.toli.crew.github.linkRepo
 import dev.toli.crew.link.Connector
 import dev.toli.crew.link.LinkFailed
 import dev.toli.crew.link.LinkService
@@ -115,6 +117,11 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val prefs = app.getSharedPreferences("toli_brain", Context.MODE_PRIVATE) // the phone's one settings file; the house rules are the key "rules"
     private val rules get() = cleanRules(prefs.getString("rules", "").orEmpty())
     private val github = GitHubStore(app)
+    /** The client of this phone's token, made once, because reading the token opens the keystore. Null while signed out. */
+    @Volatile private var api: GitHub? = null
+    private fun client(): GitHub? = api ?: github.token().takeIf { it.isNotEmpty() }?.let(::GitHub)?.also { api = it }
+    private val sync = GitHubSync(engine.state, engine::pushed, ::client, foreground)
+    private var syncing: Job? = null
     private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules, github = GitHubUi(login = github.login(), deviceFlow = BuildConfig.GITHUB_CLIENT_ID.isNotEmpty())))
     private val words = Words(app)
     val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state) { e, l, b, v -> crewUi(e, l, b, v, words) }
@@ -146,6 +153,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
                     }
                 }
         }
+        scope.launch { sync.notes.collect { notes -> githubUi { it.copy(notes = notes) } } }
+        startSync()
         resumeCrew()
     }
 
@@ -208,9 +217,12 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         githubUi { it.copy(waiting = true, problem = "") }
         scope.launch {
             try {
-                val login = GitHub(t).user()
+                val client = GitHub(t)
+                val login = client.user()
                 withContext(Dispatchers.IO) { github.save(t, login) }
-                githubUi { GitHubUi(login = login, deviceFlow = it.deviceFlow) }
+                api = client
+                githubUi { GitHubUi(login = login, deviceFlow = it.deviceFlow, notes = it.notes) }
+                startSync()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GitHubError) {
@@ -229,9 +241,43 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     }
 
     override fun githubSignOut() {
+        api = null
         github.clear()
         local.update { it.copy(github = signedOut()) }
     }
+
+    /** Mirrors this phone's linked jobs until GitHub refuses the token; then the person is asked to sign in again, which starts it anew. */
+    private fun startSync() {
+        if (syncing?.isActive == true) return
+        syncing = scope.launch(Dispatchers.Default) {
+            sync.run()
+            val again = app.getString(R.string.github_sign_in_again)
+            githubUi { it.copy(problem = again) }
+            notice(again)
+        }
+    }
+
+    /** One repository per tap: a tap while GitHub answers, or on a job that is linked already, does nothing. */
+    override fun linkGitHub() = onJob { id ->
+        val view = engine.state.value.jobs[id] ?: return@onJob
+        if (local.value.github.waiting || view.repo.isNotEmpty()) return@onJob
+        githubUi { it.copy(waiting = true, problem = "") }
+        scope.launch {
+            try {
+                val client = withContext(Dispatchers.IO) { client() } ?: return@launch
+                val (full, base) = linkRepo(client, view.title.ifBlank { view.request })
+                engine.link(id, full, base)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) { // GitHub's own words are not shown, as in githubWords
+                notice(app.getString(R.string.github_link_failed, app.resources.said(if (e is GitHubError) githubWords(e) else "GitHub's answer was not understood.")))
+            } finally {
+                githubUi { it.copy(waiting = false) }
+            }
+        }
+    }
+
+    override fun unlinkGitHub() = onJob(engine::unlink)
 
     private fun onJob(act: (String) -> Unit) { local.value.open?.let { local.update { l -> l.copy(replay = null) }; act(it) } }
     private fun languageOf(text: String) = if (isDevanagari(text)) "hi" else "en"
