@@ -12,6 +12,8 @@ data class ModelRequest(
     val maxTokens: Int = 8_000,
     /** Ask for a single JSON value. Callers must still parse defensively. */
     val json: Boolean = false,
+    /** Asked by another phone that borrows this phone's model. */
+    val borrowed: Boolean = false,
 )
 
 sealed interface ModelDelta {
@@ -27,4 +29,6 @@ interface ModelClient {
     val name: String
     val local: Boolean
     fun stream(req: ModelRequest): Flow<ModelDelta>
+    /** The model that answers [req]: [name], unless the client picks one of several per call. */
+    fun nameFor(req: ModelRequest): String = name
 }

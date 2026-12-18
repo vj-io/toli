@@ -98,6 +98,8 @@ data class JobUi(
     val checksChangeable: Boolean = true,
     /** The owner's answer when the app asked to remind and vibrate; null while it never asked. Kept on this phone only. */
     val phone: Boolean? = null,
+    /** What this phone's cloud calls for the app cost; null when it made none. */
+    val cost: dev.toli.core.model.AppCost? = null,
 )
 
 const val EDIT_FINISH_FIRST = "Tap Try again so the crew finishes your last request, then change the code."
@@ -151,6 +153,7 @@ interface CrewActions {
     fun cancelPairing()                            // the pairing screen was closed: no more invitations, scanning or joining
     fun leaveCrew()
     fun setCloudModel(baseUrl: String, model: String, key: String)
+    fun setCheapModel(model: String)               // a cheaper model on the same address and key for checks and first versions; empty: one model
     fun downloadLocalModel()
     fun pauseDownload()
     fun useLocalModel()

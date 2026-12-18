@@ -31,8 +31,10 @@ The checks and the app come from the same model. A pass means that the app does 
 ## Run it
 
 ```
-ADB=adb SERIAL=<phone> bench/run.sh <results folder> <address>/v1 <model> split-01 gst-04
+TOLI_KEY=<key> ADB=adb SERIAL=<phone> bench/run.sh --cap <US dollars> <results folder> <address>/v1 <model> split-01 gst-04
 python3 bench/report.py <results folder>
 ```
 
 The run needs a debug build and its test APK on the phone. An address on your own computer works over `adb reverse`.
+
+The cap holds back each call's input cost while the call runs, not its output cost. So the spend can pass the cap by the output cost of the calls still running when the cap is reached: one call's when calls do not overlap, more when they do.

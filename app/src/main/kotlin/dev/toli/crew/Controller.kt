@@ -126,7 +126,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val connector = Connector(app, link, links)
     private val voice = Voice(app)
     val driver = WebAppDriver(app)
-    val brains: Brains = Brains(app, scope, busy = { jobRunning() }) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
+    val brains: Brains = Brains(app, scope, busy = { jobRunning() }, job = { engine.state.value.working() }) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
     private val started = System.currentTimeMillis() - SystemClock.elapsedRealtime() // A correction of the phone's clock must not make other phones look gone.
     private val store = FileLogStore(jobsFolder(app))
     /** Debug builds: a long press on the meter makes this phone say it is hot, so the Lead role can be filmed moving without heating a phone. */
@@ -146,9 +146,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val rules get() = cleanRules(prefs.getString("rules", "").orEmpty())
     private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules))
     private val words = Words(app)
-    val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state, PhoneBridge.answers(app)) { e, l, b, v, p ->
-        crewUi(e, l, b, v, words).let { s -> s.copy(job = s.job?.let { it.copy(phone = p[RunActivity.key(it.id)]) }) }
-    }
+    val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state, brains.costs) { e, l, b, v, c -> crewUi(e, l, b, v, c, words) }
+        .combine(PhoneBridge.answers(app)) { s, p -> s.copy(job = s.job?.let { it.copy(phone = p[RunActivity.key(it.id)]) }) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, CrewUiState(link.self, device.name))
 
     /** For the phone meter: one sample a second, off the main thread, only while a screen collects it. Battery and heat are what this phone last told the crew. */
@@ -390,6 +389,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     // ---- Model, voice, the rest ----
 
     override fun setCloudModel(baseUrl: String, model: String, key: String) = brains.setCloud(baseUrl, model, key)
+    override fun setCheapModel(model: String) = brains.setCheap(model)
     override fun downloadLocalModel() = brains.download()
     override fun pauseDownload() = brains.pause()
     override fun useLocalModel() = brains.useLocal()

@@ -59,6 +59,7 @@ private val ways = listOf(
         type("https://example.test/v1", s(R.string.cloud_address)); type("some-model", s(R.string.cloud_model)); type("made-up-key", s(R.string.cloud_key))
         press(s(R.string.cloud_use), it)
     },
+    Way("setCheapModel(glm-flash)", "model_new") { type("glm-flash", s(R.string.cheap_model)); press(s(R.string.cheap_model_save), it) },
     Way("downloadLocalModel()", "model_new") { press(s(R.string.model_phone_get), it) },
     Way("pauseDownload()", "model_downloading") { press(s(R.string.pause), it) },
     Way("downloadLocalModel()", "model_paused") { press(s(R.string.resume), it) },

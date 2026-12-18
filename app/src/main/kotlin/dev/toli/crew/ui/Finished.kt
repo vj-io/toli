@@ -154,9 +154,14 @@ private fun CardFace(job: JobUi, good: Boolean, celebrate: Boolean, shot: suspen
         job.version?.let { stringResource(R.string.version, short(it)) },
         job.endedAt?.takeIf { job.startedAt > 0 }?.let { stringResource(R.string.took, lasted(it - job.startedAt)) },
         job.endedAt?.let { day(it) },
+        job.cost?.let { c -> c.inr?.let { stringResource(R.string.app_cost, rupees(it)) } ?: stringResource(R.string.app_tokens, (c.inTokens + c.outTokens).toString()) },
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.l), verticalArrangement = Arrangement.spacedBy(Space.xs)) { facts.forEach { Say(it, Type.label) } }
 }
+
+/** Rounded to the paisa below 100 rupees, to the rupee above. */
+fun rupees(inr: Double): String = number(if (inr < 100) cents(inr) else Math.round(inr).toDouble())
+fun cents(v: Double): Double = Math.round(v * 100) / 100.0
 
 /** One phone stands beside its facts; several stand in a row, joined by the wire. */
 @Composable

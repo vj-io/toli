@@ -26,6 +26,10 @@ class BrainStore(context: Context, prefsName: String = "toli_brain") {
     var modelName: String
         get() = prefs.getString("model", "") ?: ""
         set(v) { prefs.edit().putString("model", v.trim()).apply() }
+    /** A cheaper model on the same address and key for checks and first versions; empty for none. */
+    var cheapModel: String
+        get() = prefs.getString("cheap", "") ?: ""
+        set(v) { prefs.edit().putString("cheap", v.trim()).apply() }
     var brain: Brain
         get() = Brain.entries.firstOrNull { it.name == prefs.getString("brain", null) } ?: Brain.LOCAL
         set(v) { prefs.edit().putString("brain", v.name).apply() }

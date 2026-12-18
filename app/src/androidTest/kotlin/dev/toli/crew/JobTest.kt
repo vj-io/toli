@@ -30,7 +30,7 @@ import java.io.File
  * Screenshots of every phase land in files/shots.
  *
  * With two phones, run it on both: `-e toliCrew host` pairs first and then asks, `-e toliCrew join -e toliInvite <text>` joins and helps.
- * `-e toliCrew alone` leaves the crew first.
+ * `-e toliCrew alone` leaves the crew first. `-e toliCheap <model>` sets a cheaper model for checks and first versions on the same address.
  * The host prints its invitation as "invite <text>". Both phones must end with the same finished job.
  */
 @RunWith(AndroidJUnit4::class)
@@ -46,7 +46,7 @@ class JobTest {
         val toli = (ins.targetContext.applicationContext as Toli).let { app -> lateinit var c: Controller; ins.runOnMainSync { c = app.controller }; c }
         ActivityScenario.launch(MainActivity::class.java).use {
             val crew = args.getString("toliCrew")
-            if (url != "none") ins.runOnMainSync { if (url == "local") { when (args.getString("toliModel")) { "E4B" -> toli.brains.useLocal(LocalModels.E4B); "E2B" -> toli.brains.useLocal(LocalModels.E2B); else -> toli.useLocalModel() } } else toli.setCloudModel(url!!, args.getString("toliModel") ?: "codex", "none") }
+            if (url != "none") ins.runOnMainSync { if (url == "local") { when (args.getString("toliModel")) { "E4B" -> toli.brains.useLocal(LocalModels.E4B); "E2B" -> toli.brains.useLocal(LocalModels.E2B); else -> toli.useLocalModel() } } else { toli.setCheapModel(args.getString("toliCheap").orEmpty()); toli.setCloudModel(url!!, args.getString("toliModel") ?: "codex", "none") } }
             if (url != "none") waitFor(120_000) { toli.state.value.brain is BrainUi.Ready }
             // An arm of a bench: `-e toliGpu yes|no` forces the backend, `-e toliGpuSpec yes|no` speculative decoding on the GPU.
             val local = toli.brains.client as? LocalModel

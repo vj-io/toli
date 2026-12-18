@@ -219,6 +219,8 @@ object Samples {
         "card_proven" to Sample(of(solo, job = soloDone)),
         "card_phone" to Sample(of(solo, job = soloDone.copy(phone = true))),
         "card_phone_off" to Sample(of(solo, job = soloDone.copy(phone = false))),
+        "card_cost" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.05, 0)))),
+        "card_tokens" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.0, 3)))),
         "card_versions" to Sample(of(solo, job = soloDone), Opening(Over.VERSIONS)),
         "card_code" to Sample(of(solo, job = soloDone), Opening(Over.CODE)),
         "card_two" to Sample(of(leadOf2, job = soloDone.copy(proofs = listOf(bad, proof(v3, O, "OnePlus 10T"), proof(v3, A, "Galaxy A17"))))),
