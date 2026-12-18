@@ -21,6 +21,7 @@ import dev.toli.core.job.genesis
 import dev.toli.core.job.history
 import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.Member
+import dev.toli.core.model.ModelError
 import dev.toli.core.model.ModelMessage
 import dev.toli.core.sha256
 import kotlinx.coroutines.delay
@@ -615,6 +616,48 @@ class CrewTest {
         rig.until("unlinked") { a.view(job).repo == "" }
         assertEquals(mapOf(1 to sha), a.view(job).commits)
         rig.checkLogs("a", "b")
+    }
+
+    @Test fun `github wishes during a running job do not restart it`() = runTest {
+        val model = ScriptModel("ma", msPerPiece = 200, answer = script())
+        val rig = pair(model); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = b.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        b.engine.link(job, "owner/repo", "")
+        rig.until("linked") { a.view(job).repo == "owner/repo" }
+        assertNotNull(a.state.code, "the running work was not cancelled")
+        rig.done(job, "a", "b")
+        assertEquals(1, model.asked.count { it.kind == Ask.BUILD }, "linking did not restart the build")
+        assertEquals(0, a.events(job).count { it is JobEvent.Stopped })
+    }
+
+    @Test fun `github entries are no progress, so the retry cap is reached on schedule`() = runTest {
+        val rig = Rig(this); val ok = script(); var builds = 0
+        val model = ScriptModel("m") { if (it.kind == Ask.BUILD) { builds++; throw ModelError("No network.", retryable = true) } else ok(it) }
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("second try") { builds >= 2 }
+        a.engine.link(job, "owner/repo", "")
+        a.engine.published(job, "https://owner.github.io/repo/")
+        rig.until("job ends") { a.view(job).over }
+        assertEquals("No network.", a.view(job).stopped)
+        assertEquals(3, builds, "the wishes did not give the job more tries")
+        assertEquals("owner/repo", a.view(job).repo)
+    }
+
+    @Test fun `a link wish is taken only from the phone it names`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        fun wish(ev: JobEvent) = LogEntry(job, -1, 0, rig.now, "b", b.log(job).last().hash, ev)
+        b.link.send("a", CrewMsg.Log(listOf(wish(JobEvent.Linked("owner/repo", "c")))))
+        delay(5_000)
+        assertEquals(0, a.events(job).count { it is JobEvent.Linked }, "b may not link in the name of c")
+        b.link.send("a", CrewMsg.Log(listOf(wish(JobEvent.Linked("owner/repo", "b")))))
+        rig.until("b links for itself") { a.view(job).repo == "owner/repo" }
+        b.link.send("a", CrewMsg.Log(listOf(wish(JobEvent.Unlinked("c")))))
+        delay(5_000)
+        assertEquals("owner/repo", a.view(job).repo, "b may not unlink in the name of c")
     }
 
     private fun edited(a: Rig.Phone, job: String, js: String) = AppBundle(a.view(job).bundle!!.files + ("app.js" to js))

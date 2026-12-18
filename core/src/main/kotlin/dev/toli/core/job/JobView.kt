@@ -135,7 +135,8 @@ data class JobView(
             is JobEvent.Done -> v.copy(done = ev.version, proven = ev.version, stopped = null)
             is JobEvent.Stopped -> v.copy(stopped = ev.why)
             is JobEvent.Styled -> v.copy(theme = ev.theme.safe())
-            is JobEvent.Linked -> v.copy(repo = ev.repo, base = ev.base, githubPhone = ev.by)
+            // A new link starts from what that repository holds; the commits and the page of an earlier one are not its own.
+            is JobEvent.Linked -> v.copy(repo = ev.repo, base = ev.base, githubPhone = ev.by, commits = emptyMap(), pageUrl = "")
             // The commits and the page stay known: they are on GitHub whether or not this job is still linked.
             is JobEvent.Unlinked -> v.copy(repo = "", githubPhone = null)
             is JobEvent.Pushed -> v.copy(commits = commits + (ev.n to ev.commit))

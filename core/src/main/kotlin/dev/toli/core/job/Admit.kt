@@ -19,6 +19,10 @@ private val repoName = Regex("[A-Za-z0-9-]+/[A-Za-z0-9._-]{1,100}")
 private val commitId = Regex("[0-9a-f]{40}")
 private const val MAX_URL = 300
 
+/** An https address with a host, and no whitespace or control character anywhere. */
+private fun pageUrl(url: String): Boolean =
+    url.none { it.isWhitespace() || it.isISOControl() } && runCatching { java.net.URI(url) }.getOrNull()?.let { it.scheme == "https" && !it.host.isNullOrEmpty() } == true
+
 /** What the first entry of a log points back to. Binds the chain to its job. */
 fun genesis(job: String): Hash = sha256(job)
 
@@ -113,7 +117,7 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
         is JobEvent.Stopped, is JobEvent.Styled -> null
         is JobEvent.Linked -> when {
             repo.isNotEmpty() -> "the job is linked to GitHub already"
-            !repoName.matches(ev.repo) -> "not a GitHub repository name"
+            !repoName.matches(ev.repo) || ev.repo.substringAfter('/').all { it == '.' } -> "not a GitHub repository name"
             ev.base.isNotEmpty() && !commitId.matches(ev.base) -> "the commit is not a commit id"
             else -> null
         }
@@ -125,7 +129,7 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
         }
         is JobEvent.Published -> when {
             repo.isEmpty() -> "the job is not linked to GitHub"
-            else -> unless(ev.url.startsWith("https://") && ev.url.length <= MAX_URL, "the page address is not usable")
+            else -> unless(ev.url.length <= MAX_URL && pageUrl(ev.url), "the page address is not usable")
         }
     }
 }

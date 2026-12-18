@@ -134,11 +134,38 @@ class JobLogTest {
         assertEquals("", finished.repo); assertTrue(finished.commits.isEmpty())
     }
 
+    @Test fun `linking again starts with nothing from the old repository`() {
+        val a = finished.add(JobEvent.Linked("owner/a", "b", sha2), JobEvent.Pushed(1, v0.hash, sha), JobEvent.Published("https://owner.github.io/a/"), JobEvent.Unlinked("b"))
+        val b = a.add(JobEvent.Linked("owner/b", "a"))
+        assertEquals("owner/b", b.repo); assertEquals("a", b.githubPhone)
+        assertTrue(b.commits.isEmpty(), "no commit of the other repository"); assertEquals("", b.pageUrl); assertEquals("", b.base)
+        assertEquals(mapOf(1 to sha), a.commits, "unlinking alone keeps them")
+        assertEquals(sha, finished.add(JobEvent.Linked("owner/c", "a", sha)).base)
+    }
+
+    @Test fun `a real v0_2_0 log with edits still decodes and folds as it did`() {
+        val dir = java.nio.file.Files.createTempDirectory("v020").toFile()
+        try {
+            val job = "ee4f59f9-492e-48da-9c84-a53cdbcd1e2d"
+            val text = checkNotNull(javaClass.getResource("/v020-edited-job.jsonl")) { "the captured log is missing" }.readText()
+            java.io.File(dir, "jobs").mkdirs()
+            java.io.File(dir, "jobs/$job.jsonl").writeText(text)
+            val entries = dev.toli.core.store.FileLogStore(dir).read(job)
+            assertEquals(21, entries.size)
+            assertEquals(3, entries.count { it.event is JobEvent.Edited })
+            assertTrue(entries.none { (it.event as? JobEvent.Edited)?.from?.isNotEmpty() == true })
+            val view = JobView(job).extend(entries).getOrThrow() // every prev is the hash of the line before, as the phones wrote them
+            assertEquals(JobPhase.DONE, view.phase)
+            assertEquals(3, view.history().count { it.note != "" && it.model == "" }, "the edits are rows")
+            assertTrue(entries.none { "\"from\":\"\"" in dev.toli.core.ToliJson.encodeToString(LogEntry.serializer(), it) && it.event is JobEvent.Edited }, "an empty from is not written")
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun `github events are admitted by their rules, also after the end`() {
         fun refusal(v: JobView, ev: JobEvent) = v.refuses(v.next(ev))
         assertNull(refusal(finished, JobEvent.Linked("owner/repo", "b")))
         assertNull(refusal(finished, JobEvent.Linked("My-Org/a.b_c-d", "b", sha)))
-        listOf("owner", "owner/", "/repo", "a/b/c", "o wner/repo", "owner/re po", "o_wner/repo", "owner/" + "r".repeat(101)).forEach {
+        listOf("owner/.", "owner/..", "owner", "owner/", "/repo", "a/b/c", "o wner/repo", "owner/re po", "o_wner/repo", "owner/" + "r".repeat(101)).forEach {
             assertNotNull(refusal(finished, JobEvent.Linked(it, "b")), it)
         }
         assertNotNull(refusal(finished, JobEvent.Linked("owner/repo", "b", "abc")), "base is 40 hex or empty")
@@ -147,12 +174,16 @@ class JobLogTest {
         assertNotNull(refusal(linked, JobEvent.Linked("owner/other", "a")), "a second link while linked")
         assertNull(refusal(linked, JobEvent.Pushed(1, v0.hash, sha)))
         assertNotNull(refusal(linked, JobEvent.Pushed(0, v0.hash, sha)), "n is 1..history size")
+        assertNotNull(refusal(linked, JobEvent.Pushed(-1, v0.hash, sha)))
         assertNotNull(refusal(linked, JobEvent.Pushed(2, v0.hash, sha)))
         assertNotNull(refusal(linked, JobEvent.Pushed(1, sha2, sha)), "version must be the row's")
         assertNotNull(refusal(linked, JobEvent.Pushed(1, v0.hash, "abc")))
         assertNotNull(refusal(finished, JobEvent.Pushed(1, v0.hash, sha)), "not linked")
         assertNull(refusal(linked, JobEvent.Published("https://owner.github.io/repo/")))
         assertNotNull(refusal(linked, JobEvent.Published("http://owner.github.io/repo/")))
+        listOf("https://", "https:// ", "https://a b.io/", "https://owner.github.io/re\npo", "https://owner.github.io/\u0007", "https:///path", "https://owner.github.io/a b", "ftp://x.io/").forEach {
+            assertNotNull(refusal(linked, JobEvent.Published(it)), it)
+        }
         assertNotNull(refusal(linked, JobEvent.Published("https://" + "x".repeat(293))), "301 characters")
         assertNull(refusal(linked, JobEvent.Published("https://" + "x".repeat(292))), "300 characters")
         assertNotNull(refusal(finished, JobEvent.Published("https://owner.github.io/repo/")), "not linked")

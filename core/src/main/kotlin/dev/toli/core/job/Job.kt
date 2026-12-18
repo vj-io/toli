@@ -4,6 +4,8 @@ import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.ToliJson
 import dev.toli.core.sha256
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -112,7 +114,10 @@ sealed interface JobEvent {
     /** A wish for how the app looks. It touches no code, proof or phase, so it may come at any time, also after the end. */
     @Serializable @SerialName("styled") data class Styled(val theme: Theme, val by: NodeId) : JobEvent
     /** A hand edit, or a restore of an older version, as a new current version. The crew tests it and never rewrites it. [version] is [bundle]'s hash. */
-    @Serializable @SerialName("edited") data class Edited(val version: Hash, val bundle: AppBundle, val by: NodeId, val note: String, val from: String = "") : JobEvent
+    @Serializable @SerialName("edited") data class Edited(val version: Hash, val bundle: AppBundle, val by: NodeId, val note: String,
+        /** The GitHub commit this edit came from. Never written when empty: ToliJson writes defaults, which would change the hash of every older Edited entry. */
+        @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val from: String = "",
+    ) : JobEvent
     /** A person replaced the checks of a finished job by hand. The old proofs no longer count; the crew fixes the app to meet the new checks. */
     @Serializable @SerialName("checksSet") data class ChecksSet(val by: NodeId, val ui: List<UiId>, val checks: List<Check>, val note: String) : JobEvent
     /** The job is linked to GitHub repo [repo] ("owner/name") by [by], whose phone talks to GitHub. [base] is GitHub's initial commit, counted as known. */

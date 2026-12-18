@@ -278,6 +278,7 @@ class CrewEngine(
             post(from, CrewMsg.LogWant(wish.job, view?.log?.size ?: 0))
             return
         }
+        if ((event is JobEvent.Linked && event.by != from) || (event is JobEvent.Unlinked && event.by != from)) return // A phone speaks only for itself.
         if (view != null && granted(wish, view)) return
         when (event) {
             is JobEvent.Done -> { if (view?.over == true && event.version == view.current) again += wish.job; wake.trySend(Unit); return }
