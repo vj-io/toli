@@ -56,6 +56,8 @@ JDK 17 and the Android SDK (platform 36) are enough.
 ./gradlew :app:assembleRelease  # the APK
 ```
 
+Without a `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword) next to `settings.gradle.kts`, the release APK is signed with the debug key.
+
 Tests on a phone: `./gradlew :app:connectedDebugAndroidTest`.
 
 ## Measured, not promised
