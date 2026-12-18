@@ -75,7 +75,7 @@ class RunActivity : ComponentActivity() {
         // Reminders and vibration, once the owner allows them for this app. The bridge checks every call; the page reaches nothing else.
         val bridge = Bridge({ PhoneBridge.grant(this, key) }, { PhoneBridge.keep(this, key, it) }, ::askOnce, { PhoneBridge.act(this, key, saved.title, it) })
         WebViewCompat.addWebMessageListener(web, "toliBridge", ORIGINS) { _, m, origin, main, reply ->
-            val (n, ask) = Bridge.read(m.data).takeIf { main && site.owns(origin) } ?: return@addWebMessageListener
+            val (n, ask) = Bridge.read(runCatching { m.data }.getOrNull()).takeIf { main && site.owns(origin) } ?: return@addWebMessageListener
             bridge.call(ask) { reply.postMessage("$n $it") }
         }
         WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(this, "bridge.js"), ORIGINS)

@@ -59,7 +59,7 @@ class RunActivityTest {
         val end = SystemClock.elapsedRealtime() + seconds * 1000
         while (!ok()) { assertTrue("Timed out: $what", SystemClock.elapsedRealtime() < end); SystemClock.sleep(50) }
     }
-    private fun node(text: String): AccessibilityNodeInfo? = device.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.let { all -> all.firstOrNull { it.text?.toString() == text } ?: all.firstOrNull() }
+    private fun node(text: String): AccessibilityNodeInfo? = device.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.let { all -> all.firstOrNull { it.text?.toString().equals(text, ignoreCase = true) } ?: all.firstOrNull() }
     private fun ActivityScenario<RunActivity>.press(text: String) {
         runCatching { until("$text on screen") { node(text) != null } }.onFailure { describe(); throw it }
         assertTrue(node(text)!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))

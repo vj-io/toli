@@ -549,7 +549,7 @@ class WebAppDriver(context: Context) : AppDriver {
             }
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js").replace("'__toli'", "'$probe'"), ORIGINS)
             WebViewCompat.addWebMessageListener(web, "toliBridge", ORIGINS) { _, m, origin, main, reply ->
-                val (n, ask) = Bridge.read(m.data).takeIf { main && site?.owns(origin) == true } ?: return@addWebMessageListener
+                val (n, ask) = Bridge.read(runCatching { m.data }.getOrNull()).takeIf { main && site?.owns(origin) == true } ?: return@addWebMessageListener
                 bridge.call(ask) { reply.postMessage("$n $it") }
             }
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "bridge.js"), ORIGINS)

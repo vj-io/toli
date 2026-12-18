@@ -36,13 +36,13 @@ internal class Bridge(
     private var buzzed: Long? = null
     private var waiting: MutableList<Pair<Ask, (Boolean) -> Unit>>? = null
 
-    /** [reply] hears whether [ask] was done. Calls that come while the owner is being asked wait for the same answer. */
+    /** [reply] hears whether [ask] was done. Calls that come while the owner is being asked wait for the same answer, up to [WAITING] of them. */
     fun call(ask: Ask?, reply: (Boolean) -> Unit) {
         if (ask == null) return reply(false)
         when (load().allowed) {
             true -> reply(use(ask))
             false -> reply(false)
-            null -> waiting?.add(ask to reply) ?: run {
+            null -> waiting?.let { if (it.size < WAITING) it += ask to reply else reply(false) } ?: run {
                 waiting = mutableListOf(ask to reply)
                 question { yes ->
                     val all = waiting.orEmpty().also { waiting = null }
@@ -74,6 +74,7 @@ internal class Bridge(
         const val TEXT = 200
         const val ID = 64
         const val PENDING = 20
+        const val WAITING = 20
         const val YEAR = 365L * 24 * 3600 * 1000
 
         /**

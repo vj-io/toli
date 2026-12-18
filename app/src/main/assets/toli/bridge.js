@@ -18,11 +18,10 @@
     waiting.set(id, done);
     native.postMessage(JSON.stringify({ n: id, op, args }));
   });
-  Object.defineProperty(window, 'toli', {
-    value: Object.freeze({
-      vibrate: (ms) => call('vibrate', Number(ms)),
-      remind: (id, whenMs, title, text) => call('remind', String(id), Number(whenMs), String(title ?? ''), String(text ?? '')),
-      cancelReminder: (id) => call('cancel', String(id)),
-    }),
+  // A plain property, so that an app may still declare its own const toli = window.toli. The lock is on the phone, not here.
+  window.toli = Object.freeze({
+    vibrate: (ms) => call('vibrate', Number(ms)),
+    remind: (id, whenMs, title, text) => call('remind', String(id), Number(whenMs), String(title ?? ''), String(text ?? '')),
+    cancelReminder: (id) => call('cancel', String(id)),
   });
 })();

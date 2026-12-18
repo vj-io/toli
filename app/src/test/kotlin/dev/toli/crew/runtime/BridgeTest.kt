@@ -89,6 +89,14 @@ class BridgeTest {
         assertEquals(3, done.size)
     }
 
+    @Test fun callsThatPileUpBeforeTheAnswerAreRefused() {
+        val got = mutableListOf<Boolean>()
+        repeat(25) { bridge.call(Ask.Cancel("fee")) { got += it } }
+        assertEquals("over the limit at once", List(5) { false }, got)
+        questions.single()(true)
+        assertEquals(List(5) { false } + List(20) { true }, got)
+    }
+
     @Test fun noIsKeptAndDoesNothing() {
         var got: Boolean? = null
         bridge.call(remind("fee", clock + day)) { got = it }

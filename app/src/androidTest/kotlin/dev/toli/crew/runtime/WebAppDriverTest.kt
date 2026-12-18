@@ -235,7 +235,7 @@ class WebAppDriverTest {
     @Test fun aTestedAppRemindsAndVibratesOnlyOnPaper() {
         val bridge = InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("bridge", android.content.Context.MODE_PRIVATE)
         val before = bridge.all.keys.toSet()
-        val app = page("<button data-testid=go>Go</button><p data-testid=out></p><script>document.querySelector('button').onclick = () => " +
+        val app = page("<button data-testid=go>Go</button><p data-testid=out></p><script>const toli = window.toli; document.querySelector('button').onclick = () => " +
             "Promise.all([toli.remind('fee', Date.now() + 60000, 'Fee due', 'Pay the tutor'), toli.vibrate(9000), toli.remind('old', 5, '', '')]).then((r) => { document.querySelector('p').textContent = r.join(' ') })</script>")
         run(app, Tap("go"), ExpectText("out", "true true false")).passes()
         val calls = driver.asked
