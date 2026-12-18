@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The spend cap of a benchmark run, used by run.sh.
 
-check  says whether a run may start: refused when the cap is missing, the run name was used before (without --again),
+check  says whether a run may start: refused when the cap is missing, the results folder is not empty (without --again),
        what is already spent reaches the cap, or the model service needs a key that cannot be read.
 serve  stands between the phone and the model service: adds the key, writes what each call cost to the spend file and
        answers 402 once the cap is reached, which the app reads as "the credit is used up".
@@ -38,8 +38,9 @@ def read_key(key_file):
 def refusal(a):
     if not (a.cap >= 0 and math.isfinite(a.cap)):
         return "the cap must be a number of US dollars, 0 or more"
-    if os.path.exists(a.spend) and not a.again:
-        return f"this run name was used before ({a.spend} exists); pass --again to go on with it"
+    folder = os.path.dirname(a.spend) or "."
+    if os.path.isdir(folder) and os.listdir(folder) and not a.again:
+        return f"this run name was used before ({folder} is not empty); pass --again to go on with it"
     try:
         s = spent(a.spend)
     except (OSError, ValueError, KeyError, TypeError):

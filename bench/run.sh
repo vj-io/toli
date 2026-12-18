@@ -6,7 +6,7 @@
 #
 # The phone talks to meter.py on this computer over adb reverse. meter.py adds the key, writes what each call cost to
 # <results folder>/spend.json and refuses calls once the cap is reached. The run does not start when that file already
-# holds the cap, nor when the folder was used before, unless --again is given. The key comes only from TOLI_KEY or the
+# holds the cap, nor when the folder already holds anything, unless --again is given. The key comes only from TOLI_KEY or the
 # file named by --key-file; it is never printed or written. --price is US dollars per million tokens in and out, for a
 # service that reports no cost (without it such calls count at 5 and 25, on purpose too high). --cheap sets a cheaper
 # model on the same address for checks and first versions.

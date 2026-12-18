@@ -32,6 +32,8 @@ mkdir -p "$tmp/used" "$tmp/bad"
 echo '{"usd": 0.5, "calls": 3, "guessed": 0}' > "$tmp/used/spend.json"
 echo '{not json' > "$tmp/bad/spend.json"
 refused "a run name used before" "used before" --cap 5 "$tmp/used" $local_url m fees-02
+mkdir -p "$tmp/old" && echo '{}' > "$tmp/old/fees-02.jsonl"
+refused "a results folder from before spend files" "used before" --cap 5 "$tmp/old" $local_url m fees-02
 refused "already at the cap" 'already spent $0.5000 of the $0.5 cap' --cap 0.5 --again "$tmp/used" $local_url m fees-02
 refused "a damaged spend file" "cannot be read; it stays as it is" --cap 5 --again "$tmp/bad" $local_url m fees-02
 ok [ "$(cat "$tmp/bad/spend.json")" = '{not json' ]
