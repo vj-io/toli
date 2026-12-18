@@ -387,4 +387,11 @@
     <string name="rules_label">आपके नियम</string>
     <string name="rules_hint">हर ऐप को क्या मानना चाहिए</string>
     <string name="rules_count">%1$d/%2$d</string>
+    <!-- Built apps that ask to remind and vibrate -->
+    <string name="bridge_ask">“%1$s” आपको याद दिलाना और फ़ोन वाइब्रेट करना चाहता है। इजाज़त दें?</string>
+    <string name="bridge_about">यह इस फ़ोन पर रिमाइंडर लगा सकता है और फ़ोन वाइब्रेट कर सकता है, और कुछ नहीं। इसे कभी भी टोली में ऐप के कार्ड पर बदलें।</string>
+    <string name="bridge_allow">इजाज़त दें</string>
+    <string name="bridge_channel">आपके ऐप्स के रिमाइंडर</string>
+    <string name="bridge_stop">रिमाइंडर और वाइब्रेशन बंद करें</string>
+    <string name="bridge_start">रिमाइंडर और वाइब्रेशन चालू करें</string>
 </resources>

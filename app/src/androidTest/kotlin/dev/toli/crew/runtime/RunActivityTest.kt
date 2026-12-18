@@ -5,7 +5,12 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.ActivityManager
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
@@ -24,6 +29,8 @@ import dev.toli.core.job.Check
 import dev.toli.core.job.Step
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -52,7 +59,7 @@ class RunActivityTest {
         val end = SystemClock.elapsedRealtime() + seconds * 1000
         while (!ok()) { assertTrue("Timed out: $what", SystemClock.elapsedRealtime() < end); SystemClock.sleep(50) }
     }
-    private fun node(text: String): AccessibilityNodeInfo? = device.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.firstOrNull()
+    private fun node(text: String): AccessibilityNodeInfo? = device.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.let { all -> all.firstOrNull { it.text?.toString() == text } ?: all.firstOrNull() }
     private fun ActivityScenario<RunActivity>.press(text: String) {
         runCatching { until("$text on screen") { node(text) != null } }.onFailure { describe(); throw it }
         assertTrue(node(text)!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
@@ -145,6 +152,77 @@ class RunActivityTest {
             until("$what answered") { s.ask(text).isNotEmpty() }
             assertEquals("on", s.ask(text))
         }
+    }
+
+    /** Sets a reminder [at] milliseconds ahead and vibrates, then shows both answers. */
+    private fun reminding(at: Long) = page("<p></p><script>Promise.all([toli.remind('fee', Date.now() + $at, 'Fee due', 'Pay the tutor'), toli.vibrate(100)]).then((r) => { document.querySelector('p').textContent = r.join(' ') })</script>")
+    private val wants = "“Fees” wants to remind you and vibrate. Allow?"
+    /** Built here, not taken from [PhoneBridge]: the same address Android files the alarm under. Null when no alarm waits. */
+    private fun alarm(key: String, id: String) = PendingIntent.getBroadcast(context, 0, Intent(context, Reminder::class.java).setData(Uri.parse("toli://$key/$id")), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE)
+    private fun notifications() { if (Build.VERSION.SDK_INT >= 33) device.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS) }
+    private fun shown(key: String) = context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.tag == "toli://$key/fee" }
+
+    @Test fun remindersAndVibrationNeedTheOwnerOnce() {
+        notifications()
+        val id = "bridge-" + UUID.randomUUID()
+        val key = RunActivity.key(id)
+        launchRun(id, "Fees", reminding(3_600_000)).use { s ->
+            until("question") { node(wants) != null }
+            assertEquals("nothing happens before the answer", "", s.ask(text))
+            assertNull(alarm(key, "fee"))
+            s.press("Allow")
+            until("both done") { s.ask(text) == "true true" }
+            assertNotNull(alarm(key, "fee"))
+            s.ask("toli.cancelReminder('fee').then((r) => { document.querySelector('p').textContent = 'cancelled ' + r })")
+            until("cancelled") { s.ask(text) == "cancelled true" }
+            assertNull(alarm(key, "fee"))
+        }
+        launchRun(id, "Fees", reminding(3_600_000)).use { s ->
+            until("allowed without a question") { s.ask(text) == "true true" }
+            assertNull(node(wants))
+        }
+        assertNotNull(alarm(key, "fee"))
+        PhoneBridge.allow(context, key, false) // what the app's card does
+        assertNull("turning it off cancels the reminders", alarm(key, "fee"))
+        launchRun(id, "Fees", reminding(3_600_000)).use { s ->
+            until("refused without a question") { s.ask(text) == "false false" }
+            assertNull(node(wants))
+        }
+    }
+
+    @Test fun noIsKeptAndTheAppHearsFalse() {
+        val id = "bridge-" + UUID.randomUUID()
+        launchRun(id, "Fees", reminding(3_600_000)).use { s ->
+            s.press("Don't allow")
+            until("refused") { s.ask(text) == "false false" }
+        }
+        assertNull(alarm(RunActivity.key(id), "fee"))
+        launchRun(id, "Fees", reminding(3_600_000)).use { s ->
+            until("refused without a question") { s.ask(text) == "false false" }
+            assertNull(node(wants))
+        }
+    }
+
+    /** The whole way on a real phone: the page sets a reminder a few seconds ahead, the alarm service brings it, and it shows under the app's name. */
+    @Test fun aReminderComesWithTheAppsName() {
+        notifications()
+        val id = "bridge-" + UUID.randomUUID()
+        val key = RunActivity.key(id)
+        launchRun(id, "Fees", reminding(8_000)).use { s ->
+            s.press("Allow")
+            until("set") { s.ask(text) == "true true" }
+            until("shown", seconds = 90) { shown(key) != null }
+        }
+        val n = shown(key)!!.notification
+        assertEquals("Fee due", n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals("Pay the tutor", n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertEquals("Fees", n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
+        context.getSystemService(NotificationManager::class.java).cancel("toli://$key/fee", 0)
+        // Turned off after it was set: a reminder that still comes shows nothing.
+        PhoneBridge.allow(context, key, false)
+        PhoneBridge.show(context, Intent(context, Reminder::class.java).setData(Uri.parse("toli://$key/fee")).putExtra(PhoneBridge.APP, "Fees").putExtra(PhoneBridge.TITLE, "Fee due"))
+        SystemClock.sleep(500)
+        assertNull(shown(key))
     }
 
     @Test fun aStuckTestDoesNotHurtTheRunningApp(): Unit = launchRun("side", "Side", counter).use { s ->

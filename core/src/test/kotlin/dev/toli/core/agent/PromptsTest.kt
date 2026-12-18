@@ -56,6 +56,13 @@ class PromptsTest {
         assertFalse("pressed no button" in withApp("<button>Calculate</button>", listOf(Step.Tap("go")) + steps, failed.copy(failedStep = 2)))
     }
 
+    @Test fun `build prompt offers reminders and vibration only behind a guard`() {
+        assertContains(Prompts.BUILD, "inside if (window.toli) { }")
+        assertContains(Prompts.BUILD, "toli.remind(id, whenMs, title, text)")
+        assertContains(Prompts.BUILD, "toli.cancelReminder(id)")
+        assertContains(Prompts.BUILD, "toli.vibrate(ms)")
+    }
+
     @Test fun `build prompt says toli css is loaded`() {
         assertContains(Prompts.BUILD, "toli.css")
         assertContains(Prompts.BUILD, "classes card, row, muted, error and result")

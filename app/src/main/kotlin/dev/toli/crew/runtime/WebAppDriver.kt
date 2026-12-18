@@ -75,6 +75,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import java.io.ByteArrayOutputStream
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -196,6 +197,9 @@ class WebAppDriver(context: Context) : AppDriver {
         val used = maxOf(exit.rss, exit.pss)
         return why to if (used > 0) "${used / 1024} MB" else NOT_MEASURED
     }
+
+    /** What the app under test had the phone do in the last load or check, through window.toli. Only written down: nothing happens on the phone. */
+    internal val asked: List<Ask> get() = page?.asked?.toList().orEmpty()
 
     override suspend fun run(check: Check): Outcome = onMain { (1..TRIES).firstNotNullOf { attempt(check, it) } }
 
@@ -532,6 +536,11 @@ class WebAppDriver(context: Context) : AppDriver {
         /** The probe's name in this web view. It is random, so that an app cannot tell by a fixed name that it is being tested; a search of window's properties still finds it. */
         private val probe = "t" + UUID.randomUUID().toString().replace("-", "")
         private val errors = LinkedHashMap<String, String>()
+        /** A tested app is answered as if its owner allowed reminders and vibration, within the same limits; the calls are only written down here. */
+        val asked = CopyOnWriteArrayList<Ask>()
+        private var granted = Grant(allowed = true)
+        private var bridge = onPaper()
+        private fun onPaper() = Bridge({ granted }, { granted = it }, { it(true) }, { asked += it })
 
         init {
             WebViewCompat.addWebMessageListener(web, "toliLog", ORIGINS) { _, m, _, _, _ ->
@@ -539,6 +548,11 @@ class WebAppDriver(context: Context) : AppDriver {
                 if (o != null) error(o.text("message").orEmpty(), o.text("file"), o.double("line")?.toInt() ?: 0)
             }
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js").replace("'__toli'", "'$probe'"), ORIGINS)
+            WebViewCompat.addWebMessageListener(web, "toliBridge", ORIGINS) { _, m, origin, main, reply ->
+                val (n, ask) = Bridge.read(m.data).takeIf { main && site?.owns(origin) == true } ?: return@addWebMessageListener
+                bridge.call(ask) { reply.postMessage("$n $it") }
+            }
+            WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "bridge.js"), ORIGINS)
             web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
                 override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) { loads++ }
                 override fun onPageFinished(view: WebView, url: String) { loads++; if (url.startsWith(site?.url ?: return)) finished?.complete(Unit) }
@@ -587,7 +601,7 @@ class WebAppDriver(context: Context) : AppDriver {
             errors[m] = if (line > 0) " ($f:$line)" else ""
         }
         @Synchronized fun errors() = errors.map { it.key + it.value }
-        @Synchronized fun clear() { errors.clear(); popup = null }
+        @Synchronized fun clear() { errors.clear(); popup = null; asked.clear(); granted = Grant(allowed = true); bridge = onPaper() }
 
         fun kill() { WebViewCompat.getWebViewRenderProcess(web)?.terminate() }
 

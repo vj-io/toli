@@ -387,4 +387,11 @@
     <string name="rules_label">Your rules</string>
     <string name="rules_hint">What every app should follow</string>
     <string name="rules_count">%1$d/%2$d</string>
+    <!-- Built apps that ask to remind and vibrate -->
+    <string name="bridge_ask">“%1$s” wants to remind you and vibrate. Allow?</string>
+    <string name="bridge_about">It can set reminders on this phone and make it vibrate, nothing else. Change this any time on the app\'s card in Toli.</string>
+    <string name="bridge_allow">Allow</string>
+    <string name="bridge_channel">Reminders from your apps</string>
+    <string name="bridge_stop">Stop reminders and vibration</string>
+    <string name="bridge_start">Allow reminders and vibration</string>
 </resources>

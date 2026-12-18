@@ -231,6 +231,19 @@ class WebAppDriverTest {
         stillWorks()
     }
 
+    /** A tested app may remind and vibrate as if the owner allowed it, within the same limits. The calls are written down and nothing happens on the phone. */
+    @Test fun aTestedAppRemindsAndVibratesOnlyOnPaper() {
+        val bridge = InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("bridge", android.content.Context.MODE_PRIVATE)
+        val before = bridge.all.keys.toSet()
+        val app = page("<button data-testid=go>Go</button><p data-testid=out></p><script>document.querySelector('button').onclick = () => " +
+            "Promise.all([toli.remind('fee', Date.now() + 60000, 'Fee due', 'Pay the tutor'), toli.vibrate(9000), toli.remind('old', 5, '', '')]).then((r) => { document.querySelector('p').textContent = r.join(' ') })</script>")
+        run(app, Tap("go"), ExpectText("out", "true true false")).passes()
+        val calls = driver.asked
+        assertEquals(listOf("fee", "Fee due", "Pay the tutor"), (calls[0] as Ask.Remind).let { listOf(it.id, it.title, it.text) })
+        assertEquals(listOf(Ask.Vibrate(500)), calls.drop(1))
+        assertEquals("nothing kept on the phone", before, bridge.all.keys.toSet())
+    }
+
     @Test fun aCrashFailsAndTheNextAppRuns(): Unit = runBlocking {
         driver.load(fixture("wrong.html"))
         val o = async { driver.run(Check("c", "check", steps = listOf(Wait(3000), ExpectVisible("add")))) }

@@ -36,6 +36,7 @@ import dev.toli.crew.link.LinkFailed
 import dev.toli.crew.link.LinkService
 import dev.toli.crew.link.LinkStore
 import dev.toli.crew.model.Brains
+import dev.toli.crew.runtime.PhoneBridge
 import dev.toli.crew.runtime.RunActivity
 import dev.toli.crew.runtime.WebAppDriver
 import dev.toli.crew.runtime.exportHtml
@@ -112,7 +113,9 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val rules get() = cleanRules(prefs.getString("rules", "").orEmpty())
     private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules))
     private val words = Words(app)
-    val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state) { e, l, b, v -> crewUi(e, l, b, v, words) }
+    val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state, PhoneBridge.answers(app)) { e, l, b, v, p ->
+        crewUi(e, l, b, v, words).let { s -> s.copy(job = s.job?.let { it.copy(phone = p[RunActivity.key(it.id)]) }) }
+    }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, CrewUiState(link.self, device.name))
 
     private var asked: PairRequest? = null
@@ -238,6 +241,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
             app, ShortcutInfoCompat.Builder(app, id).setShortLabel(title).setIcon(IconCompat.createWithAdaptiveBitmap(tile(title))).setIntent(intent).build(), null,
         )
     }
+
+    override fun allowPhone(id: String, allow: Boolean) = PhoneBridge.allow(app, RunActivity.key(id), allow)
 
     /** The app's first letter on lime. */
     private fun tile(title: String): Bitmap = createBitmap(432, 432).apply {

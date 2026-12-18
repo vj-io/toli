@@ -208,6 +208,7 @@ private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChang
         DeskButton(stringResource(R.string.code_title), onCode, wide, icon = R.drawable.ic_edit)
         DeskButton(stringResource(R.string.checks_title), onChecks, wide, icon = R.drawable.ic_check)
     }
+    job.phone?.let { on -> DeskButton(stringResource(if (on) R.string.bridge_stop else R.string.bridge_start), { actions.allowPhone(job.id, !on) }, wide, icon = if (on) R.drawable.ic_stop else R.drawable.ic_check) }
 }
 
 /** A bug that was caught and fixed. With both pictures, a handle wipes from the broken app to the working one. */
