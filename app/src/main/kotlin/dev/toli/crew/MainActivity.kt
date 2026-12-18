@@ -34,6 +34,11 @@ import dev.toli.crew.ui.ended
 class MainActivity : ComponentActivity() {
     private var invite by mutableStateOf<String?>(null)
 
+    override fun onResume() {
+        super.onResume()
+        (application as Toli).controller.checkWebView()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)

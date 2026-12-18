@@ -120,8 +120,6 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private var pairing: Job? = null
 
     init {
-        // Read once per start: Home says it before the first job, and an updated WebView is checked again when Toli starts next.
-        local.update { it.copy(webView = dev.toli.crew.runtime.Sandbox.problem(app)) }
         val wasWorking = prefs.getBoolean("working", false) // before the service collector below writes this start's value
         scope.launch { lastExitWords(app, wasWorking)?.let { notice(app.getString(it)) } } // the job itself goes on through engine.start()
         engine.start() // before the first socket: messages that nobody listens to are lost
@@ -320,6 +318,9 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     override fun answerPermission(allow: Boolean) {} // RunActivity asks for itself.
     override fun dismissNotice() = local.update { it.copy(notice = null) }
     fun notice(text: String) = local.update { it.copy(notice = text) }
+
+    /** Home says before the first job when this phone's WebView would refuse every job; MainActivity asks again on each return, as from the Play Store. */
+    fun checkWebView() = local.update { it.copy(webView = dev.toli.crew.runtime.Sandbox.problem(app)) }
 }
 
 /** Debug builds write every crew message to the system log: its kind and who it is for, never what it says. */
