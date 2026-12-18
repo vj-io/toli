@@ -178,7 +178,7 @@ class LinkEngine(
             if (kind != Frame.HELLO || friends.all().none { it.certHash == w.peer }) return w.free()
             limited(raw, HANDSHAKE_MS) { answerHello(w, b) }
         } catch (e: Exception) {
-            if (e is HelloRefused || e is EOFException) added?.let(friends::remove) // before the close, which the joiner waits for
+            if (e is HelloRefused || e is EOFException) added?.let(friends::remove)
             wire?.free() ?: raw.close()
             throw e
         } finally {

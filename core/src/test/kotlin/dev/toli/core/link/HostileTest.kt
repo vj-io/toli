@@ -67,15 +67,15 @@ class HostileTest {
         }
     }
 
-    /** A joiner that dials [owner] by hand, gets its yes, sends [hello] (none: closes instead) and waits for the end. */
-    private fun rawJoin(joiner: Phone, owner: Phone, hello: (ByteBuffer.() -> Unit)?) = Raw(joiner, owner).use {
-        val ticket = owner.ticket()
-        owner.engine.offer(ticket)
+    /** A joiner that dials [owner] by hand with [ticket], expects [answer], then sends [hello] (none: closes instead) and waits for the end. */
+    private fun rawJoin(
+        joiner: Phone, owner: Phone, ticket: PairTicket = owner.ticket().also(owner.engine::offer), answer: Int = 1, hello: (ByteBuffer.() -> Unit)?,
+    ) = Raw(joiner, owner).use {
         it.send(Frame.JOIN) { put(pairProof(ticket.token, owner.id.certHash, joiner.id.certHash)); putText(joiner.id.name) }
         val b = ByteBuffer.allocate(MAX_FRAME)
         assertEquals(Frame.JOINED, it.wire.read(b))
-        assertEquals(1, b.get().toInt())
-        if (hello != null) { it.send(Frame.HELLO, hello); assertTrue(it.refused()) }
+        assertEquals(answer, b.get().toInt())
+        if (answer == 1 && hello != null) { it.send(Frame.HELLO, hello); assertTrue(it.refused()) }
     }
 
     @Test fun `an owner answers a hello of another version in its own, then closes`() = pair(silenceMs = 30_000) { a, b ->
@@ -98,6 +98,7 @@ class HostileTest {
                 val ticket = PairTicket(name = "Owner", cert = owner.certHash, token = newToken(), port = s.localPort)
                 assertFailsWith<IOException> { runBlocking { withTimeout(30_000) { joiner.engine.connected(Socket(LOCAL, s.localPort), PathKind.LAN, owner.certHash, ticket) } } }
             }
+            // A pin, green on 2f4e4c2 too: the joiner had this check before owners answered in their own version.
             assertContains(join { send(Frame.HELLO) { otherHello(PROTOCOL + 1) } }.message.orEmpty(), "another version of Toli")
             assertEquals(
                 "The other phone refused the connection. If it has another version of Toli, install the same version on both phones.",
@@ -111,7 +112,7 @@ class HostileTest {
             Phone("Old").use { old ->
                 owner.scope.launch(start = CoroutineStart.UNDISPATCHED) { owner.engine.pairRequests.collect { it.answer(true) } }
                 rawJoin(old, owner) { otherHello() }
-                assertEquals(emptyList(), owner.friends.all(), "another version")
+                runBlocking { waitUntil { owner.friends.all().isEmpty() } } // another version; the close can come first
                 rawJoin(old, owner, hello = null)
                 runBlocking { waitUntil { owner.friends.all().isEmpty() } } // closed without a hello
                 // A hello that fails for another reason keeps the friend: another path of the same JOIN may carry the link.
@@ -122,6 +123,26 @@ class HostileTest {
                 rawJoin(old, owner) { otherHello() }
                 Raw(old, owner).use { it.send(Frame.HELLO) { otherHello() }; assertTrue(it.refused()) }
                 assertEquals(listOf(old.node), owner.friends.all().map { it.node })
+            }
+        }
+    }
+
+    @Test fun `a second path of a failed JOIN never removes a friend from before`() {
+        Phone("Owner").use { owner ->
+            Phone("Old").use { old ->
+                owner.scope.launch(start = CoroutineStart.UNDISPATCHED) { owner.engine.pairRequests.collect { it.answer(true) } }
+                befriend(owner, old)
+                val ticket = owner.ticket().also(owner.engine::offer)
+                rawJoin(old, owner, ticket) { otherHello() } // the first path: another version
+                rawJoin(old, owner, ticket) { otherHello() } // the second path of the same JOIN, after the first failed
+                assertEquals(listOf(old.node), owner.friends.all().map { it.node })
+                // Without a friend from before, the first path takes its friend back and the second path is told no.
+                owner.friends.remove(old.node)
+                val next = owner.ticket().also(owner.engine::offer)
+                rawJoin(old, owner, next) { otherHello() }
+                runBlocking { waitUntil { owner.friends.all().isEmpty() } } // the close can come before the friend is gone
+                rawJoin(old, owner, next, answer = 0, hello = null)
+                assertEquals(emptyList(), owner.friends.all())
             }
         }
     }

@@ -71,7 +71,7 @@ Without a `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword
 
 Tests on a phone: `./gradlew :app:connectedDebugAndroidTest`. The test driver's list choice has a headless check: `python3 tools/probe_select_check.py` (needs Playwright).
 
-To try the release build on a phone that already has Toli, build it as `dev.toli.crew.rc` with `./gradlew :app:assembleRelease -Prc`; it installs beside the other copy. The release build accepts only `https://` cloud model addresses.
+To try the release build on a phone that already has Toli, build it as `dev.toli.crew.rc` with `./gradlew :app:assembleRelease -Prc`; it installs beside the other copy as "Toli RC". The release build accepts only `https://` cloud model addresses.
 
 ## Measured, not promised
 
@@ -93,7 +93,7 @@ To try the release build on a phone that already has Toli, build it as `dev.toli
 - A wrong check stops the crew, not the app. In [docs/bench/style.md](docs/bench/style.md) one job stopped because two of its checks expected the wrong numbers. The Checks screen is the way out: remove or edit them.
 - A person cannot remove the last check. A new request can still replace all of them.
 - House rules are a request to the model, not a guarantee. "All labels in Hindi" was followed in the one run we made of it; Hindi output quality is not claimed.
-- Every phone in a crew needs the same version of Toli. A phone with an older version is refused when it tries to join. The screen does not say why, so update every phone before linking them.
+- Every phone in a crew needs the same version of Toli. A phone with another version is refused when it tries to join, and the joining phone says why. Facing an owner with the current Toli, it shows "The other phone runs another version of Toli". Facing an owner on 0.1.0, a phone with the current Toli shows that the connection was refused and asks to install the same version on both phones. An older phone may show only that the connection was refused, and the owner's screen gives no reason, so update every phone before linking them.
 - The release build accepts only `https://` model addresses. A model served on the same computer over plain `http://` works only in the debug build.
 
 ## Repository

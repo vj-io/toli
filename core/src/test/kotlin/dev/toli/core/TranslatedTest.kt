@@ -4,7 +4,10 @@ import dev.toli.core.agent.Prompts
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.MAX_BUNDLE_BYTES
 import dev.toli.core.job.problem
+import dev.toli.core.link.HelloRefused
+import dev.toli.core.link.whyNotJoined
 import java.io.File
+import java.io.IOException
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -79,11 +82,13 @@ class TranslatedTest {
 
     /** The test above passes a sentence once any part of it is Hindi; this join failure must be Hindi all through. */
     @Test fun aRefusalThatMayMeanAnotherVersionIsHindiAllThrough() {
-        val refused = "The other phone refused the connection. If it has another version of Toli, install the same version on both phones."
-        // Alone, and beside the reason of the other path, as Connector joins them.
-        for (said in listOf("Could not join Pixel 8a. $refused", "Could not join Pixel 8a. $refused. The other phone did not answer in time")) {
+        val refused = HelloRefused("The other phone refused the connection. If it has another version of Toli, install the same version on both phones.")
+        // Alone, and beside the reason of another path, joined as Connector joins them.
+        for (why in listOf(listOf(refused), listOf(refused, IOException("The other phone did not answer in time")))) {
+            val said = "Could not join Pixel 8a. ${whyNotJoined(why)}"
             val t = translated(said, hindi)
             assertTrue(t.replace("Pixel 8a", "").replace("Toli", "").none { it in 'a'..'z' || it in 'A'..'Z' }, t)
+            for (s in listOf(said, t)) assertTrue(listOf("..", "।.").none { it in s }, "a doubled stop: $s")
         }
     }
 

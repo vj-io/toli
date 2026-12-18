@@ -79,6 +79,12 @@ internal class Wire(val raw: Socket, private val tls: SSLSocket) {
 /** The other phone answered a hello in another version of Toli, or closed instead of answering it. A JOIN that ends so keeps no friend. */
 internal class HelloRefused(why: String = "The other phone runs another version of Toli", cause: Throwable? = null) : IOException(why, cause)
 
+/** Why no path of a join came up, for the screen. A refused hello names the cause, so it stands alone: a later path only hides it. */
+fun whyNotJoined(errors: List<Throwable>): String {
+    val why = (errors.firstOrNull { it is HelloRefused }?.let(::listOf) ?: errors).map { it.message ?: it.javaClass.simpleName }.distinct()
+    return why.mapIndexed { i, s -> if (i < why.lastIndex) s.removeSuffix(".") else s }.joinToString(". ") // one stop between two reasons
+}
+
 /** First frame on every path, from both sides. Tells which session the path belongs to and where each lane stands. */
 internal class Hello(
     val kind: PathKind,
