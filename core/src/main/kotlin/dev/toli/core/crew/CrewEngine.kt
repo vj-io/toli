@@ -739,7 +739,8 @@ class CrewEngine(
     private suspend fun prove(view: JobView, next: Next.Prove, crew: Crew) {
         if (next.smokeOn != null) {
             val errors = proof(next.smokeOn, view, next.version, emptyList()).consoleErrors
-            val missing = Prompts.missingIds(view.ui, view.live, view.versions.getValue(next.version))
+            // Only code no test has seen: a retry tests the kept version as it is, and a repair would put a rewrite in its place.
+            val missing = if (view.proofs.any { it.version == next.version }) emptyList() else Prompts.missingIds(view.ui, view.live, view.versions.getValue(next.version))
             if ((errors.isNotEmpty() || missing.isNotEmpty()) && repair(view, next.version, errors, missing)) return
         } else present(view.id, next.version)
         append(view.id, JobEvent.Proved(proof(next.by, view, next.version, view.live)))

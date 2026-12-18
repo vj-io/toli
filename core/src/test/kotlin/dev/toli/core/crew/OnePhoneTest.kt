@@ -146,6 +146,36 @@ class OnePhoneTest {
         rig.checkLogs("a")
     }
 
+    @Test fun `a retry tests the kept version as it is, only code no test has seen gets the ids repair`() = runTest {
+        // The repair gave every id but the row's (built from parts in code, say), so the scan calls the row missing every time.
+        var n = 0; var fixable = false
+        val base = script()
+        val model = ScriptModel("m") { r -> when {
+            r.kind == Ask.BUILD -> app("broken:total", "<html><body><input id=\"amount\"><button>Add</button><ul></ul><p></p><p></p></body></html>")
+            r.kind == Ask.FIX && r.strategy == -1 -> "=== index.html\n${PAGE.replace("<li data-testid=\"row\">", "<li>")}\n=== END"
+            r.kind == Ask.FIX -> if (fixable) "=== app.js\ngood()\n=== END" else "=== app.js\nbroken:total ${n++}\n=== END"
+            else -> base(r)
+        } }
+        val repairs = { model.asked.count { it.kind == Ask.FIX && it.strategy == -1 } }
+        val rig = Rig(this); val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertContains(a.view(job).stopped!!, "“Shows the total”")
+        assertEquals(1, repairs(), "a fresh request with missing ids is repaired once")
+        val kept = a.view(job).current!!
+        fixable = true
+        a.engine.retry(job)
+        rig.until("done after the retry") { a.view(job).phase == JobPhase.DONE }
+        val retried = a.events(job).let { e -> e.drop(e.indexOfLast { it is JobEvent.Pinned } + 1) }
+        assertEquals(1, repairs(), "no repair on the retry")
+        assertEquals(kept, (retried.first() as JobEvent.Proved).proof.version, "the kept version is tested first, as it is")
+        assertTrue(retried.none { it is JobEvent.Built && it.round == 0 })
+        a.engine.change(job, "Make it blue")
+        rig.until("the follow-up is done") { a.view(job).requests.size == 2 && a.view(job).phase == JobPhase.DONE }
+        assertEquals(2, repairs(), "the new code of a follow-up is not tested yet, so it gets its own repair")
+        rig.checkLogs("a")
+    }
+
     @Test fun `every missing test id is named in one repair before any check runs`() = runTest {
         // The on-phone model gave no element the ids the checks use; one proof after another failed on them, one id per round.
         // "amount" is there as a plain id, which the Prover accepts. A row needs its test id on each row.
