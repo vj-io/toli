@@ -162,12 +162,12 @@ class WebAppDriverTest {
         run(app("id"), ExpectVisible("task-input#1")).fails(0, "“task-input#1” is visible", "It is not on the page")
     }
 
-    /** "Paid" is not in "Unpaid" and "500" not in "₹1,500", but spaces, case, digit scripts and grouping commas do not matter. */
+    /** "Paid" is not in "Unpaid" and "500" not in "₹1,500", but a letter next to a digit is an edge, as for expectNumber; spaces, case, digit scripts and grouping commas do not matter. */
     @Test fun textMatchesWholeWordsAndNumbers() {
         for ((page, wanted) in listOf("Rent ₹1,200" to "1200", "किराया ₹१२००" to "1200", "किराया ₹१२००" to "₹1,200", "Paid" to "paid", "Ravi Kumar" to "Ravi", "Total: ₹ 1,250.75" to "₹1,250.75",
-            "₹500.00" to "500", "Dinner: ₹ 1,250.75, paid by bilal" to "paid by Bilal", "Paid!" to "Paid", "1,25,000" to "125000", "anything" to "", "Owes ₹-5" to "-5"))
+            "₹500.00" to "500", "Dinner: ₹ 1,250.75, paid by bilal" to "paid by Bilal", "Paid!" to "Paid", "1,25,000" to "125000", "anything" to "", "Owes ₹-5" to "-5", "x15" to "15", "Asha300" to "Asha"))
             assertTrue("$wanted in $page", shows(page, wanted))
-        for ((page, wanted) in listOf("Unpaid" to "Paid", "₹1500" to "500", "Ravindra" to "Ravi", "₹1,200.50" to "1200", "12.5" to "5", "1500" to "150", "Paid" to "Unpaid", "x15" to "15"))
+        for ((page, wanted) in listOf("Unpaid" to "Paid", "₹1500" to "500", "Ravindra" to "Ravi", "₹1,200.50" to "1200", "12.5" to "5", "1500" to "150", "Paid" to "Unpaid", "Asha300" to "Ash", "x150" to "15"))
             assertFalse("$wanted in $page", shows(page, wanted))
         run(page("<p data-testid=s>Unpaid</p>"), ExpectText("s", "Paid")).fails(0, "“s” shows “Paid”", "It shows “Unpaid”")
         run(page("<p data-testid=s>Rent ₹1,200</p>"), ExpectText("s", "1200")).passes()
