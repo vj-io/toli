@@ -53,6 +53,12 @@
         <item>पहले सब साबित हुआ था, पर सबसे नए टेस्ट में नहीं।</item>
         <item>No phone here has a model. Add one, or bring a phone that has one.</item>
         <item>यहाँ किसी फ़ोन पर मॉडल नहीं है। मॉडल चुनें, या ऐसा फ़ोन जोड़ें जिस पर मॉडल हो।</item>
+        <item>Your change did not pass every check. Change it again, or tap Try again to let the crew fix it.</item>
+        <item>आपका बदलाव सारी जाँचों में पास नहीं हुआ। उसे फिर बदलिए, या "फिर कोशिश करें" दबाइए ताकि क्रू उसे ठीक करे।</item>
+        <item>Wait until the crew has finished, then change the code.</item>
+        <item>क्रू का काम पूरा होने तक रुकिए, फिर कोड बदलिए।</item>
+        <item>an edit needs a finished app</item>
+        <item>बदलाव के लिए ऐप पूरा बना होना चाहिए</item>
         <item>The limit for model use on one request was reached.</item>
         <item>एक माँग पर मॉडल जितना चल सकता है, उतना चल चुका।</item>
         <item>Every check was removed, so nothing can prove this app.</item>

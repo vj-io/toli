@@ -53,6 +53,8 @@ data class JobView(
     val stopped: String? = null,
     val spent: Spent = Spent(),
     val theme: Theme = Theme(),
+    /** The current version is a hand edit that the crew has not changed. A repeated request clears it. */
+    val handmade: Boolean = false,
 ) {
     val request: String get() = requests.lastOrNull()?.request.orEmpty()
     val lang: String get() = requests.lastOrNull()?.lang ?: "en"
@@ -89,7 +91,7 @@ data class JobView(
         val v = copy(log = log + e)
         return when (val ev = e.event) {
             is JobEvent.Pinned -> {
-                val again = v.copy(races = emptyList(), repaired = false, freshFrom = proofs.size, done = null, stopped = null, spent = Spent())
+                val again = v.copy(races = emptyList(), repaired = false, handmade = false, freshFrom = proofs.size, done = null, stopped = null, spent = Spent())
                 if (stopped != null && ev.hash == requests.last().hash) again.copy(checksReady = checksReady && live.isNotEmpty())
                 else again.copy(requests = requests + ev, checksReady = false, planned = false, built = false)
             }
@@ -121,6 +123,11 @@ data class JobView(
             is JobEvent.Done -> v.copy(done = ev.version, proven = ev.version, stopped = null)
             is JobEvent.Stopped -> v.copy(stopped = ev.why)
             is JobEvent.Styled -> v.copy(theme = ev.theme.safe())
+            // The edit is the new current version, tested from scratch. No start-up repair of a hand edit.
+            is JobEvent.Edited -> v.copy(
+                versions = versions + (ev.version to ev.bundle), current = ev.version, built = true, handmade = true, repaired = true,
+                races = emptyList(), freshFrom = proofs.size, done = null, stopped = null, spent = Spent(),
+            )
         }
     }
 

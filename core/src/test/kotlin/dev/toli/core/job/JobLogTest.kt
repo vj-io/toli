@@ -7,6 +7,7 @@ import dev.toli.core.crew.assignRoles
 import dev.toli.core.sha256
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -84,6 +85,70 @@ class JobLogTest {
         assertEquals(done.done, after.done); assertEquals(done.current, after.current)
         assertEquals(done.proofs, after.proofs); assertEquals(JobPhase.DONE, after.phase)
         assertNull(start.add(pinned()).let { it.refuses(it.next(JobEvent.Styled(Theme("rose"), "a"))) }, "a theme can be asked for at any time")
+    }
+
+    private fun edited(b: AppBundle, note: String = "By hand") = JobEvent.Edited(b.hash, b, "b", note)
+    private val both = arrayOf("c1" to true, "c2" to true)
+    private val finished = ready.add(built(v0), proof(v0, *both), JobEvent.Done(v0.hash))
+
+    @Test fun `edit makes a new current version and reopens the job`() {
+        val v1 = app("by hand")
+        val after = finished.add(edited(v1))
+        assertEquals(v1.hash, after.current); assertEquals(v1, after.versions[v1.hash]); assertEquals(v0, after.versions[v0.hash])
+        assertNull(after.done); assertNull(after.stopped)
+        assertTrue(after.handmade && after.repaired && after.built)
+        assertEquals(JobPhase.PROVE, after.phase)
+        assertEquals(v0.hash, after.proven, "the app that was proven can still be opened")
+        assertEquals(Next.Prove(v1.hash, "a", null), nextStep(after, solo), "the edit is tested, with no start-up repair")
+        assertEquals(Next.Finish(v1.hash), nextStep(after.add(proof(v1, *both)), solo))
+        assertEquals(JobPhase.DONE, after.add(proof(v1, *both), JobEvent.Done(v1.hash)).phase)
+        assertFalse(finished.handmade)
+    }
+
+    @Test fun `an edit is admitted only when the job has ended, with its files`() {
+        val v1 = app("by hand")
+        val running = ready.add(built(v0))
+        assertNotNull(running.refuses(running.next(edited(v1))), "refused while the job runs")
+        assertNull(finished.refuses(finished.next(edited(v1))))
+        assertNull(ready.add(built(v0), JobEvent.Stopped("x")).let { it.refuses(it.next(edited(v1))) }, "a stopped job may be edited")
+        assertNotNull(ready.add(JobEvent.Stopped("x")).let { it.refuses(it.next(edited(v1))) }, "no code yet")
+        assertNotNull(finished.refuses(finished.next(edited(v1).copy(version = sha256("x")))), "the version must be the files' hash")
+        assertNotNull(finished.refuses(finished.next(edited(AppBundle(mapOf("app.js" to "1"))))), "no index.html")
+        assertNotNull(finished.refuses(finished.next(edited(app("x".repeat(201_000))))), "over 200 KB")
+        assertNotNull(finished.refuses(finished.next(edited(v1, "n".repeat(3_000)))))
+    }
+
+    @Test fun `a proof of the edited version is admitted and an old proof is not`() {
+        val v1 = app("by hand")
+        val after = finished.add(edited(v1))
+        assertNull(after.refuses(after.next(proof(v1, *both))))
+        assertTrue(after.add(proof(v1, *both)).isProven(v1.hash))
+        assertNull(after.add(proof(v0, *both)).let { it.proofOf(v1.hash) }, "a proof of the version before does not count")
+    }
+
+    @Test fun `failing handmade version stops`() {
+        val v1 = app("by hand")
+        val failed = finished.add(edited(v1), proof(v1, "c1" to true, "c2" to false))
+        assertEquals(Next.Stop(EDIT_FAILED), nextStep(failed, solo))
+        assertEquals(Next.Prove(v1.hash, "a", null), nextStep(finished.add(edited(v1)), solo), "not before it was tested")
+        assertIs<Next.StartRace>(nextStep(ready.add(built(v0), proof(v0, "c1" to true, "c2" to false)), solo), "a crew version still gets its race")
+    }
+
+    @Test fun `try again after a failed edit starts a race`() {
+        val v1 = app("by hand")
+        val stopped = finished.add(edited(v1), proof(v1, "c1" to true, "c2" to false), JobEvent.Stopped(EDIT_FAILED))
+        assertTrue(stopped.handmade)
+        val again = stopped.add(stopped.requests.last())
+        assertFalse(again.handmade); assertEquals(v1.hash, again.current)
+        val tested = again.add(proof(v1, "c1" to true, "c2" to false))
+        val race = assertIs<Next.StartRace>(nextStep(tested, solo))
+        assertEquals(v1.hash, race.from, "the crew fixes the edited version")
+    }
+
+    @Test fun `editProblem names what is wrong with a bundle`() {
+        assertNull(editProblem(app("fine")))
+        assertNotNull(editProblem(app("x".repeat(201_000))), "201 KB")
+        assertNotNull(editProblem(AppBundle(mapOf("app.js" to "1"))), "no index.html")
     }
 
     @Test fun `a real v0_1_0 log still decodes and folds as it did`() {

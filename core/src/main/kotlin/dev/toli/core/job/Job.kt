@@ -111,6 +111,8 @@ sealed interface JobEvent {
     @Serializable @SerialName("stopped") data class Stopped(val why: String) : JobEvent
     /** A wish for how the app looks. It touches no code, proof or phase, so it may come at any time, also after the end. */
     @Serializable @SerialName("styled") data class Styled(val theme: Theme, val by: NodeId) : JobEvent
+    /** A hand edit, or a restore of an older version, as a new current version. The crew tests it and never rewrites it. [version] is [bundle]'s hash. */
+    @Serializable @SerialName("edited") data class Edited(val version: Hash, val bundle: AppBundle, val by: NodeId, val note: String) : JobEvent
 }
 
 @Serializable

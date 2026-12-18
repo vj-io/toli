@@ -2,6 +2,7 @@ package dev.toli.core.crew
 
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
+import dev.toli.core.job.EDIT_FAILED
 import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobPhase
 import dev.toli.core.job.JobView
@@ -587,6 +588,69 @@ class CrewTest {
         assertEquals(JobPhase.DONE, a.view(job).phase)
         assertTrue(b.driver.loaded.last().files["toli.css"]!!.contains("#be123c"), "the phone showing the app changed its look")
         rig.checkLogs("a", "b")
+    }
+
+    private fun edited(a: Rig.Phone, job: String, js: String) = AppBundle(a.view(job).bundle!!.files + ("app.js" to js))
+
+    @Test fun `lead refuses an edit while the job runs`() = runTest {
+        val rig = pair(ScriptModel("ma", msPerPiece = 200, answer = script())); val a = rig.phones.getValue("a")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        a.engine.edit(job, AppBundle(mapOf("index.html" to "<html>mine</html>")), "By hand")
+        rig.until("the refusal is shown") { a.state.waiting[job]?.contains("This could not be saved") == true }
+        assertTrue(a.events(job).none { it is JobEvent.Edited }, "nothing was written")
+        rig.done(job, "a", "b")
+        assertTrue(a.events(job).none { it is JobEvent.Edited })
+    }
+
+    @Test fun `restoring the current version adds nothing`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val view = a.view(job); val before = a.log(job).size
+        a.engine.edit(job, view.bundle!!, "Restored version 1")
+        b.engine.edit(job, view.bundle!!, "Restored version 1")
+        delay(120_000)
+        assertEquals(before, a.log(job).size)
+        assertEquals(before, b.log(job).size)
+    }
+
+    @Test fun `an edit on a finished job is tested and becomes the app`() = runTest {
+        val model = ScriptModel("ma", answer = script())
+        val rig = pair(model); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val first = a.view(job).current!!; val asked = model.asked.size
+        val mine = edited(a, job, "good()\n// mine")
+        b.engine.edit(job, mine, "By hand")
+        rig.until("tested and done again") { a.view(job).let { it.current == mine.hash && it.done == mine.hash } }
+        assertEquals(1, a.events(job).count { it is JobEvent.Edited })
+        assertEquals(asked, model.asked.size, "the crew wrote nothing")
+        assertTrue(a.view(job).proofs.any { it.version == mine.hash && it.pass })
+        assertTrue(a.view(job).versions.containsKey(first))
+        // Restoring the first version is one more entry that is tested again.
+        b.engine.edit(job, a.view(job).versions.getValue(first), "Restored version 1")
+        rig.until("the old version is current again") { a.view(job).let { it.current == first && it.done == first } }
+        assertEquals(2, a.events(job).count { it is JobEvent.Edited })
+        rig.checkLogs("a", "b")
+    }
+
+    @Test fun `an edit that fails stops without a fix, and try again fixes it`() = runTest {
+        val model = ScriptModel("ma", answer = script(fix = { patch("good() // broken:total", "good()") }))
+        val rig = pair(model); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val asked = model.asked.size
+        val bad = edited(a, job, "good() // broken:total")
+        b.engine.edit(job, bad, "By hand")
+        rig.until("stopped") { a.view(job).stopped == EDIT_FAILED }
+        assertEquals(bad.hash, a.view(job).current)
+        assertEquals(asked, model.asked.size, "no fix was written for a hand edit")
+        assertEquals(0, a.events(job).count { it is JobEvent.RaceStarted })
+        b.engine.retry(job)
+        rig.until("the crew fixes it") { a.view(job).done != null }
+        assertTrue(a.events(job).any { it is JobEvent.RaceStarted })
+        assertFalse(a.view(job).handmade)
     }
 
     @Test fun `two phones that finished the same job apart agree again`() = runTest {

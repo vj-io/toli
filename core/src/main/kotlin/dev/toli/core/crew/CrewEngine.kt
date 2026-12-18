@@ -33,6 +33,7 @@ import dev.toli.core.job.bestOf
 import dev.toli.core.job.extend
 import dev.toli.core.job.genesis
 import dev.toli.core.job.nextStep
+import dev.toli.core.job.EDIT_WHILE_RUNNING
 import dev.toli.core.job.styled
 import dev.toli.core.job.problem
 import dev.toli.core.job.refuses
@@ -199,6 +200,11 @@ class CrewEngine(
     /** Asks for another look. It never interrupts or restarts work; the phone showing the app changes at once. */
     fun style(job: String, theme: Theme) = propose(job, JobEvent.Styled(theme.safe(), self))
 
+    /** Makes [bundle] the current version of a finished app, for a hand edit or a restore. The crew tests it and leaves it as it is. The current version changes nothing. */
+    fun edit(job: String, bundle: AppBundle, note: String) {
+        scope.launch { views[job]?.takeIf { it.current != bundle.hash }?.let { want(job, JobEvent.Edited(bundle.hash, bundle, self, note.take(500))) } }
+    }
+
     /** The job as it was after its first [step] log entries, for dragging back through it. */
     fun viewAt(job: String, step: Int): JobView? = state.value.jobs[job]?.let { it.log.take(step.coerceAtLeast(0)).fold(JobView(job)) { v, e -> v + e } }
 
@@ -256,6 +262,10 @@ class CrewEngine(
             is JobEvent.Stopped -> if (again.remove(wish.job)) return interrupt(wish.job)
             is JobEvent.Pinned -> if (views.values.all { it.over }) raise(term + 1) // Work in progress outranks an idle phone that joins later.
             is JobEvent.Disputed -> {}
+            is JobEvent.Edited -> {
+                if (event.version == view?.current) return // Nothing changes.
+                if (view == null || !view.over || !view.checksReady || !view.built) { unstored[wish.job] = "This could not be saved: $EDIT_WHILE_RUNNING"; publish(); return }
+            }
             is JobEvent.Styled -> {} // Only the stage is shown again; no work is interrupted.
             else -> return
         }
@@ -275,6 +285,7 @@ class CrewEngine(
                 is JobEvent.Stopped -> it is JobEvent.Stopped || it is JobEvent.Done || it is JobEvent.Pinned
                 is JobEvent.Pinned -> it is JobEvent.Pinned && it.hash == w.hash
                 is JobEvent.Disputed -> it is JobEvent.Disputed && it.checkId == w.checkId
+                is JobEvent.Edited -> it is JobEvent.Edited && it.version == w.version
                 else -> false
             }
         }

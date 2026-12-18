@@ -27,6 +27,9 @@ fun AppBundle.problem(): String? = when {
     else -> null
 }
 
+/** Null when [bundle] may be sent as an edit: at most 200 KB, and it has `index.html`. */
+fun editProblem(bundle: AppBundle): String? = bundle.problem()
+
 /**
  * The only gate into a job log. Entries written here and entries received from other phones both pass it.
  * Null means [e] may follow; otherwise the reason it may not.
@@ -52,6 +55,7 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
         is JobEvent.Disputed -> done == null || live.size > 1 // A finished app keeps one check at least; it is tested again.
         is JobEvent.Done -> done == null
         is JobEvent.Styled -> true
+        is JobEvent.Edited -> true // Refused below unless the job has ended.
         is JobEvent.Proved -> ev.proof.version == current && ev.proof.results.map { it.checkId }.toSet() == live.map { it.id }.toSet() // tested again
         else -> false
     }
@@ -86,6 +90,12 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
         is JobEvent.Disputed -> unless(live.any { it.id == ev.checkId }, "no such check")
         is JobEvent.LeadChanged -> unless(author == ev.to || author == ev.from, "only a Lead changes the Lead")
         is JobEvent.Done -> unless(isProven(ev.version), "no proof covers this version")
+        is JobEvent.Edited -> when {
+            !over || !checksReady || !built -> "an edit needs a finished app"
+            ev.version != ev.bundle.hash -> "the version does not match the files"
+            ev.note.length > 2_000 -> "the entry is too large"
+            else -> editProblem(ev.bundle)
+        }
         is JobEvent.Stopped, is JobEvent.Styled -> null
     }
 }
