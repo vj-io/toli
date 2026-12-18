@@ -29,7 +29,7 @@ class TranslatedTest {
         // Doing.text: the screens have their own words for each
         "Writing the checks", "Writing the app", "Showing the app", "Testing the app", "Trying a fix", "Not reachable",
         // why another phone leads: in the log, on no screen
-        "◌ left", "◌ stopped answering", "◌ is not here", "◌ has a model", "◌ is hot or low on battery", "A phone",
+        "◌ left", "◌ stopped answering", "◌ is not here", "◌ has a model", "◌ is hot", "◌ is low on battery", "◌ has a cloud model", "A phone",
         // a mistake in our own code, or text for a model or another computer
         "The request is empty", "only the Lead appends", "Message text of ◌ bytes is over the limit", "Blob of ◌ bytes is over the limit", "Hello without a session", "No answer from ◌ within ◌ ms",
         "Bearer ◌", "text/event-stream, application/json", "model address must be https", "cannot move the model into place", "cannot save spend total",

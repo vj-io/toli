@@ -8,8 +8,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-private fun phone(id: String, ram: Int = 8_000, brain: String? = "m", local: Boolean = false, battery: Int = 80, charging: Boolean = false, thermal: Int = 0, foreground: Boolean = true) =
-    NodeStatus(id, "Phone $id", "X", ram, ram / 2, battery, charging, thermal, brain = brain, brainIsLocal = local, foreground = foreground)
+private fun phone(id: String, ram: Int = 8_000, brain: String? = "m", local: Boolean = false, battery: Int = 80, charging: Boolean = false, thermal: Int = 0, foreground: Boolean = true, headroom: Float? = null) =
+    NodeStatus(id, "Phone $id", "X", ram, ram / 2, battery, charging, thermal, headroom, brain = brain, brainIsLocal = local, foreground = foreground)
 
 class RolesTest {
     private class Row(val name: String, val now: List<NodeStatus>, val before: Map<String, List<Role>>, val want: Map<String, List<Role>>)
@@ -41,6 +41,11 @@ class RolesTest {
         Row("a second phone in the background does not test while the Lead is in front", listOf(phone("a", 12_000), phone("b", 8_000, foreground = false)), emptyMap(), mapOf("a" to listOf(LEAD, STAGE, PROVER), "b" to listOf(HELPER))),
         Row("with the Lead in the background too, the second phone still tests", listOf(phone("a", 12_000, foreground = false), phone("b", 8_000, foreground = false)), emptyMap(), mapOf("a" to listOf(LEAD), "b" to listOf(STAGE, PROVER))),
         Row("the Prover left", listOf(phone("a"), phone("c")), abc, mapOf("a" to listOf(LEAD), "c" to listOf(STAGE, PROVER))),
+        Row("a Lead that will soon be hot hands over", listOf(phone("a", headroom = 0.95f), phone("b")), ab, mapOf("a" to listOf(STAGE, PROVER), "b" to listOf(LEAD))),
+        Row("a Lead with room below the limit stays", listOf(phone("a", headroom = 0.85f), phone("b")), ab, ab),
+        Row("a phone that will soon be hot does not lead a new crew", listOf(phone("a", 16_000, headroom = 0.95f), phone("b", 6_000)), emptyMap(), mapOf("a" to listOf(STAGE, PROVER), "b" to listOf(LEAD))),
+        Row("a phone that cooled a little does not win the lead back", listOf(phone("a", headroom = 0.8f), phone("b", thermal = 3)), mapOf("a" to listOf(STAGE, PROVER), "b" to listOf(LEAD)), mapOf("a" to listOf(STAGE, PROVER), "b" to listOf(LEAD))),
+        Row("a phone that cooled well wins the lead back", listOf(phone("a", headroom = 0.6f), phone("b", thermal = 3)), mapOf("a" to listOf(STAGE, PROVER), "b" to listOf(LEAD)), ab),
     )
 
     @Test fun table() = rows.forEach { assertEquals(it.want, assignRoles(it.now, it.before), it.name) }
@@ -51,6 +56,19 @@ class RolesTest {
         val seen = HashSet<Map<String, List<Role>>>()
         for (heat in listOf(2, 3, 2, 3, 2, 3, 2, 3)) {
             roles = assignRoles(listOf(phone("a", 12_000, thermal = heat), phone("b", 8_000, thermal = heat), phone("c", 6_000)), roles)
+            leads += roles.entries.first { LEAD in it.value }.key
+            seen += roles
+        }
+        assertEquals(listOf("a") + List(7) { "c" }, leads)
+        assertTrue(seen.size <= 2, "roles moved ${seen.size - 1} times")
+    }
+
+    @Test fun `roles do not swing when the forecast hovers at the limit`() {
+        var roles = assignRoles(listOf(phone("a", 12_000), phone("b", 8_000), phone("c", 6_000)))
+        val leads = ArrayList<String>()
+        val seen = HashSet<Map<String, List<Role>>>()
+        for (h in listOf(0.85f, 0.95f, 0.85f, 0.95f, 0.85f, 0.95f, 0.85f, 0.95f)) {
+            roles = assignRoles(listOf(phone("a", 12_000, headroom = h), phone("b", 8_000, headroom = h), phone("c", 6_000)), roles)
             leads += roles.entries.first { LEAD in it.value }.key
             seen += roles
         }

@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
@@ -36,6 +37,7 @@ import dev.toli.crew.link.LinkFailed
 import dev.toli.crew.link.LinkService
 import dev.toli.crew.link.LinkStore
 import dev.toli.crew.model.Brains
+import dev.toli.crew.model.LocalModel
 import dev.toli.crew.runtime.RunActivity
 import dev.toli.crew.runtime.WebAppDriver
 import dev.toli.crew.runtime.exportHtml
@@ -44,6 +46,8 @@ import dev.toli.crew.runtime.picture
 import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.CrewUiState
 import dev.toli.crew.ui.Ink
+import dev.toli.crew.ui.MeterUi
+import dev.toli.crew.ui.meterOf
 import dev.toli.crew.ui.PairingUi
 import dev.toli.crew.ui.addCheckRequest
 import dev.toli.crew.ui.cleanRules
@@ -58,6 +62,7 @@ import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -67,6 +72,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -99,9 +105,13 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     val driver = WebAppDriver(app)
     val brains: Brains = Brains(app, scope, busy = { jobRunning() }) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
     private val started = System.currentTimeMillis() - SystemClock.elapsedRealtime() // A correction of the phone's clock must not make other phones look gone.
+    /** Debug builds: a long press on the meter makes this phone say it is hot, so the Lead role can be filmed moving without heating a phone. */
+    @Volatile private var hotByHand = false
+    fun toggleHot() { hotByHand = BuildConfig.DEBUG && !hotByHand }
+    private fun status() = device.status(link.self, null, false, foreground()).let { if (hotByHand) it.copy(thermal = maxOf(it.thermal, PowerManager.THERMAL_STATUS_SEVERE)) else it }
     private val engine = CrewEngine(
         link.self, if (BuildConfig.DEBUG) Traced(link) else link, FileLogStore(jobsFolder(app)), driver, { brains.client },
-        { device.status(link.self, null, false, foreground()) }, { started + SystemClock.elapsedRealtime() }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        ::status, { started + SystemClock.elapsedRealtime() }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
         reach = { node -> connector.members().firstOrNull { it.node == node } },
     )
 
@@ -114,6 +124,15 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val words = Words(app)
     val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state) { e, l, b, v -> crewUi(e, l, b, v, words) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, CrewUiState(link.self, device.name))
+
+    /** For the phone meter: one sample a second, off the main thread, only while a screen collects it. Battery and heat are what this phone last told the crew. */
+    val meter: Flow<MeterUi> = flow {
+        while (true) {
+            val model = brains.client
+            emit(meterOf(engine.state.value.phones.firstOrNull()?.status, device.batteryTempC(), device.rssKb(), model, (model as? LocalModel)?.stats?.value))
+            delay(1_000)
+        }
+    }.flowOn(Dispatchers.Default)
 
     private var asked: PairRequest? = null
     private var pairing: Job? = null

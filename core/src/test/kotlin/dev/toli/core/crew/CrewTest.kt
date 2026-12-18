@@ -111,6 +111,7 @@ class CrewTest {
         assertEquals("b", a.state.lead)
         assertEquals(0, slow.finished, "the slow step was given up")
         assertEquals("b", a.view(job).log.map { it.event }.all<JobEvent.LeadChanged>().single().to)
+        assertEquals("Phone b has a cloud model", a.events(job).all<JobEvent.LeadChanged>().single().why, "nobody is hot here")
         rig.checkLogs("a", "b")
     }
 
@@ -347,6 +348,18 @@ class CrewTest {
         assertEquals("b", a.state.lead)
         assertEquals(1, a.model!!.asked.count { it.kind == Ask.BUILD })
         assertEquals("a", b.view(job).proofs.single().by)
+        assertEquals("Phone a is hot", events.all<JobEvent.LeadChanged>().single().why)
+        rig.checkLogs("a", "b")
+    }
+
+    @Test fun `a Lead that will soon be hot hands over between two steps too`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        a.headroom = 0.95f
+        rig.done(job, "a", "b")
+        assertEquals("b", a.state.lead)
+        assertEquals("Phone a is hot", a.events(job).all<JobEvent.LeadChanged>().single().why)
         rig.checkLogs("a", "b")
     }
 

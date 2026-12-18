@@ -168,8 +168,12 @@ class CrewEngine(
     private val screen = Mutex()
     private var showJob: Job? = null
     private var showing: Shown? = null
+    /** The code on screen. Set to null when the step ends, which also drops a late [codeLater]. */
     private var code: LiveCode? = null
+        set(value) { field = value; if (value == null) codeLater = codeLater?.let { it.cancel(); null } }
     private var codeAt = 0L
+    private var codeNext: LiveCode? = null
+    private var codeLater: Job? = null
     private val partial = HashMap<Hash, Pair<NodeId, List<CheckResult>>>()
     /** Versions this phone is testing or has sent out for testing. */
     private val proving = HashSet<Hash>()
@@ -616,7 +620,13 @@ class CrewEngine(
         members = here().keys.mapNotNull(reach)
         val to = next.entries.first { Role.LEAD in it.value }.key
         if (to == self) { roles = next; return }
-        val why = if (myModel() == null) "${nameOf(to)} has a model" else "${nameOf(self)} is hot or low on battery"
+        val me = statuses.getValue(self)
+        val why = when { // Board.kt reads the two endings that mean this phone was tired.
+            myModel() == null -> "${nameOf(to)} has a model"
+            me.hot -> "${nameOf(self)} is hot"
+            me.lowBattery -> "${nameOf(self)} is low on battery"
+            else -> "${nameOf(to)} has a cloud model"
+        }
         for (v in views.values.filterNot { it.over }) attempt { append(v.id, JobEvent.LeadChanged(self, to, why)) }
         val handover = CrewMsg.Roster(term + 1, to, members, next)
         sessions().forEach { post(it, handover) }
@@ -868,10 +878,18 @@ class CrewEngine(
         }
     }
 
+    /** Every change of the code redraws the screens, so it changes at most every [CODE_MS]; a pause in the writing still shows the newest piece. */
     private fun writing(job: String, reply: ReplyReader) {
-        if (reply.file == null || clock() - codeAt < 60) return
+        if (reply.file == null) return
+        codeNext = LiveCode(job, reply.file.orEmpty(), reply.tail())
+        if (codeLater != null) return
+        val wait = codeAt + CODE_MS - clock()
+        if (wait <= 0) showCode() else codeLater = scope.launch { delay(wait); codeLater = null; showCode() }
+    }
+
+    private fun showCode() {
         codeAt = clock()
-        code = LiveCode(job, reply.file.orEmpty(), reply.tail())
+        code = codeNext
         publish()
     }
 
@@ -1065,6 +1083,8 @@ class CrewEngine(
         const val WISH_MS = 60_000L
         const val MAX_TRIES = 3
         const val MAX_LENT = 2
+        /** At most 4 changes of the code on screen a second. 60 ms (16 a second) made the screens redraw the whole crew that often. */
+        const val CODE_MS = 250L
         /** Characters in one borrowed question. The largest app, a reply about as long and the instructions fit with room to spare. */
         const val MAX_THINK = 4 * MAX_BUNDLE_BYTES
         const val MAX_BLOB = 4_000_000

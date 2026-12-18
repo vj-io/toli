@@ -2,11 +2,23 @@ package dev.toli.core.crew
 
 import dev.toli.core.NodeId
 
+/**
+ * [NodeStatus.headroom] is Android's forecast for 10 s ahead, where 1.0 is severe throttling (thermal status 3). A Lead step runs for
+ * minutes and roles move only between steps, so a phone counts as hot a little before 1.0. Not yet measured on the contest phones.
+ */
+private const val HOT_HEADROOM = 0.9f
+/** Well clear of [HOT_HEADROOM], as status 1 is well clear of 3: a phone that cooled only a little does not win a role back. */
+private const val COOL_HEADROOM = 0.7f
+
+/** Severe throttling now, or forecast within 10 s. No forecast says nothing. */
+val NodeStatus.hot: Boolean get() = thermal >= 3 || (headroom ?: 0f) >= HOT_HEADROOM
+val NodeStatus.lowBattery: Boolean get() = batteryPct < 15 && !charging
+
 /** Too hot or too empty for heavy work. */
-val NodeStatus.tired: Boolean get() = thermal >= 3 || (batteryPct < 15 && !charging)
+val NodeStatus.tired: Boolean get() = hot || lowBattery
 
 /** Clearly recovered. A phone that lost a role must get here to win it back, so roles do not swing at the limit. */
-private val NodeStatus.fresh get() = thermal <= 1 && (batteryPct >= 20 || charging)
+private val NodeStatus.fresh get() = thermal <= 1 && (headroom ?: 0f) <= COOL_HEADROOM && (batteryPct >= 20 || charging)
 
 private val leadOrder = compareBy<NodeStatus>(
     { it.brain != null }, { !it.tired }, { it.brain != null && !it.brainIsLocal }, { it.ramMb }, { it.node },

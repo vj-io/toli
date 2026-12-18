@@ -387,4 +387,12 @@
     <string name="rules_label">आपके नियम</string>
     <string name="rules_hint">हर ऐप को क्या मानना चाहिए</string>
     <string name="rules_count">%1$d/%2$d</string>
+    <!-- Phone meter and why the Lead role moved (builder meter) -->
+    <string name="meter_memory">मेमोरी %1$d\u00A0MB</string>
+    <string name="meter_cpu">मॉडल CPU पर</string>
+    <string name="meter_gpu">मॉडल GPU पर</string>
+    <string name="meter_cloud">मॉडल क्लाउड में</string>
+    <string name="meter_speed">हर सेकंड %1$s टोकन</string>
+    <string name="lead_hot">%1$s गर्म है, इसलिए अब %2$s कोड लिखता है।</string>
+    <string name="lead_low">%1$s की बैटरी कम है, इसलिए अब %2$s कोड लिखता है।</string>
 </resources>

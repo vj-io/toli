@@ -24,6 +24,7 @@ import dev.toli.crew.link.KeepScreenOn
 import dev.toli.crew.link.QrScanner
 import dev.toli.crew.link.rememberLinkPermission
 import dev.toli.crew.ui.CrewActions
+import dev.toli.crew.ui.PhoneMeter
 import dev.toli.crew.ui.Question
 import dev.toli.crew.ui.ToliApp
 import dev.toli.crew.ui.ended
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
                 state, actions,
                 stage = { m -> AndroidView({ toli.driver.view.apply { (parent as? ViewGroup)?.removeView(this) } }, m) },
                 shot = toli::shot, scanner = { m -> QrScanner(m, toli::joinWith) }, localModelMb = toli.brains.localMb,
+                meter = { m -> val now by toli.meter.collectAsStateWithLifecycle(null); PhoneMeter(now, m, toli::toggleHot.takeIf { BuildConfig.DEBUG }) },
             )
             // The link may come from any web page or message, so the owner decides.
             invite?.let { text ->
