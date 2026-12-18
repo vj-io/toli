@@ -124,8 +124,9 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private fun client(): GitHub? = api ?: github.token().takeIf { it.isNotEmpty() }?.let(::GitHub)?.also { api = it }
     private val sync = GitHubSync(engine.state, engine::pushed, ::client, foreground)
     private val linker = Linker(engine.state, engine::link)
-    private val publisher = Publisher(engine.state, engine::published)
+    private val publisher = Publisher(engine.state, { api }, engine::published)
     private var syncing: Job? = null
+    private var publishing: Job? = null
     private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules, github = GitHubUi(login = github.login(), deviceFlow = BuildConfig.GITHUB_CLIENT_ID.isNotEmpty())))
     private val words = Words(app)
     val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state) { e, l, b, v -> crewUi(e, l, b, v, words) }
@@ -247,6 +248,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
 
     override fun githubSignOut() {
         api = null
+        publishing?.cancel() // Publisher also stops once [api] is not its client
         linker.forget()
         github.clear()
         local.update { it.copy(github = signedOut()) }
@@ -284,25 +286,16 @@ class Controller(private val app: Application, private val foreground: () -> Boo
 
     override fun unlinkGitHub() = onJob(engine::unlink)
 
-    /** Called after the person's yes. A private repository GitHub serves no page from is made public only after a second yes (Ruling G5). */
-    override fun publishGitHub() = onJob { publish(it, makePublic = false) }
-
-    override fun answerGitHubPublic(yes: Boolean) {
-        val id = local.value.github.askPublic
-        githubUi { it.copy(askPublic = "") }
-        if (yes && id.isNotEmpty()) publish(id, makePublic = true)
-    }
-
-    /** A tap while GitHub answers does nothing. The address shows once the Lead appends the Published. */
-    private fun publish(id: String, makePublic: Boolean) {
-        if (local.value.github.waiting) return
+    /** Called after the person's yes. A tap while GitHub answers does nothing. The address shows once the Lead appends the Published. */
+    override fun publishGitHub() = onJob { id ->
+        if (local.value.github.waiting) return@onJob
         githubUi { it.copy(waiting = true, problem = "") }
-        scope.launch {
+        publishing = scope.launch {
             try {
-                val client = withContext(Dispatchers.IO) { client() } ?: return@launch
-                when (publisher.publish(client, id, makePublic)) {
-                    Publish.Private -> githubUi { it.copy(askPublic = id) }
+                withContext(Dispatchers.IO) { client() } ?: return@launch // reads the token once; Publisher then follows [api]
+                when (val out = publisher.publish(id)) {
                     Publish.NotBuilt -> notice(app.getString(R.string.github_page_building))
+                    is Publish.Refused -> notice(app.getString(R.string.github_publish_refused, app.resources.said(out.words))) // GitHub's own words (Ruling G33)
                     Publish.Done, Publish.Stopped -> Unit
                 }
             } catch (e: CancellationException) {

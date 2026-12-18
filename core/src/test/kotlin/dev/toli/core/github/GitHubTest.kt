@@ -200,13 +200,6 @@ class GitHubTest {
         assertEquals("/", s["path"]!!.jsonPrimitive.content)
     }
 
-    // No answer to making a repository public is recorded (it needs the owner's OK); GitHub answers it with the repository, the shape of 01.
-    @Test fun setPublicSendsPrivateFalseToTheRepository() = fake("POST /repos/$REPO" to "01-create-repo").use { f ->
-        runBlocking { f.gh.setPublic(REPO) }
-        assertEquals(listOf("POST /repos/$REPO"), f.calls)
-        assertEquals("false", obj(f.server.requests.single().body)["private"]!!.jsonPrimitive.content)
-    }
-
     @Test fun pagesNotEnabledIsNotFound() = fake("GET /repos/$REPO/pages" to "32-get-pages-off").use { f ->
         assertFailsWith<GitHubError.NotFound> { runBlocking { f.gh.pages(REPO) } }
         Unit

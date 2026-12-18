@@ -25,6 +25,10 @@ import dev.toli.core.job.UiId
 import dev.toli.core.job.genesis
 import dev.toli.core.job.history
 import dev.toli.core.sha256
+import dev.toli.crew.Local
+import dev.toli.crew.crewUi
+import dev.toli.crew.ui.BrainUi
+import dev.toli.crew.ui.VoiceUi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +49,7 @@ private const val J = "j1"
 private const val FULL = "octo/counter"
 private const val NOT_TAKEN = "GitHub has changes Toli does not take yet"
 private const val GONE = "GitHub cannot find this repository. If it was deleted, unlink the app and link it again."
-private const val REFUSED = "GitHub refused this token for the repository. It needs the Contents and Commit statuses permissions; sign in again with them."
+private const val REFUSED = "GitHub refused this token for the repository. It needs the Administration, Contents, Commit statuses and Pages permissions; sign in again with them."
 private const val K = "j2"
 private const val OTHER = "octo/timer"
 private const val PAGE = "https://octo.github.io/counter/"
@@ -126,19 +130,13 @@ private class Repo(private val time: Time, val root: String = "0".repeat(40)) : 
     }
     override suspend fun status(full: String, sha: String, state: String, description: String) { call("status"); statuses += "$sha $state $description" }
 
-    var private = true
-    /** Whether this account serves Pages from a private repository (the owner's account does). */
-    var pagesFromPrivate = true
     var pagesOn = false
     /** The build status of each Pages read in turn; the last one repeats. */
     var builds: List<String?> = listOf("built")
     private var reads = 0
-    override suspend fun setPublic(full: String) { call("setPublic"); private = false }
     override suspend fun enablePages(full: String): String {
         call("enablePages")
         if (pagesOn) throw GitHubError.Conflict()
-        // No answer to this refusal is recorded (the owner's account allows private Pages); a 422 is assumed.
-        if (private && !pagesFromPrivate) throw GitHubError.Invalid("refused: the repository is private")
         pagesOn = true
         return PAGE
     }
@@ -159,7 +157,6 @@ private class Hub(private val repos: Map<String, Repo>) : GitHubApi {
     override suspend fun write(full: String, branch: String, parent: String, files: Map<String, String>, message: String, newBranch: Boolean) =
         repos.getValue(full).write(full, branch, parent, files, message, newBranch)
     override suspend fun status(full: String, sha: String, state: String, description: String) = repos.getValue(full).status(full, sha, state, description)
-    override suspend fun setPublic(full: String) = error("not used")
     override suspend fun enablePages(full: String): String = error("not used")
     override suspend fun pages(full: String): Pages = error("not used")
 }
@@ -205,7 +202,7 @@ private fun five(base: String, done: Boolean = true, by: String = SELF, id: Stri
 ) + listOfNotNull(if (done) JobEvent.Done(apps[4].hash) else null, if (linked) JobEvent.Linked(full, by, base) else null)).fold(JobView(id)) { v, e -> v + e }
 
 /** [five] with rows 1 to [upTo] on GitHub. */
-private fun onGitHub(base: String, upTo: Int = 5): JobView = five(base).let { v -> v.history().take(upTo).fold(v) { w, r -> w + JobEvent.Pushed(r.n, r.version, "%040x".format(r.n)) } }
+private fun onGitHub(base: String, upTo: Int = 5, by: String = SELF): JobView = five(base, by = by).let { v -> v.history().take(upTo).fold(v) { w, r -> w + JobEvent.Pushed(r.n, r.version, "%040x".format(r.n)) } }
 
 class GitHubSyncTest {
     private val time = Time()
@@ -752,11 +749,14 @@ class GitHubSyncTest {
         assertEquals(listOf("octo/counter", "octo/counter", "octo/counter-2"), sent)
     }
 
+    /** This phone's client while it publishes; null once signed out. */
+    private var signedIn: GitHubApi? = repo
+
     /** Publishes job [J] for [ms] of virtual time: what it came to, or null while it still runs. */
-    private fun publish(crew: Crew, makePublic: Boolean = false, ms: Long = 600_000, during: suspend () -> Unit = {}): Result<Publish>? {
+    private fun publish(crew: Crew, ms: Long = 600_000, during: suspend () -> Unit = {}): Result<Publish>? {
         var out: Result<Publish>? = null
         runBlocking {
-            val job = launch { out = runCatching { Publisher(crew.state, { job, url -> published += "$job $url" }, time::wait).publish(repo, J, makePublic) } }
+            val job = launch { out = runCatching { Publisher(crew.state, { signedIn }, { job, url -> published += "$job $url" }, time::wait).publish(J) } }
             during()
             time.pass(ms)
             job.cancel()
@@ -765,6 +765,8 @@ class GitHubSyncTest {
     }
     private val published = ArrayList<String>()
     private fun pageReads(from: Long) = repo.calls.filter { it.second == "pages" }.map { it.first - from }
+    /** A sixth version, edited by hand and on GitHub, that no test has proved yet. */
+    private fun Crew.editedAndPushed() { add(JobEvent.Edited(apps[5].hash, apps[5], "a", "edit 6")); add(JobEvent.Pushed(6, apps[5].hash, "%040x".format(6))) }
 
     @Test(timeout = 20_000) fun aProvedJobIsPublishedFromItsPrivateRepositoryOnceGitHubHasBuiltThePage() {
         val start = time.now
@@ -773,7 +775,6 @@ class GitHubSyncTest {
         assertEquals(listOf("$J $PAGE"), published)
         assertEquals(listOf("enablePages", "pages", "pages", "pages"), repo.calls.map { it.second })
         assertEquals("read at once, then every ten seconds", listOf(0L, 10_000L, 20_000L), pageReads(start))
-        assertTrue("the code stays private", repo.private)
     }
 
     @Test(timeout = 20_000) fun aPageBuiltAtThreeMinutesIsStillPublished() {
@@ -792,34 +793,11 @@ class GitHubSyncTest {
         assertEquals("the last read is at three minutes", (0..18).map { it * 10_000L }, pageReads(start))
     }
 
-    @Test(timeout = 20_000) fun aPrivateRepositoryGitHubWillNotServeIsNotMadePublicWithoutAYes() {
-        repo.pagesFromPrivate = false
-        assertEquals(Publish.Private, publish(Crew(onGitHub(repo.root)))?.getOrThrow())
+    @Test(timeout = 20_000) fun aRefusalToTurnPagesOnEndsWithGitHubsOwnWordsAndSendsNothingMore() {
+        repo.fail = { if (it == "enablePages") GitHubError.Invalid("refused by GitHub") else null }
+        assertEquals(Publish.Refused("refused by GitHub"), publish(Crew(onGitHub(repo.root)))?.getOrThrow())
         assertEquals(listOf("enablePages"), repo.calls.map { it.second })
-        assertTrue(repo.private)
         assertEquals(emptyList<String>(), published)
-    }
-
-    @Test(timeout = 20_000) fun withAYesTheRepositoryIsMadePublicOnlyAfterGitHubRefusesItAgain() {
-        repo.pagesFromPrivate = false
-        assertEquals(Publish.Done, publish(Crew(onGitHub(repo.root)), makePublic = true)?.getOrThrow())
-        assertEquals(listOf("enablePages", "setPublic", "enablePages", "pages"), repo.calls.map { it.second })
-        assertFalse(repo.private)
-        assertEquals(listOf("$J $PAGE"), published)
-    }
-
-    @Test(timeout = 20_000) fun aRefusalAfterTheYesIsGitHubsAnswerNotAnotherQuestion() {
-        repo.fail = { if (it == "enablePages") GitHubError.Invalid("refused") else null }
-        val e = publish(Crew(onGitHub(repo.root)), makePublic = true)?.exceptionOrNull()
-        assertTrue("$e", e is GitHubError.Invalid)
-        assertEquals(listOf("enablePages", "setPublic", "enablePages"), repo.calls.map { it.second })
-        assertEquals(emptyList<String>(), published)
-    }
-
-    @Test(timeout = 20_000) fun aYesWhereGitHubServesThePrivateRepositoryKeepsItPrivate() {
-        assertEquals(Publish.Done, publish(Crew(onGitHub(repo.root)), makePublic = true)?.getOrThrow())
-        assertEquals(listOf("enablePages", "pages"), repo.calls.map { it.second })
-        assertTrue(repo.private)
     }
 
     @Test(timeout = 20_000) fun pagesThatAreOnAlreadyAreReadAndPublished() {
@@ -829,11 +807,83 @@ class GitHubSyncTest {
         assertEquals(listOf("$J $PAGE"), published)
     }
 
-    @Test(timeout = 20_000) fun aForbiddenPagesCallIsGitHubsAnswerAndNeverAsksToMakeTheCodePublic() {
+    @Test(timeout = 20_000) fun aForbiddenPagesCallIsARefusalWithGitHubsOwnWords() {
         repo.fail = { if (it == "enablePages") GitHubError.Failed(403, "Resource not accessible by personal access token") else null } // a token without the Pages permission
-        val e = publish(Crew(onGitHub(repo.root)))?.exceptionOrNull()
-        assertTrue("$e", e is GitHubError.Failed)
+        assertEquals(Publish.Refused("Resource not accessible by personal access token"), publish(Crew(onGitHub(repo.root)))?.getOrThrow())
         assertEquals(listOf("enablePages"), repo.calls.map { it.second })
+    }
+
+    @Test(timeout = 20_000) fun anUnlinkWhileGitHubTurnsPagesOnSendsNothingMore() {
+        val crew = Crew(onGitHub(repo.root))
+        repo.fail = { if (it == "enablePages") crew.add(JobEvent.Unlinked(SELF)); null }
+        assertEquals(Publish.Stopped, publish(crew)?.getOrThrow())
+        assertEquals(listOf("enablePages"), repo.calls.map { it.second })
+        assertEquals(emptyList<String>(), published)
+    }
+
+    @Test(timeout = 20_000) fun aNewerVersionNotProvedYetStopsThePublishWhileGitHubBuilds() {
+        repo.builds = listOf("building", "built")
+        val crew = Crew(onGitHub(repo.root))
+        assertEquals(Publish.Stopped, publish(crew, during = { time.pass(5_000); crew.editedAndPushed() })?.getOrThrow())
+        assertEquals(listOf("enablePages", "pages"), repo.calls.map { it.second })
+        assertEquals(emptyList<String>(), published)
+    }
+
+    @Test(timeout = 20_000) fun aNewerVersionThatArrivesWhileGitHubAnswersIsNotRecordedAsThePage() {
+        val crew = Crew(onGitHub(repo.root))
+        repo.fail = { if (it == "pages") crew.editedAndPushed(); null }
+        assertEquals(Publish.Stopped, publish(crew)?.getOrThrow())
+        assertEquals(listOf("enablePages", "pages"), repo.calls.map { it.second })
+        assertEquals(emptyList<String>(), published)
+    }
+
+    @Test(timeout = 20_000) fun aJobRelinkedToAnotherRepositoryWhileGitHubBuildsIsNotPublishedFromTheOldOne() {
+        repo.builds = listOf("building", "built")
+        val crew = Crew(onGitHub(repo.root))
+        val relinked = suspend {
+            time.pass(5_000)
+            crew.add(JobEvent.Unlinked(SELF))
+            crew.add(JobEvent.Linked(OTHER, SELF, repo.root))
+            crew.view.history().forEach { r -> crew.add(JobEvent.Pushed(r.n, r.version, "%040x".format(r.n))) }
+        }
+        assertEquals(Publish.Stopped, publish(crew, during = relinked)?.getOrThrow())
+        assertEquals(listOf("enablePages", "pages"), repo.calls.map { it.second })
+        assertEquals(emptyList<String>(), published)
+        assertTrue("the relinked job is publishable, so only the repository tells them apart", publishable(crew.view, SELF))
+    }
+
+    @Test(timeout = 20_000) fun aJobLinkedFromAnotherPhoneIsNotPublishedFromThisOne() {
+        assertEquals(Publish.Stopped, publish(Crew(onGitHub(repo.root, by = "other")))?.getOrThrow())
+        assertEquals(emptyList<Pair<Long, String>>(), repo.calls)
+        assertEquals(emptyList<String>(), published)
+    }
+
+    @Test fun publishIsOfferedOnlyOnThePhoneThatLinkedTheJob() {
+        fun offered(view: JobView) = crewUi(Crew(view).state.value, Local(open = J), BrainUi.None, VoiceUi(), { "" }).job?.canPublish
+        assertEquals(true, offered(onGitHub(repo.root)))
+        assertEquals(false, offered(onGitHub(repo.root, by = "other")))
+    }
+
+    @Test(timeout = 20_000) fun aSignOutWhileGitHubBuildsThePageSendsNothingMore() {
+        val start = time.now
+        repo.builds = listOf("building")
+        assertEquals(Publish.Stopped, publish(Crew(onGitHub(repo.root)), during = { time.pass(15_000); signedIn = null })?.getOrThrow())
+        assertEquals(listOf(0L, 10_000L), pageReads(start))
+        assertEquals(emptyList<String>(), published)
+    }
+
+    @Test(timeout = 20_000) fun aNewSignInWhileGitHubBuildsThePageSendsNothingMoreWithEitherToken() {
+        repo.builds = listOf("building")
+        val other = Repo(time)
+        assertEquals(Publish.Stopped, publish(Crew(onGitHub(repo.root)), during = { time.pass(15_000); signedIn = other })?.getOrThrow())
+        assertEquals(listOf("enablePages", "pages", "pages"), repo.calls.map { it.second })
+        assertEquals(emptyList<Pair<Long, String>>(), other.calls)
+    }
+
+    @Test(timeout = 20_000) fun aPhoneThatIsSignedOutPublishesNothing() {
+        signedIn = null
+        assertEquals(Publish.Stopped, publish(Crew(onGitHub(repo.root)))?.getOrThrow())
+        assertEquals(emptyList<String>(), published)
     }
 
     @Test(timeout = 20_000) fun anUnlinkWhileGitHubBuildsThePageSendsNothingMore() {
@@ -851,13 +901,14 @@ class GitHubSyncTest {
 
     @Test fun onlyALinkedJobWhoseNewestVersionIsProvedAndOnGitHubIsPublished() {
         val ready = onGitHub(repo.root)
-        assertTrue(publishable(ready))
-        assertFalse("no row on GitHub", publishable(five(repo.root)))
-        assertFalse("the newest row is not on GitHub", publishable(onGitHub(repo.root, upTo = 4)))
-        assertFalse("published already", publishable(ready + JobEvent.Published(PAGE)))
-        assertFalse("unlinked", publishable(ready + JobEvent.Unlinked(SELF)))
-        assertFalse("its newest test run failed", publishable(ready + proved(apps[4], ok = false)))
+        assertTrue(publishable(ready, SELF))
+        assertFalse("no row on GitHub", publishable(five(repo.root), SELF))
+        assertFalse("the newest row is not on GitHub", publishable(onGitHub(repo.root, upTo = 4), SELF))
+        assertFalse("published already", publishable(ready + JobEvent.Published(PAGE), SELF))
+        assertFalse("unlinked", publishable(ready + JobEvent.Unlinked(SELF), SELF))
+        assertFalse("its newest test run failed", publishable(ready + proved(apps[4], ok = false), SELF))
         val edited = ready + JobEvent.Edited(apps[5].hash, apps[5], "a", "edit 6")
-        assertFalse("a newer version is not proved", publishable(edited + JobEvent.Pushed(6, apps[5].hash, "%040x".format(6))))
+        assertFalse("a newer version is not proved", publishable(edited + JobEvent.Pushed(6, apps[5].hash, "%040x".format(6)), SELF))
+        assertFalse("linked from another phone", publishable(onGitHub(repo.root, by = "other"), SELF))
     }
 }

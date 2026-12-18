@@ -34,9 +34,8 @@ data class CrewUiState(
  * [waiting] is true while a token is checked or while GitHub waits for the person. [problem] is one sentence for the sheet.
  * [deviceFlow] is whether "Sign in with GitHub" is offered at all (this build knows the client id of Toli's GitHub app).
  * [notes] says, by job, why a linked job is not mirrored (only this phone's sync knows).
- * [askPublic] is the job whose private repository GitHub serves no page from: the person is asked whether to make it public.
  */
-data class GitHubUi(val login: String = "", val code: String = "", val waiting: Boolean = false, val problem: String = "", val deviceFlow: Boolean = false, val notes: Map<String, String> = emptyMap(), val askPublic: String = "")
+data class GitHubUi(val login: String = "", val code: String = "", val waiting: Boolean = false, val problem: String = "", val deviceFlow: Boolean = false, val notes: Map<String, String> = emptyMap())
 
 data class PhoneUi(
     val node: NodeId, val name: String, val isSelf: Boolean, val roles: List<Role>,
@@ -140,7 +139,6 @@ interface CrewActions {
     fun linkGitHub()                               // open job: a new private repository named after the app, which gets every version
     fun unlinkGitHub()                             // open job: nothing more is sent to its repository
     fun publishGitHub()                            // open job: after the person's yes, a GitHub Pages address for the proved app
-    fun answerGitHubPublic(yes: Boolean)           // GitHub serves no page from the private repository: make it public, or leave it
     fun setRules(text: String)                     // the house rules: saved on this phone and sent with every build, change and retry
     fun runApp(id: String, version: Hash?)         // full screen, outside a job; null is the current version
     fun shareApp(id: String, version: Hash?)

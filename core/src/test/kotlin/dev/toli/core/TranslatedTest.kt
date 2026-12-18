@@ -1,6 +1,7 @@
 package dev.toli.core
 
 import dev.toli.core.agent.Prompts
+import dev.toli.core.github.GitHubError
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.MAX_BUNDLE_BYTES
 import dev.toli.core.job.problem
@@ -52,6 +53,13 @@ class TranslatedTest {
                 .filter { s -> PART.replace(s, "").let { it.contains(Regex("[A-Za-z]{2}")) && (it[0] in 'A'..'Z' || it[0] == ' ' || f.name in smallToo) } }
                 .map { PART.replace(it, "◌").replace("\\$", "$").trim() }.filter { ' ' in it }.map { f.name to it }
         }
+    }
+
+    /** GitHub.kt is left out above. The sign-in, link and publish notices show its GitHubError messages, so those have their Hindi. */
+    @Test fun theGitHubErrorsANoticeShowsHaveTheirHindi() {
+        val shown = listOf(GitHubError.Unauthorized(), GitHubError.RateLimited(0), GitHubError.NotFound(), GitHubError.Conflict()).map { it.message.orEmpty() } +
+            "GitHub moved this repository." // what the client throws for a 3xx
+        assertEquals(emptyList(), shown.filter { s -> translated(s, hindi).none { it in 'ऀ'..'ॿ' } })
     }
 
     @Test fun everySentenceThatReachesAScreenHasItsHindi() {

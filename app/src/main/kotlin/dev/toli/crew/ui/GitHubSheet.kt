@@ -62,8 +62,6 @@ private fun JobPart(job: JobUi, github: GitHubUi, actions: CrewActions) {
         Say(stringResource(R.string.log_linked, job.repo), Type.strong)
         github.notes[job.id]?.let { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(said(it), Type.strong) }
         if (signedIn && job.canPublish) PublishPart(github, actions)
-        if (github.askPublic == job.id) Question(stringResource(R.string.github_public_title), stringResource(R.string.github_public_about, job.repo),
-            stringResource(R.string.github_public_yes), stringResource(R.string.github_public_no), true, { actions.answerGitHubPublic(true) }, { actions.answerGitHubPublic(false) })
         if (signedIn) DeskButton(stringResource(R.string.github_unlink), actions::unlinkGitHub, Modifier.fillMaxWidth())
     } else if (signedIn && job.version != null) {
         Say(stringResource(R.string.github_link_about))

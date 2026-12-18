@@ -364,6 +364,10 @@
         <item>GitHub ने %1$s जवाब दिया।</item>
         <item>GitHub could not find it.</item>
         <item>GitHub को यह नहीं मिला।</item>
+        <item>GitHub reports a conflict.</item>
+        <item>GitHub ने टकराव बताया।</item>
+        <item>GitHub moved this repository.</item>
+        <item>GitHub ने यह रिपॉज़िटरी दूसरी जगह कर दी है।</item>
         <!-- GitHub mirror -->
         <item>GitHub has changes Toli does not take yet</item>
         <item>GitHub पर ऐसे बदलाव हैं जिन्हें Toli अभी नहीं लेता</item>
@@ -371,7 +375,7 @@
         <item>GitHub पर 100 से ज़्यादा ऐसे कमिट हैं जो Toli ने नहीं देखे। उन्हें एक कमिट में भेजें, या नई रिपॉज़िटरी जोड़ें।</item>
         <item>GitHub cannot find this repository. If it was deleted, unlink the app and link it again.</item>
         <item>GitHub को यह रिपॉज़िटरी नहीं मिल रही। अगर वह हटा दी गई है, तो ऐप को GitHub से अलग करके फिर से जोड़ें।</item>
-        <item>GitHub refused this token for the repository. It needs the Contents and Commit statuses permissions; sign in again with them.</item>
-        <item>GitHub ने इस रिपॉज़िटरी के लिए यह टोकन नहीं माना। इसे Contents और Commit statuses की अनुमति चाहिए; उनके साथ फिर से साइन इन करें।</item>
+        <item>GitHub refused this token for the repository. It needs the Administration, Contents, Commit statuses and Pages permissions; sign in again with them.</item>
+        <item>GitHub ने इस रिपॉज़िटरी के लिए यह टोकन नहीं माना। इसे Administration, Contents, Commit statuses और Pages की अनुमति चाहिए; उनके साथ फिर से साइन इन करें।</item>
     </string-array>
 </resources>

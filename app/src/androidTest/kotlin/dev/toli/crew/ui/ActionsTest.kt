@@ -44,8 +44,6 @@ private val ways = listOf(
     Way("linkGitHub()", "github_job") { press(s(R.string.github_link), it) },
     Way("unlinkGitHub()", "github_linked") { press(s(R.string.github_unlink), it) },
     Way("publishGitHub()", "github_publish") { press(s(R.string.github_publish)); press(s(R.string.github_publish_yes), it) },
-    Way("answerGitHubPublic(true)", "github_ask_public") { press(s(R.string.github_public_yes), it) },
-    Way("answerGitHubPublic(false)", "github_ask_public") { press(s(R.string.github_public_no), it) },
     Way("runApp(j1, null)", "card_proven") { press(s(R.string.open_app), it) },
     Way("proveAgain()", "card_proven") { press(s(R.string.test_again), it) },
     Way("cancelPairing()", "pair_host") { press(s(R.string.back), it) },

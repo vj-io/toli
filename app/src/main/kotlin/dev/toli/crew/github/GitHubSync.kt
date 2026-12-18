@@ -37,7 +37,7 @@ private const val MAX_ANCESTORS = 100
 private const val NOT_TAKEN = "GitHub has changes Toli does not take yet"
 private const val TOO_MANY = "GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository."
 private const val GONE = "GitHub cannot find this repository. If it was deleted, unlink the app and link it again."
-private const val REFUSED = "GitHub refused this token for the repository. It needs the Contents and Commit statuses permissions; sign in again with them."
+private const val REFUSED = "GitHub refused this token for the repository. It needs the Administration, Contents, Commit statuses and Pages permissions; sign in again with them."
 private const val HEAD_TRIES = 3
 private const val HEAD_RETRY_MS = 2_000L
 private const val LINKED_WAIT_MS = 30_000L
@@ -118,44 +118,51 @@ class Linker(
 /** What a tap on Publish came to. The address itself reaches the screen as the job's Published entry. */
 sealed interface Publish {
     data object Done : Publish
-    /** GitHub serves no page from this private repository: making it public needs the person's yes. */
-    data object Private : Publish
+    /** GitHub would not turn Pages on. [words] are GitHub's own; the person can turn Pages on at github.com. */
+    data class Refused(val words: String) : Publish
     /** GitHub did not finish building the page within three minutes; a later tap finds it. */
     data object NotBuilt : Publish
     /** The job is not one to publish, or was unlinked meanwhile: nothing more was sent. */
     data object Stopped : Publish
 }
 
-/** A linked job, not published yet, whose newest version is proved and on GitHub: Pages serves main's head, so that is what the page shows. */
-fun publishable(view: JobView): Boolean =
-    view.repo.isNotEmpty() && view.pageUrl.isEmpty() && view.history().lastOrNull()?.let { it.version == view.done && it.n in view.commits } == true
+/**
+ * A job this phone may publish: linked from this phone (Ruling G11: that phone talks to GitHub), not published yet, and its newest version
+ * proved and on GitHub. Pages serves main's head, so that is what the page shows.
+ */
+fun publishable(view: JobView, self: String): Boolean =
+    view.githubPhone == self && view.repo.isNotEmpty() && view.pageUrl.isEmpty() && view.history().lastOrNull()?.let { it.version == view.done && it.n in view.commits } == true
 
 /**
- * Puts a job's app on GitHub Pages. Pages is always asked for on the private repository first (Ruling G5); only when GitHub refuses that
- * and the person has said yes ([makePublic]) is the repository made public. The address is recorded once GitHub has built the page.
+ * Puts a job's app on GitHub Pages from its private repository. Toli never makes a repository public (Ruling G33): any refusal is
+ * GitHub's answer. Before each call, and before the address is recorded, the job must still be [publishable] from this phone and linked
+ * to the same repository, and the phone signed in with the same token; otherwise nothing more is sent.
  */
 class Publisher(
     private val state: StateFlow<EngineState>,
+    /** This phone's client; null once signed out. */
+    private val client: () -> GitHubApi?,
     private val published: (job: String, url: String) -> Unit,
     private val wait: suspend (Long) -> Unit = { delay(it) },
 ) {
-    suspend fun publish(api: GitHubApi, job: String, makePublic: Boolean = false): Publish {
-        val full = state.value.jobs[job]?.takeIf(::publishable)?.repo ?: return Publish.Stopped
+    suspend fun publish(job: String): Publish {
+        val api = client() ?: return Publish.Stopped
+        val full = state.value.jobs[job]?.repo ?: return Publish.Stopped
+        fun still() = client() === api && state.value.let { e -> e.jobs[job]?.takeIf { publishable(it, e.self) }?.repo == full }
+        if (!still()) return Publish.Stopped
         try {
             api.enablePages(full)
         } catch (e: GitHubError.Conflict) {
             // Pages is on already: its page is read below.
-        } catch (e: GitHubError.Invalid) {
-            // ponytail: no refusal for a private repository is recorded (the owner's account allows it); a 422 is taken as one. A 403, a token without the Pages permission, is not.
-            if (!makePublic) return Publish.Private
-            api.setPublic(full) // only after GitHub refused the private repository in this same call
-            api.enablePages(full) // a second refusal is GitHub's answer
+        } catch (e: GitHubError) {
+            return Publish.Refused(e.message.orEmpty())
         }
         repeat(PAGE_READS) { i ->
             if (i > 0) wait(PAGE_STEP_MS)
-            if (state.value.jobs[job]?.repo != full) return Publish.Stopped // unlinked: nothing more is sent
+            if (!still()) return Publish.Stopped // unlinked, changed or signed out: nothing more is sent
             val page = api.pages(full)
             if (page.status == "built") {
+                if (!still()) return Publish.Stopped // it changed while GitHub answered
                 published(job, page.url)
                 return Publish.Done
             }

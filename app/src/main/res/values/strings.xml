@@ -400,7 +400,7 @@
     <string name="github_code_later">Signing in with a code is not ready yet. Paste a token instead.</string>
     <string name="github_signed_in">Signed in as %1$s</string>
     <string name="github_kept">The token is kept encrypted on this phone only.</string>
-    <string name="github_scope">A token limited to chosen repositories is the narrower choice.</string>
+    <string name="github_scope">A token limited to chosen repositories is the narrower choice. It needs the Administration, Contents, Commit statuses and Pages permissions.</string>
     <string name="github_revoke">You can also revoke a token on GitHub.</string>
     <string name="github_sign_out">Sign out</string>
     <string name="github_code_about">Type this code on GitHub, then approve Toli.</string>
@@ -419,10 +419,7 @@
     <string name="github_publishing">Publishing on GitHub. A first page can take a few minutes.</string>
     <string name="github_page_building">GitHub is still building the page. Try publishing again in a few minutes.</string>
     <string name="github_publish_failed">Could not publish: %1$s</string>
-    <string name="github_public_title">Make the repository public?</string>
-    <string name="github_public_about">GitHub serves pages only from public repositories on this account. Making %1$s public shows its code to everyone.</string>
-    <string name="github_public_yes">Make it public</string>
-    <string name="github_public_no">Keep it private</string>
+    <string name="github_publish_refused">GitHub did not turn the page on. You can turn it on yourself on GitHub\'s site, in the repository\'s Settings under Pages, then publish again. GitHub said: %1$s</string>
     <string name="github_page_live">Anyone with this address can open the app:</string>
     <string name="github_page_qr">QR code for the app\'s address</string>
     <string name="version_commit">GitHub %1$s</string>

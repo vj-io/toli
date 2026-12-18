@@ -400,7 +400,7 @@
     <string name="github_code_later">कोड से साइन इन अभी तैयार नहीं है। इसकी जगह टोकन पेस्ट करें।</string>
     <string name="github_signed_in">%1$s के रूप में साइन इन</string>
     <string name="github_kept">टोकन सिर्फ़ इसी फ़ोन पर एन्क्रिप्ट होकर रखा है।</string>
-    <string name="github_scope">चुनी हुई रिपॉज़िटरी तक सीमित टोकन ज़्यादा सीमित, यानी बेहतर चुनाव है।</string>
+    <string name="github_scope">चुनी हुई रिपॉज़िटरी तक सीमित टोकन ज़्यादा सीमित, यानी बेहतर चुनाव है। उसे Administration, Contents, Commit statuses और Pages की अनुमति चाहिए।</string>
     <string name="github_revoke">आप GitHub पर भी टोकन रद्द कर सकते हैं।</string>
     <string name="github_sign_out">साइन आउट</string>
     <string name="github_code_about">यह कोड GitHub पर लिखें, फिर Toli को मंज़ूरी दें।</string>
@@ -419,10 +419,7 @@
     <string name="github_publishing">GitHub पर प्रकाशित हो रहा है। पहले पेज में कुछ मिनट लग सकते हैं।</string>
     <string name="github_page_building">GitHub अभी पेज बना रहा है। कुछ मिनट बाद फिर से प्रकाशित करें।</string>
     <string name="github_publish_failed">प्रकाशित नहीं हो सका: %1$s</string>
-    <string name="github_public_title">रिपॉज़िटरी सार्वजनिक करें?</string>
-    <string name="github_public_about">इस खाते पर GitHub सिर्फ़ सार्वजनिक रिपॉज़िटरी से पेज दिखाता है। %1$s को सार्वजनिक करने से उसका कोड सबको दिखेगा।</string>
-    <string name="github_public_yes">सार्वजनिक करें</string>
-    <string name="github_public_no">प्राइवेट रखें</string>
+    <string name="github_publish_refused">GitHub ने पेज चालू नहीं किया। आप इसे GitHub की साइट पर ख़ुद चालू कर सकते हैं, रिपॉज़िटरी की Settings में Pages के अंदर, फिर दोबारा प्रकाशित करें। GitHub ने कहा: %1$s</string>
     <string name="github_page_live">यह पता जिसके पास है, वह ऐप खोल सकता है:</string>
     <string name="github_page_qr">ऐप के पते का QR कोड</string>
     <string name="version_commit">GitHub %1$s</string>
