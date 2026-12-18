@@ -40,13 +40,14 @@ def read_key(key_file):
     return os.environ.get("TOLI_KEY", "").strip()
 
 
-def price_of(text):
-    """Two finite numbers, 0 or more, written in/out; None for anything else."""
+def price_of(text, upstream):
+    """Two finite numbers above 0, written in/out; 0 too for a service on this computer, since nothing counted leaves the cap off.
+    None for anything else."""
     try:
         p = tuple(float(x) for x in text.split("/"))
     except ValueError:
         return None
-    return p if len(p) == 2 and all(math.isfinite(x) and x >= 0 for x in p) else None
+    return p if len(p) == 2 and all(math.isfinite(x) and (x > 0 or (x == 0 and loopback(upstream))) for x in p) else None
 
 
 def key_problem(key, upstream):
@@ -60,8 +61,8 @@ def key_problem(key, upstream):
 def refusal(a):
     if not (a.cap >= 0 and math.isfinite(a.cap)):
         return "the cap must be a number of US dollars, 0 or more"
-    if a.price is not None and price_of(a.price) is None:
-        return "the price must be two numbers of US dollars per million tokens, 0 or more, in/out, like 0.15/0.6"
+    if a.price is not None and price_of(a.price, a.upstream) is None:
+        return "the price must be two numbers of US dollars per million tokens, above 0, in/out, like 0.15/0.6 (0 only for a model on this computer)"
     folder = os.path.dirname(a.spend) or "."
     if os.path.isdir(folder) and os.listdir(folder) and not a.again:
         return f"this run name was used before ({folder} is not empty); pass --again to go on with it"
@@ -98,7 +99,7 @@ def serve(a):
     why = key_problem(key, a.upstream)
     if why:
         sys.exit("refused: " + why)
-    price = (price_of(a.price) if a.price else None) or ASSUMED
+    price = (price_of(a.price, a.upstream) if a.price else None) or ASSUMED
     base = a.upstream.rstrip("/")
     lock = threading.Lock()
     opener = urllib.request.build_opener(NoRedirect)
@@ -126,11 +127,26 @@ def serve(a):
         def log_message(self, *args):  # nothing about requests in the log
             pass
 
+        def target(self):
+            """Where the call goes: the path joined to the service's address. None, after answering 400, when the path does not start
+            with / or the result would leave the service's scheme, host or port: the key goes there."""
+            rest = self.path[len("/v1"):] if self.path.startswith("/v1") else self.path
+            url = urllib.parse.urljoin(base + "/", rest.lstrip("/"))
+            if self.path.startswith("/") and urllib.parse.urlsplit(url)[:2] == urllib.parse.urlsplit(base)[:2]:
+                return url
+            self.reply(400, {"error": {"message": "That path is not on the model service."}})
+            return None
+
         def do_GET(self):
-            self.forward(None)
+            url = self.target()
+            if url:
+                self.forward(url, None)
 
         def do_POST(self):
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            url = self.target()
+            if not url:
+                return
             try:
                 asked = json.loads(body or b"{}").get("messages") or []
                 tokens_in = sum(len(m.get("content") or "") for m in asked if isinstance(m, dict)) // 4
@@ -146,7 +162,7 @@ def serve(a):
                 return self.reply(402, {"error": {"message": f"The spend cap of ${a.cap:g} for this run is reached."}})
             usage, chars, ok = {}, 0, False
             try:
-                usage, chars, ok = self.forward(body)
+                usage, chars, ok = self.forward(url, body)
             finally:
                 usd, guessed = cost(usage, tokens_in, chars) if ok else (held, 1)  # a failed call counts its question
                 add(usd - held, calls=1, guessed=guessed)
@@ -158,12 +174,11 @@ def serve(a):
             self.end_headers()
             self.wfile.write(data)
 
-        def forward(self, body):
+        def forward(self, url, body):
             """Passes the call on and its answer back. Returns the usage and characters of text seen, and whether the answer began with 200."""
             usage, chars, plain, r, code = {}, 0, b"", None, None
             try:
-                path = self.path[len("/v1"):] if self.path.startswith("/v1") else self.path
-                req = urllib.request.Request(base + path, data=body, method=self.command)
+                req = urllib.request.Request(url, data=body, method=self.command)
                 req.add_header("Content-Type", "application/json")
                 req.add_header("Accept", self.headers.get("Accept") or "application/json")
                 if key:

@@ -8,7 +8,7 @@
 # <results folder>/spend.json and refuses calls once the cap is reached. The run does not start when that file already
 # holds the cap, nor when the folder already holds anything, unless --again is given. The key comes only from TOLI_KEY or the
 # file named by --key-file; it is never printed or written. --price is US dollars per million tokens in and out, like 0.15/0.6, for
-# a service that reports no cost (without it such calls count at 5 and 25, on purpose too high; 0/0 for a free model). --cheap sets a cheaper
+# a service that reports no cost (without it such calls count at 5 and 25, on purpose too high; 0/0 only for a model on this computer). --cheap sets a cheaper
 # model on the same address for checks and first versions.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
