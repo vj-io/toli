@@ -8,8 +8,8 @@ internal val ACCENTS = mapOf(
 )
 internal val MODES = setOf("auto", "light", "dark")
 
-private const val LIGHT = "--bg: #f8fafc; --surface: #ffffff; --ink: #0f172a; --muted: #475569; --line: #cbd5e1;"
-private const val DARK = "--bg: #0f172a; --surface: #1e293b; --ink: #f1f5f9; --muted: #94a3b8; --line: #334155;"
+private const val LIGHT = "--bg: #f8fafc; --surface: #ffffff; --ink: #0f172a; --muted: #475569; --line: #cbd5e1; --error: #b91c1c; --on-accent: #ffffff;"
+private const val DARK = "--bg: #0f172a; --surface: #1e293b; --ink: #f1f5f9; --muted: #94a3b8; --line: #334155; --error: #fca5a5; --on-accent: #ffffff;"
 
 private val RULES = """
 * { box-sizing: border-box; }
@@ -19,18 +19,19 @@ h1 { font-size: calc(24px * var(--scale)); }
 h2 { font-size: calc(20px * var(--scale)); }
 h3 { font-size: calc(17px * var(--scale)); }
 label { display: block; margin: 12px 0 4px; color: var(--muted); font-size: calc(14px * var(--scale)); }
-input, select, textarea { display: block; width: 100%; min-height: 44px; padding: 10px 12px; font: inherit; font-size: calc(16px * var(--scale)); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { display: block; width: 100%; min-height: 44px; padding: 10px 12px; font: inherit; font-size: calc(16px * var(--scale)); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+input[type=checkbox], input[type=radio] { width: 24px; height: 24px; min-height: 24px; accent-color: var(--accent); }
 textarea { min-height: 88px; }
 input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-button { min-height: 44px; padding: 10px 16px; font: inherit; font-size: calc(16px * var(--scale)); font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: var(--radius); }
+button { min-height: 44px; padding: 10px 16px; font: inherit; font-size: calc(16px * var(--scale)); font-weight: 600; color: var(--on-accent); background: var(--accent); border: 0; border-radius: var(--radius); }
 button:active { opacity: .85; }
 ul, ol { margin: 0; padding-left: 24px; }
 li { margin: 6px 0; }
 .card { margin: 12px 0; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .muted { color: var(--muted); }
-.error { color: #dc2626; font-weight: 600; }
-.result { margin: 12px 0; padding: 14px; font-size: calc(22px * var(--scale)); font-weight: 700; color: var(--accent); background: var(--surface); border: 2px solid var(--accent); border-radius: var(--radius); }
+.error { color: var(--error); font-weight: 600; }
+.result { margin: 12px 0; padding: 14px; font-size: calc(22px * var(--scale)); font-weight: 700; color: var(--ink); background: var(--surface); border: 2px solid var(--accent); border-radius: var(--radius); }
 """.trim()
 
 /** The stylesheet Toli adds to every shown app. The model cannot change it; it only picks class names. */
@@ -49,7 +50,7 @@ fun baseCss(theme: Theme): String {
 fun styled(bundle: AppBundle, theme: Theme): AppBundle {
     val link = """<link rel="stylesheet" href="$BASE_CSS_NAME">"""
     val html = bundle.files["index.html"] ?: return bundle
-    val head = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(html)
+    val head = Regex("<head(\\s[^>]*)?>", RegexOption.IGNORE_CASE).find(html)
     val withLink = when {
         html.contains(link) -> html
         head != null -> html.replaceRange(head.range.last + 1, head.range.last + 1, link)

@@ -42,4 +42,24 @@ class BaseStyleTest {
         assertEquals(before, b.hash)
         assertEquals(1, b.files.size)
     }
+
+    @Test fun `header is not a head`() {
+        assertEquals("$link<body><header>x</header></body>", styled(app("<body><header>x</header></body>"), Theme()).files.getValue("index.html"))
+    }
+
+    @Test fun `head with attributes in capitals`() {
+        assertEquals("""<HEAD lang="hi">$link</HEAD>""", styled(app("""<HEAD lang="hi"></HEAD>"""), Theme()).files.getValue("index.html"))
+    }
+
+    @Test fun `dark theme defines error inside its dark block`() {
+        val css = styled(app("<body></body>"), Theme(mode = "dark")).files.getValue(BASE_CSS_NAME)
+        assertTrue(css.contains(Regex(""":root \{[^}]*--bg: #0f172a[^}]*--error: #fca5a5""")))
+        assertTrue(css.contains("--on-accent"))
+    }
+
+    @Test fun `checkboxes radios and ranges keep their own width`() {
+        val css = styled(app("<body></body>"), Theme()).files.getValue(BASE_CSS_NAME)
+        assertTrue(css.contains("input:not([type=checkbox]):not([type=radio]):not([type=range])"))
+        assertTrue(css.contains("width: 24px"))
+    }
 }
