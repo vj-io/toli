@@ -75,6 +75,15 @@ class CrewTest {
         rig.checkLogs("a", "b")
     }
 
+    /** The trace names a phone that never tested from these, so they read as a proof names a phone. */
+    @Test fun `the crew names its phones as their proofs do`() = runTest {
+        val rig = pair(ScriptModel("cloud", answer = script())); val a = rig.phones.getValue("a")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val proof = a.view(job).proofs.single()
+        assertEquals(mapOf("a" to "Phone a (X1)", "b" to proof.device), a.state.names())
+    }
+
     @Test fun `the Prover's request for checks holds only the pinned request`() = runTest {
         val model = ScriptModel("own", answer = script())
         val rig = pair(ScriptModel("cloud", answer = script()), model)

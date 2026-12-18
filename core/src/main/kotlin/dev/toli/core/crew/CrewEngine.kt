@@ -976,7 +976,7 @@ class CrewEngine(
                 val proof = testing(req.version, self, req.checks) {
                     screen.withLock {
                         showing = Shown(req.job, req.version, false)
-                        driver.prove(styled(req.bundle, req.theme.safe()), req.checks, self, "${me.name} (${me.model})", req.version, store::putBlob) { result, shot ->
+                        driver.prove(styled(req.bundle, req.theme.safe()), req.checks, self, me.device, req.version, store::putBlob) { result, shot ->
                             val news = CrewMsg.Checked(req.job, req.version, result)
                             checked(self, news, null)
                             sessions().forEach { post(it, news, shot.takeIf { _ -> it == lead }) }

@@ -13,14 +13,14 @@ class TraceTest {
     private fun lines(name: String) = File(run, "$name.jsonl").readLines().filter { it.isNotEmpty() }
 
     @Test fun `an example job reads as its six steps with the chain intact`() {
-        for ((name, total, model, test) in listOf(Four("fees-02", 106_522, 106_830, 3_683), Four("attend-05", 87_803, 98_651, 1_954), Four("doodh-12", 97_739, 99_385, 2_935))) {
+        for ((name, total, model, test) in listOf(Four("fees-02", 106_522, 102_333, 3_683), Four("attend-05", 87_803, 85_304, 1_954), Four("doodh-12", 97_739, 94_263, 2_935))) {
             val t = traceOf(lines(name))
             assertNull(t.brokenAt, name)
             assertEquals(
                 listOf("Request received", "Wrote 4 checks", "Planned the app", "Built the first version", "Tested the app: 4 of 4 checks passed", "Finished with every check passed"),
                 t.steps.map { it.what }, name,
             )
-            assertEquals(listOf(TraceRole.PERSON, TraceRole.PROVER, TraceRole.LEAD, TraceRole.LEAD, TraceRole.PROVER, TraceRole.LEAD), t.steps.map { it.role }, name)
+            assertEquals(listOf(TraceRole.PERSON, TraceRole.LEAD, TraceRole.LEAD, TraceRole.LEAD, TraceRole.PROVER, TraceRole.LEAD), t.steps.map { it.role }, "$name: one phone, so the Lead wrote the checks")
             assertEquals(t.steps[4].phone, t.steps[1].phone, "the checks step names the phone that wrote them")
             assertEquals(t.steps.map { it.atMs }.sorted(), t.steps.map { it.atMs }, name)
             assertEquals(0, t.steps.first().atMs)
@@ -33,6 +33,14 @@ class TraceTest {
         }
     }
     private data class Four(val name: String, val total: Long, val model: Long, val test: Long)
+
+    /** The plan is timed inside the build of the first version, so it is not added again; these runs had one phone and no race. */
+    @Test fun `model time is never more than the whole job on the real runs`() {
+        for (name in listOf("fees-02", "attend-05", "doodh-12", "meds-18", "water-03", "tip-09")) {
+            val t = traceOf(lines(name))
+            assertTrue(t.modelMs in 1..t.totalMs, "$name: model ${t.modelMs} ms, total ${t.totalMs} ms")
+        }
+    }
 
     @Test fun `the Hindi request stays as written`() = assertTrue(traceOf(lines("doodh-12")).steps[0].detail.any { it in 'ऀ'..'ॿ' })
 
@@ -110,6 +118,8 @@ class TraceTest {
         assertEquals(TraceRole.PROVER to "gemma on this phone", named.steps[1].role to named.steps[1].model)
         assertEquals("bbbbbb", traceOf(l).steps[1].phone, "nobody knows its name")
         assertEquals(900L to 100_000L, named.testMs to named.modelMs, "the checks are model time, not test time")
+        val byLead = log(lead to JobEvent.Pinned("make it", sha256("make it")), lead to JobEvent.ChecksReady(lead, emptyList(), listOf(check), "cloud", 70_000))
+        assertEquals(TraceRole.LEAD to "aaaaaa", traceOf(byLead, mapOf(prover to "Galaxy S23")).steps[1].let { it.role to it.phone }, "the Prover was shunned or tired: the Lead wrote them")
     }
 
     @Test fun `a repair that only added the names the checks look for is not called a start-up error`() {

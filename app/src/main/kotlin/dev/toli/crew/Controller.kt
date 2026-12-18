@@ -276,7 +276,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         val id = local.value.open ?: return
         val view = engine.state.value.jobs[id] ?: return
         // A phone that never tested has no name in the log; the crew knows the names of the phones that are here.
-        val names = engine.state.value.phones.mapNotNull { p -> (p.status?.name ?: p.link?.name)?.let { p.node to it } }.toMap()
+        val names = engine.state.value.names()
         scope.launch {
             try {
                 val title = view.title.ifBlank { app.getString(R.string.app_untitled) }

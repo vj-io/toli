@@ -73,7 +73,7 @@ fun traceOf(lines: List<String>, names: Map<NodeId, String> = emptyMap()): Trace
                 }, ev.request)
                 if (ev.rules.isNotEmpty()) step(e.node, TraceRole.PERSON, "House rules sent with the request", ev.rules)
             }
-            is JobEvent.ChecksReady -> step(ev.by, TraceRole.PROVER, "Wrote ${ev.checks.size} checks", ev.checks.joinToString("; ") { it.title }, ev.model, ev.ms)
+            is JobEvent.ChecksReady -> step(ev.by, if (ev.by == e.node) TraceRole.LEAD else TraceRole.PROVER, "Wrote ${ev.checks.size} checks", ev.checks.joinToString("; ") { it.title }, ev.model, ev.ms)
             is JobEvent.Planned -> step(e.node, TraceRole.LEAD, "Planned the app", ev.title, ev.model, ev.ms)
             is JobEvent.Built ->
                 if (ev.round == 0) step(ev.by, TraceRole.LEAD, when {
@@ -108,7 +108,8 @@ fun traceOf(lines: List<String>, names: Map<NodeId, String> = emptyMap()): Trace
     return Trace(
         job, brokenAt, steps,
         totalMs = (objs.lastOrNull()?.get("at")?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: start) - start,
-        modelMs = decoded.sumOf { e -> when (val ev = e.event) { is JobEvent.ChecksReady -> ev.ms; is JobEvent.Planned -> ev.ms; is JobEvent.Built -> ev.ms; else -> 0L } },
+        // The plan is timed from the start of the build it belongs to, so the build's time already holds it.
+        modelMs = decoded.sumOf { e -> when (val ev = e.event) { is JobEvent.ChecksReady -> ev.ms; is JobEvent.Built -> ev.ms; else -> 0L } },
         testMs = decoded.sumOf { e -> (e.event as? JobEvent.Proved)?.proof?.results?.sumOf { it.ms } ?: 0L },
         fixRounds = decoded.count { it.event is JobEvent.RaceStarted },
         versions = number.size, proved = last?.results?.count { it.pass }, of = last?.results?.size,

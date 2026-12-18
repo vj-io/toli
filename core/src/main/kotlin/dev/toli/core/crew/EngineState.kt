@@ -55,6 +55,9 @@ data class EngineState(
         return view.live.map { CheckLine(it, it.id == next, results[it.id], proof?.by ?: running?.first) }
     }
 
+    /** The phones here by name, as their proofs name them ([NodeStatus.device]), for the trace of a phone that never tested. */
+    fun names(): Map<NodeId, String> = phones.mapNotNull { p -> (p.status?.device ?: p.link?.name)?.let { p.node to it } }.toMap()
+
     /** The lanes of the newest round. */
     fun lanes(job: String): List<LaneLine> {
         val view = jobs[job] ?: return emptyList()

@@ -20,7 +20,7 @@ class TraceExportTest {
         val t = traceOf(lines("meds-18"))
         val out = traceText(t, words).lines()
         assertEquals(listOf("Agent steps", "intact"), out.take(2))
-        assertEquals(listOf("Total: 88 s", "Model: 84 s", "Test: 8 s", "Rounds: 1", "Versions: 2", "Proved: 5 of 5"), out.drop(3).take(6))
+        assertEquals(listOf("Total: 88 s", "Model: 79 s", "Test: 8 s", "Rounds: 1", "Versions: 2", "Proved: 5 of 5"), out.drop(3).take(6))
         val heads = out.filter { Regex("""^\d+:\d\d  """).containsMatchIn(it) }
         assertEquals(t.steps.size, heads.size)
         assertTrue(heads[6], heads[6].startsWith("1:25  Lane 0 (OnePlus 10T 5G (OnePlus CPH2413))  Wrote a fix in lane 0 of round 1"))
@@ -46,7 +46,7 @@ class TraceExportTest {
         assertTrue(traceText(traceOf(l), words).contains("broken at 2"))
     }
 
-    /** Model calls overlap (parallel lanes, checks and code together), so their sum can pass the total time: the line says it adds up every phone. */
+    /** On a crew, phones work at the same time (a fix race has a lane on each), so model time added up over every phone can pass the total time: the line says it adds up every phone. */
     @Test fun theModelLineSaysItIsASum() {
         val said = mapOf("values" to "Model time, all phones added up", "values-hi" to "मॉडल का समय, सभी फ़ोनों का जोड़")
         val names = said.keys.associateWith { dir -> Regex("<string name=\"([^\"]+)\"").findAll(File("src/main/res/$dir/strings.xml").readText()).map { it.groupValues[1] }.toList() }
