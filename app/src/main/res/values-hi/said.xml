@@ -311,5 +311,9 @@
         <item>सुधार के %1$s राउंड के बाद भी सारी जाँचें पास नहीं हुईं।</item>
         <item>%1$s does not answer</item>
         <item>%1$s जवाब नहीं दे रहा</item>
+        <item>GitHub has commits Toli does not know. Toli only takes commits made on top of its own.</item>
+        <item>GitHub पर ऐसे कमिट हैं जो Toli नहीं जानता। Toli सिर्फ़ वही कमिट लेता है जो उसके अपने कमिट के ऊपर बने हों।</item>
+        <item>%1$s (from GitHub %2$s)</item>
+        <item>%1$s (GitHub से %2$s)</item>
     </string-array>
 </resources>
