@@ -79,3 +79,7 @@ Tests on a phone: `./gradlew :app:connectedDebugAndroidTest`.
 | `docs/round1/` | The idea as it was submitted in Round 1 |
 
 Toli's code was written for this contest from 17 December 2026, with AI coding tools. Earlier commits hold only the Round 1 documents. The [Round 1 concept film](https://youtu.be/YTdntgObiXg) shows drawings, not the app.
+
+## Licence
+
+Apache License 2.0, in [LICENSE](LICENSE). Libraries, fonts and models by others keep their own licences, listed in [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md).
