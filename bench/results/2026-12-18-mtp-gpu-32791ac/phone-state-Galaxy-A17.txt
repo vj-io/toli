@@ -2,10 +2,10 @@
 
 ## 18:09, before installing build 32791ac
 == Galaxy A17 battery 268 thermal 0
-    <string name="baseUrl">http://localhost:8791/v1</string>
-    <string name="model">codex</string>
-    <string name="cap">10.0</string>
-    <string name="brain">CLOUD</string>
+    <string name="baseUrl">(24 chars)</string>
+    <string name="model">(5 chars)</string>
+    <string name="cap">(4 chars)</string>
+    <string name="brain">(5 chars)</string>
 -rw-rw---- 1 u0_a276 u0_a276 333 2026-12-18 18:09 files/mtp-brain-backup.xml
 UsbFfs tcp:8791 tcp:8791
 UsbFfs tcp:8792 tcp:8792
@@ -20,10 +20,10 @@ Success
 
 ## 19:08, end of round 0 (brain settings compared with the 18:09 copy; this build's verdict removed)
 Galaxy A17 brain settings unchanged
-    <string name="baseUrl">http://localhost:8791/v1</string>
-    <string name="model">codex</string>
-    <string name="cap">10.0</string>
-    <string name="brain">CLOUD</string>
+    <string name="baseUrl">(24 chars)</string>
+    <string name="model">(5 chars)</string>
+    <string name="cap">(4 chars)</string>
+    <string name="brain">(5 chars)</string>
 UsbFfs tcp:8791 tcp:8791
 UsbFfs tcp:8792 tcp:8792
 UsbFfs tcp:8793 tcp:8793
