@@ -373,6 +373,7 @@
     <string name="checks_title">जाँचें</string>
     <string name="checks_about">आपका ऐप इन जाँचों पर परखा जाता है। एक हटाइए, सीधे शब्दों में एक जोड़िए, या सबको JSON की तरह बदलिए।</string>
     <string name="checks_remove">हटाएँ</string>
+    <string name="checks_remove_named">यह जाँच हटाएँ: %1$s</string>
     <string name="checks_add_label">एक जाँच जोड़ें</string>
     <string name="checks_add_hint">कुल हमेशा दो दशमलव के साथ दिखे</string>
     <string name="checks_add_send">जाँच जोड़ें</string>

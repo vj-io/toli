@@ -343,5 +343,7 @@
         <item>यह पाठ 128,000 अक्षरों से लंबा है, और क्रू इससे ज़्यादा नहीं ले सकता।</item>
         <item>Removed by you.</item>
         <item>आपने हटाई।</item>
+        <item>The app must keep at least one check, so the last one cannot be removed.</item>
+        <item>ऐप के पास कम से कम एक जाँच रहनी चाहिए, इसलिए आख़िरी जाँच हटाई नहीं जा सकती।</item>
     </string-array>
 </resources>

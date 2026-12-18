@@ -1,6 +1,7 @@
 package dev.toli.core.crew
 
 import dev.toli.core.job.JobEvent
+import dev.toli.core.job.LAST_CHECK
 import dev.toli.core.job.JobPhase
 import dev.toli.core.job.Limits
 import dev.toli.core.job.LogEntry
@@ -328,18 +329,35 @@ class OnePhoneTest {
         assertEquals(1, a.events(job).all<JobEvent.ChecksReady>().size, "the checks were kept")
     }
 
-    @Test fun `after every check was taken out, try again writes new ones`() = runTest {
+    @Test fun `two quick removals of the last two checks of an unproven job leave one check and say why`() = runTest {
         val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total") { "nothing" }); val a = rig.phone("a", model)
         val job = a.engine.ask(REQUEST, "en")
         rig.ended(a, job)
-        for (c in listOf("c1", "c2", "c3", "c4")) { a.engine.dispute(job, c, "wrong"); delay(20) } // before a test run of what is left can pass
-        rig.until("every check dropped") { a.view(job).live.isEmpty() && a.view(job).over }
-        assertEquals("Every check was removed, so nothing can prove this app.", a.view(job).stopped)
-        a.engine.retry(job)
-        rig.until("checks again") { a.events(job).all<JobEvent.ChecksReady>().size == 2 }
-        assertTrue(a.view(job).live.isNotEmpty())
+        assertEquals(null, a.view(job).done, "control: the job is stopped with nothing proven")
+        for (c in listOf("c1", "c2")) { a.engine.dispute(job, c, "wrong"); delay(20) }
+        rig.until("two left") { a.view(job).live.size == 2 && a.view(job).over }
+        a.engine.dispute(job, "c3", "wrong"); a.engine.dispute(job, "c4", "wrong") // no pause between
+        var said: String? = null // the screen's line goes away with the next entry of the log
+        rig.until("the refusal is shown") { said = a.state.waiting[job]; said != null }
+        assertEquals("This could not be saved: $LAST_CHECK", said)
+        delay(5_000)
+        assertEquals(1, a.view(job).live.size)
+        assertEquals(3, a.events(job).count { it is JobEvent.Disputed })
+    }
+
+    @Test fun `a request that replaces every old check still disputes each of them`() = runTest {
+        val rig = Rig(this); val base = script()
+        val replaced = """{"ui":[],"drop":["c1","c2","c3","c4"],"checks":[{"title":"Is blue","why":"blue","steps":[{"t":"tap","target":"add"},{"t":"expectVisible","target":"row"}]}]}"""
+        val model = ScriptModel("m", answer = { req -> if (req.kind == Ask.CHECKS && "Replace everything" in req.all) replaced else base(req) })
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
         rig.ended(a, job)
-        assertTrue("Every check" !in a.view(job).stopped.orEmpty(), "${a.events(job).names()}")
+        a.engine.change(job, "Replace everything")
+        rig.until("changed") { a.view(job).requests.size == 2 && a.view(job).over }
+        val disputes = a.events(job).all<JobEvent.Disputed>()
+        assertEquals(listOf("c1", "c2", "c3", "c4"), disputes.map { it.checkId })
+        assertTrue(disputes.all { it.reason == "The new request replaces it." })
+        assertEquals(listOf("Is blue"), a.view(job).live.map { it.title })
     }
 
     @Test fun `the budget ends a job`() = runTest {
@@ -411,11 +429,11 @@ class OnePhoneTest {
         delay(60_000)
         assertEquals(listOf("c4"), a.view(job).live.map { it.id }, "the last check of a finished app stays")
         assertEquals(entries, a.log(job).size)
-        assertEquals(null, a.state.waiting[job], "a wish the log refuses leaves no reason behind")
+        assertEquals("This could not be saved: $LAST_CHECK", a.state.waiting[job], "the person is told why the last check stays")
         a.engine.stop(job)
         delay(60_000)
         assertEquals(JobPhase.DONE, a.view(job).phase)
-        assertEquals(null, a.state.waiting[job], "nor does a stop that came after the end")
+        assertEquals("This could not be saved: $LAST_CHECK", a.state.waiting[job], "a stop that came after the end adds no reason of its own")
         rig.checkLogs("a")
     }
 

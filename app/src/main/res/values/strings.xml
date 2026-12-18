@@ -373,6 +373,7 @@
     <string name="checks_title">Checks</string>
     <string name="checks_about">Your app is tested against these checks. Remove one, add one in plain words, or edit them all as JSON.</string>
     <string name="checks_remove">Remove</string>
+    <string name="checks_remove_named">Remove the check: %1$s</string>
     <string name="checks_add_label">Add a check</string>
     <string name="checks_add_hint">The total always shows two decimals</string>
     <string name="checks_add_send">Add check</string>

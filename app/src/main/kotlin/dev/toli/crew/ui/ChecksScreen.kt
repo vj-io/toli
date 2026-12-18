@@ -19,6 +19,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.toli.core.agent.CheckEdit
 import dev.toli.core.job.checksJson
@@ -56,7 +58,10 @@ fun ChecksScreen(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Column
                 if (row.check.why.isNotEmpty()) Say(stringResource(R.string.check_why, row.check.why), Type.small)
                 row.check.steps.forEachIndexed { n, s -> Say("${n + 1}. " + stepWords(s), Type.body) }
                 // The engine keeps the last check: a job is never left with nothing to test.
-                if (job.checks.size > 1) DeskButton(stringResource(R.string.checks_remove), { actions.dropCheck(row.check.id, REMOVED_BY_YOU) }, look = Look.DANGER)
+                if (job.checks.size > 1) {
+                    val name = stringResource(R.string.checks_remove_named, checkTitle(row.check.title))
+                    DeskButton(stringResource(R.string.checks_remove), { actions.dropCheck(row.check.id, REMOVED_BY_YOU) }, Modifier.semantics { contentDescription = name }, Look.DANGER)
+                }
             }
         }
         LabelledField(add, { add = it }, stringResource(R.string.checks_add_label), hint = stringResource(R.string.checks_add_hint), lines = 2)

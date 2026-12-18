@@ -37,6 +37,7 @@ import dev.toli.core.job.genesis
 import dev.toli.core.job.nextStep
 import dev.toli.core.job.CHECKS_NOT_TAKEN
 import dev.toli.core.job.CHECKS_WHILE_RUNNING
+import dev.toli.core.job.LAST_CHECK
 import dev.toli.core.job.EDIT_NOT_TAKEN
 import dev.toli.core.job.EDIT_WHILE_RUNNING
 import dev.toli.core.job.styled
@@ -286,7 +287,10 @@ class CrewEngine(
             is JobEvent.Done -> { if (view?.over == true && event.version == view.current) again += wish.job; wake.trySend(Unit); return }
             is JobEvent.Stopped -> if (again.remove(wish.job)) return interrupt(wish.job)
             is JobEvent.Pinned -> if (views.values.all { it.over }) raise(term + 1) // Work in progress outranks an idle phone that joins later.
-            is JobEvent.Disputed -> {}
+            is JobEvent.Disputed -> if (view != null && view.live.none { it.id != event.checkId }) { // The app is always tested against something: a person cannot take out the last check, however many taps or phones ask at once.
+                if (from == self) { unstored[wish.job] = "This could not be saved: $LAST_CHECK"; publish() }
+                return
+            }
             is JobEvent.Edited, is JobEvent.ChecksSet -> {
                 if (event is JobEvent.Edited && event.version == view?.current || event is JobEvent.ChecksSet && event.ui == view?.ui && event.checks == view?.checks && view.disputed.isEmpty()) return // Nothing changes.
                 // The sender saw an older version. A `prev` we do not hold counts as moved.

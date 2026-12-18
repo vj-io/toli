@@ -816,6 +816,21 @@ class CrewTest {
         assertTrue(a.state.waiting[job] == null)
     }
 
+    @Test fun `one removal from each of two phones leaves one check of an unproven job`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script("broken:total") { "nothing" })); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("stopped on both") { a.view(job).over && b.view(job).over }
+        assertTrue(a.view(job).done == null, "control: nothing was proven")
+        for (c in listOf("c1", "c2")) { a.engine.dispute(job, c, "wrong"); delay(200) }
+        rig.until("two left on both") { a.view(job).live.size == 2 && b.view(job).live.size == 2 }
+        a.engine.dispute(job, "c3", "wrong"); b.engine.dispute(job, "c4", "wrong")
+        delay(60_000)
+        assertEquals(1, a.view(job).live.size)
+        assertEquals(3, a.events(job).count { it is JobEvent.Disputed })
+        rig.until("b caught up") { b.log(job).size == a.log(job).size }
+        rig.checkLogs("a", "b")
+    }
+
     @Test fun `a check added by hand is never numbered again by the crew`() = runTest {
         val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         val job = a.engine.ask(REQUEST, "en")
