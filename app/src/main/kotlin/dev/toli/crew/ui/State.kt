@@ -129,6 +129,7 @@ interface CrewActions {
     fun editApp(files: Map<String, String>, note: String) // open job: a hand edit of the finished app's code; the crew tests it
     fun restore(version: Hash, n: Int)             // open job: an earlier version becomes the current one again
     fun exportZip()                                // open job: the current version and its checks as a zip, to share
+    fun exportSteps(html: Boolean)                 // open job: the readable record of its agent steps, as one HTML page or as plain text, to share
     fun dropCheck(checkId: String, reason: String) // user disputes a check; recorded in the log
     fun addCheck(text: String)                     // open job: a new check in plain words; the crew writes it, tests the app and fixes it
     fun setChecksJson(text: String)                // open job: the checks as edited by hand; refused text is said in a notice

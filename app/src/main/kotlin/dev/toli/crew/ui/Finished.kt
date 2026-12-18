@@ -208,6 +208,8 @@ private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChang
         DeskButton(stringResource(R.string.code_title), onCode, wide, icon = R.drawable.ic_edit)
         DeskButton(stringResource(R.string.checks_title), onChecks, wide, icon = R.drawable.ic_check)
     }
+    DeskButton(stringResource(R.string.trace_title), { actions.exportSteps(true) }, wide, icon = R.drawable.ic_share)
+    DeskButton(stringResource(R.string.trace_text_button), { actions.exportSteps(false) }, wide, icon = R.drawable.ic_share)
 }
 
 /** A bug that was caught and fixed. With both pictures, a handle wipes from the broken app to the working one. */

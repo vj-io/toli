@@ -387,4 +387,21 @@
     <string name="rules_label">आपके नियम</string>
     <string name="rules_hint">हर ऐप को क्या मानना चाहिए</string>
     <string name="rules_count">%1$d/%2$d</string>
+
+    <!-- Agent steps: the readable record of a job -->
+    <string name="trace_title">एजेंट के क़दम</string>
+    <string name="trace_text_button">एजेंट के क़दम, सादे टेक्स्ट में</string>
+    <string name="trace_intact">लॉग की हैश कड़ी सही है।</string>
+    <string name="trace_broken">लॉग की हैश कड़ी लाइन %1$d पर टूटी है।</string>
+    <string name="trace_total">कुल समय</string>
+    <string name="trace_model_time">मॉडल का समय</string>
+    <string name="trace_test_time">फ़ोन पर जाँच का समय</string>
+    <string name="trace_rounds">सुधार के दौर</string>
+    <string name="trace_versions">वर्शन</string>
+    <string name="trace_proved">पास हुई जाँचें</string>
+    <string name="trace_proved_of">%2$d में से %1$d</string>
+    <string name="trace_lead">काम संभालने वाला फ़ोन</string>
+    <string name="trace_prover">जाँचने वाला फ़ोन</string>
+    <string name="trace_lane">सुधार लेन %1$d</string>
+    <string name="trace_person">व्यक्ति</string>
 </resources>

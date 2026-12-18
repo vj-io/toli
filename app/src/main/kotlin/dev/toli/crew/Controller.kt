@@ -27,8 +27,10 @@ import dev.toli.core.link.Inbound
 import dev.toli.core.link.LinkEngine
 import dev.toli.core.agent.CheckEdit
 import dev.toli.core.job.AppBundle
+import dev.toli.core.job.TraceRole
 import dev.toli.core.job.checksJson
 import dev.toli.core.job.editProblem
+import dev.toli.core.job.trace
 import dev.toli.core.link.PairRequest
 import dev.toli.core.store.FileLogStore
 import dev.toli.crew.link.Connector
@@ -37,10 +39,13 @@ import dev.toli.crew.link.LinkService
 import dev.toli.crew.link.LinkStore
 import dev.toli.crew.model.Brains
 import dev.toli.crew.runtime.RunActivity
+import dev.toli.crew.runtime.TraceWords
 import dev.toli.crew.runtime.WebAppDriver
 import dev.toli.crew.runtime.exportHtml
 import dev.toli.crew.runtime.exportZip as zipOf
 import dev.toli.crew.runtime.picture
+import dev.toli.crew.runtime.traceHtml
+import dev.toli.crew.runtime.traceText
 import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.CrewUiState
 import dev.toli.crew.ui.Ink
@@ -49,6 +54,7 @@ import dev.toli.crew.ui.addCheckRequest
 import dev.toli.crew.ui.cleanRules
 import dev.toli.crew.ui.editChecks
 import dev.toli.crew.ui.isDevanagari
+import dev.toli.crew.ui.phoneName
 import dev.toli.crew.ui.said
 import dev.toli.crew.voice.Voice
 import kotlinx.coroutines.CancellationException
@@ -216,6 +222,37 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         withApp(id, null) { title, bundle ->
             send(withContext(Dispatchers.IO) { shareFile(title, "zip").apply { writeBytes(zipOf(bundle, checksJson(view.ui, view.live))) } }, "application/zip", title)
         }
+    }
+
+    /** The open job's agent steps, from its log, as `<title>.html` or `<title>.txt`. */
+    override fun exportSteps(html: Boolean) {
+        val id = local.value.open ?: return
+        val view = engine.state.value.jobs[id] ?: return
+        scope.launch {
+            try {
+                val title = view.title.ifBlank { app.getString(R.string.app_untitled) }
+                send(withContext(Dispatchers.IO) {
+                    val words = traceWords(); val trace = view.trace()
+                    shareFile(title, if (html) "html" else "txt").apply { writeText(if (html) traceHtml(trace, words) else traceText(trace, words)) }
+                }, if (html) "text/html" else "text/plain", title)
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { notice(app.getString(R.string.app_failed, app.resources.said(e.message.orEmpty()))) }
+        }
+    }
+
+    private fun traceWords(): TraceWords {
+        val r = app.resources
+        fun time(ms: Long) = (ms / 1000).toInt().let { if (it < 60) r.getString(R.string.seconds, it) else r.getString(R.string.minutes_seconds, it / 60, it % 60) }
+        return TraceWords(
+            r.configuration.locales[0].language, r.getString(R.string.trace_title), r.getString(R.string.trace_intact), { r.getString(R.string.trace_broken, it) },
+            r.getString(R.string.trace_total), r.getString(R.string.trace_model_time), r.getString(R.string.trace_test_time), r.getString(R.string.trace_rounds),
+            r.getString(R.string.trace_versions), r.getString(R.string.trace_proved), { a, b -> r.getString(R.string.trace_proved_of, a, b) },
+            { role, lane -> when (role) {
+                TraceRole.LEAD -> r.getString(R.string.trace_lead); TraceRole.PROVER -> r.getString(R.string.trace_prover)
+                TraceRole.LANE -> r.getString(R.string.trace_lane, lane); TraceRole.PERSON -> r.getString(R.string.trace_person)
+            } },
+            { hash, n -> r.getString(R.string.version, hash) + (n?.let { " ($it)" } ?: "") },
+            r::said, ::time, ::phoneName,
+        )
     }
 
     /** An empty file in the folder that is cleared before each share. */
