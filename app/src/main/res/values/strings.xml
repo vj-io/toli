@@ -389,4 +389,7 @@
     <string name="rules_count">%1$d/%2$d</string>
     <!-- iqoo: the first hour on a new phone -->
     <string name="model_import">Import model file</string>
+    <string name="exit_memory">Android closed Toli during a job because memory ran low. The job is kept and goes on by itself.</string>
+    <string name="exit_limit">Android closed Toli during a job because Toli used more memory than Android allows it. The job is kept and goes on by itself.</string>
+    <string name="exit_crash">Toli stopped by mistake during a job. The job is kept and goes on by itself.</string>
 </resources>

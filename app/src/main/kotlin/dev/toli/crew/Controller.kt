@@ -122,6 +122,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     init {
         // Read once per start: Home says it before the first job, and an updated WebView is checked again when Toli starts next.
         local.update { it.copy(webView = dev.toli.crew.runtime.Sandbox.problem(app)) }
+        val wasWorking = prefs.getBoolean("working", false) // before the service collector below writes this start's value
+        scope.launch { lastExitWords(app, wasWorking)?.let { notice(app.getString(it)) } } // the job itself goes on through engine.start()
         engine.start() // before the first socket: messages that nobody listens to are lost
         scope.launch { link.pairRequests.collect { asked = it; show(PairingUi.Confirm(it.friend.name, it.code)) } }
         scope.launch { connector.invite.collect { if (local.value.pairing is PairingUi.Starting || local.value.pairing is PairingUi.Showing) showInvite() } }
@@ -137,6 +139,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
             val rule = ServiceRule()
             engine.state.map { e -> e.phones.drop(1).joinToString { it.name } to e.jobs.values.any { !it.over && it.id !in e.waiting } }
                 .distinctUntilChanged().collect { (names, working) ->
+                    prefs.edit().putBoolean("working", working).apply() // read at the next start, to tell an end during a job
                     when (rule.next(names, working)) {
                         true -> runCatching { LinkService.show(app, names, working) }
                         false -> endService()
