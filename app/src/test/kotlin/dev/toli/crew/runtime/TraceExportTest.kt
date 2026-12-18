@@ -42,7 +42,15 @@ class TraceExportTest {
         val html = traceHtml(traceOf(l), words)
         assertFalse(html.contains("<script>"))
         assertTrue(html, html.contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;x&quot;"))
-        assertTrue(html.contains("broken at 1")) // the edit also broke the chain, and the page says so
-        assertTrue(traceText(traceOf(l), words).contains("broken at 1"))
+        assertTrue(html.contains("broken at 2")) // the edit also broke the chain, and the page says so
+        assertTrue(traceText(traceOf(l), words).contains("broken at 2"))
+    }
+
+    /** Model calls overlap (parallel lanes, checks and code together), so their sum can pass the total time and must not be called "time". */
+    @Test fun theModelLineSaysItIsASum() {
+        for (dir in listOf("values", "values-hi")) {
+            val line = File("src/main/res/$dir/strings.xml").readLines().single { "\"trace_model_time\"" in it }
+            assertTrue(line, if (dir == "values") "Model calls, added up" in line else "जोड़कर" in line)
+        }
     }
 }

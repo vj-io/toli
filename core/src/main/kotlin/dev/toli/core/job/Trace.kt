@@ -22,7 +22,7 @@ data class TraceStep(
     val model: String = "", val ms: Long = 0, val version: Hash? = null, val n: Int? = null,
 )
 
-/** A job read as a list of steps. [brokenAt] is the first line whose chain link is wrong, null when the chain is intact. */
+/** A job read as a list of steps. [brokenAt] is the first line (counted from 1, as in the file) whose chain link is wrong, null when the chain is intact. */
 data class Trace(
     val job: String, val brokenAt: Int?, val steps: List<TraceStep>,
     val totalMs: Long, val modelMs: Long, val testMs: Long, val fixRounds: Int, val versions: Int, val proved: Int?, val of: Int?,
@@ -41,12 +41,12 @@ fun traceOf(lines: List<String>): Trace {
     var prev = sha256(job)
     var brokenAt: Int? = null
     objs.forEachIndexed { i, o ->
-        if (brokenAt == null && (o["prev"]?.jsonPrimitive?.contentOrNull != prev || o["seq"]?.jsonPrimitive?.intOrNull != i)) brokenAt = i
+        if (brokenAt == null && (o["prev"]?.jsonPrimitive?.contentOrNull != prev || o["seq"]?.jsonPrimitive?.intOrNull != i)) brokenAt = i + 1
         prev = sha256(lines[i])
     }
     val entries = lines.map { runCatching { ToliJson.decodeFromString(LogEntry.serializer(), it) }.getOrNull() }
     val final = entries.filterNotNull().fold(JobView(job)) { v, e -> v + e }
-    val number = final.history().associate { it.version to it.n }
+    val number = final.history().reversed().associate { it.version to it.n } // the first row of a version: a restore points back at it
     val phones = HashMap<NodeId, String>().apply { final.proofs.forEach { put(it.by, it.device) } }
     val start = objs.firstOrNull()?.get("at")?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0
 
@@ -89,7 +89,10 @@ fun traceOf(lines: List<String>): Trace {
             is JobEvent.Done -> step(e.node, TraceRole.LEAD, "Finished with every check passed", version = ev.version)
             is JobEvent.Stopped -> step(e.node, TraceRole.LEAD, "Stopped", ev.why)
             is JobEvent.Styled -> step(ev.by, TraceRole.PERSON, "The look of the app was changed")
-            is JobEvent.Edited -> step(ev.by, TraceRole.PERSON, "The code was changed by hand", ev.note, version = ev.version)
+            // An edit that brings back a version this job already has is a restore; the note is in the language of the phone that wrote it.
+            is JobEvent.Edited ->
+                if (ev.version in v.versions && ev.version in number) step(ev.by, TraceRole.PERSON, "Restored version ${number.getValue(ev.version)}", version = ev.version)
+                else step(ev.by, TraceRole.PERSON, "The code was changed by hand", ev.note, version = ev.version)
             is JobEvent.ChecksSet -> step(ev.by, TraceRole.PERSON, "The checks were replaced by hand", ev.note)
         }
         v += e

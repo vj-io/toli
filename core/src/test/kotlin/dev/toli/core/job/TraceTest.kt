@@ -69,9 +69,9 @@ class TraceTest {
     @Test fun `a changed line breaks the chain at the line after it`() {
         val l = lines("fees-02").toMutableList()
         l[2] = l[2].replace("Tuition Fee Tracker", "Tuition Fee Tracker!")
-        assertEquals(3, traceOf(l).brokenAt)
+        assertEquals(4, traceOf(l).brokenAt)
         l.removeAt(1)
-        assertEquals(1, traceOf(l).brokenAt)
+        assertEquals(2, traceOf(l).brokenAt)
     }
 
     @Test fun `an event type this version does not know is listed by name and the chain holds across it`() {
@@ -87,5 +87,22 @@ class TraceTest {
         assertEquals(8, t.steps.size)
         assertEquals("Event of an unknown type: newkind", t.steps[6].what)
         assertEquals("The look of the app was changed", t.steps[7].what)
+    }
+
+    @Test fun `an edit that brings back an earlier version reads as a restore, a new edit as a hand change`() {
+        fun app(t: String) = AppBundle(mapOf("index.html" to t))
+        val v0 = app("zero"); val v1 = app("one")
+        val events = listOf(
+            JobEvent.Pinned("make it", sha256("make it")),
+            JobEvent.Built(v0.hash, v0, "a", "first", "m", 1),
+            JobEvent.Edited(v1.hash, v1, "a", "by hand"),
+            JobEvent.Edited(v0.hash, v0, "a", "Restored version 1"),
+        )
+        var prev = genesis("j1")
+        val l = events.mapIndexed { i, ev -> LogEntry("j1", i, 0, 100L + i, "a", prev, ev).also { prev = it.hash }.let { dev.toli.core.ToliJson.encodeToString(LogEntry.serializer(), it) } }
+        val t = traceOf(l)
+        assertNull(t.brokenAt)
+        assertEquals(listOf("The code was changed by hand", "Restored version 1"), t.steps.drop(2).map { it.what })
+        assertEquals(listOf(2, 1), t.steps.drop(2).map { it.n })
     }
 }
