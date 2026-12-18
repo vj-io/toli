@@ -1,6 +1,9 @@
 package dev.toli.core.github
 
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Base64
@@ -28,6 +31,8 @@ sealed class GitHubError(message: String) : Exception(message) {
     class Conflict : GitHubError("GitHub reports a conflict.")
     class Invalid(message: String) : GitHubError(message)
     class Failed(val status: Int, message: String) : GitHubError(message)
+    /** A file Toli will not import (symlink, submodule, binary, too large, truncated tree). [reason] is fixed English that names the path. */
+    class Unsupported(val reason: String) : GitHubError(reason)
 }
 
 data class Head(val sha: String, val etag: String?)
@@ -35,9 +40,18 @@ data class CommitInfo(val sha: String, val parents: List<String>, val tree: Stri
 data class Pages(val url: String, val status: String?)
 data class Issue(val number: Int, val title: String, val body: String, val association: String)
 
+private const val NOT_UNDERSTOOD = "GitHub's answer was not understood."
+private const val MAX_BODY = 5 * 1024 * 1024
+private const val MAX_FILE = 1024 * 1024
+
 private class Raw(val status: Int, val etag: String?, val text: String) {
-    val json: JsonElement get() = Json.parseToJsonElement(text)
-    val obj: JsonObject get() = json as JsonObject
+    fun bad(): Nothing = throw GitHubError.Failed(status, NOT_UNDERSTOOD)
+    val json: JsonElement get() = try { Json.parseToJsonElement(text) } catch (e: Exception) { bad() }
+    val obj: JsonObject get() = json as? JsonObject ?: bad()
+    val arr: JsonArray get() = json as? JsonArray ?: bad()
+    /** A field that must be there and not blank. */
+    fun must(e: JsonElement?): String = e.str().ifBlank { bad() }
+    fun int(e: JsonElement?): Int = (e as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: bad()
 }
 
 private fun JsonElement?.str(): String = (this as? JsonPrimitive)?.contentOrNull ?: ""
@@ -58,6 +72,7 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
             }
             try {
                 conn.requestMethod = method
+                conn.instanceFollowRedirects = false
                 conn.connectTimeout = 20_000
                 conn.readTimeout = 20_000
                 conn.setRequestProperty("Authorization", "Bearer $token")
@@ -72,16 +87,21 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
                 }
                 val status = conn.responseCode
                 if (status == 304) return@withContext Raw(304, conn.getHeaderField("ETag"), "")
-                val text = ((if (status < 400) conn.inputStream else conn.errorStream)?.use { it.readBytes() } ?: ByteArray(0)).toString(Charsets.UTF_8)
+                if (status in 300..399) throw GitHubError.Failed(status, "GitHub moved this repository.")
+                val bytes = (if (status < 400) conn.inputStream else conn.errorStream)?.use { it.readNBytes(MAX_BODY + 1) } ?: ByteArray(0)
+                if (bytes.size > MAX_BODY) throw GitHubError.Failed(0, "GitHub's answer was too large.")
+                val text = bytes.toString(Charsets.UTF_8)
                 if (status < 400) return@withContext Raw(status, conn.getHeaderField("ETag"), text)
                 val message = runCatching { Json.parseToJsonElement(text)["message"].str() }.getOrDefault("").ifBlank { "GitHub answered $status." }
                 throw when {
                     status == 401 -> GitHubError.Unauthorized()
                     status == 403 && conn.getHeaderField("X-RateLimit-Remaining") == "0" ->
-                        GitHubError.RateLimited(conn.getHeaderField("X-RateLimit-Reset")?.toLongOrNull() ?: 0L)
+                        GitHubError.RateLimited(conn.getHeaderField("X-RateLimit-Reset")?.toLongOrNull() ?: (now() + 60))
+                    status == 429 || status == 403 && conn.getHeaderField("Retry-After") != null ->
+                        GitHubError.RateLimited(now() + (conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.takeIf { it >= 0 } ?: 60))
                     status == 404 -> GitHubError.NotFound()
                     status == 409 -> GitHubError.Conflict()
-                    status == 422 && moved422 -> GitHubError.Moved()
+                    status == 422 && moved422 && Regex("fast.forward", RegexOption.IGNORE_CASE).containsMatchIn(message) -> GitHubError.Moved()
                     status == 422 -> GitHubError.Invalid(message)
                     else -> GitHubError.Failed(status, message)
                 }
@@ -90,45 +110,71 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
             } finally { conn.disconnect() }
         }
 
-    suspend fun user(): String = call("GET", "/user").obj["login"].str()
+    private fun now() = System.currentTimeMillis() / 1000
+
+    suspend fun user(): String = call("GET", "/user").let { it.must(it.obj["login"]) }
 
     /** Returns the full name, owner/name. The repository starts with one commit (auto_init) so it has a head. */
     suspend fun createRepo(name: String, private: Boolean = true): String =
-        call("POST", "/user/repos", buildJsonObject { put("name", name); put("private", private); put("auto_init", true) }).obj["full_name"].str()
+        call("POST", "/user/repos", buildJsonObject { put("name", name); put("private", private); put("auto_init", true) }).let { it.must(it.obj["full_name"]) }
 
     /** The branch's head commit, or null when [etag] still matches (HTTP 304). */
     suspend fun head(full: String, branch: String = "main", etag: String? = null): Head? {
         val r = call("GET", "/repos/$full/git/ref/heads/$branch", etag = etag)
-        return if (r.status == 304) null else Head(r.obj["object"]["sha"].str(), r.etag)
+        return if (r.status == 304) null else Head(r.must(r.obj["object"]["sha"]), r.etag)
     }
 
     suspend fun commit(full: String, sha: String): CommitInfo {
-        val o = call("GET", "/repos/$full/git/commits/$sha").obj
+        val r = call("GET", "/repos/$full/git/commits/$sha")
+        val o = r.obj
         return CommitInfo(
-            o["sha"].str(),
-            (o["parents"] as? JsonArray).orEmpty().map { it["sha"].str() },
-            o["tree"]["sha"].str(),
+            r.must(o["sha"]),
+            (o["parents"] as? JsonArray ?: r.bad()).map { r.must(it["sha"]) },
+            r.must(o["tree"]["sha"]),
             o["message"].str(),
         )
     }
 
-    /** First-parent shas of [sha], nearest first, not including it. The commit list is in date order across all parents, so the chain is followed through a map. */
+    /** First-parent shas of [sha], nearest first, not including it: one commit read per step, at most [max], stopping at a root. */
     suspend fun ancestors(full: String, sha: String, max: Int = 20): List<String> {
-        val list = call("GET", "/repos/$full/commits?sha=$sha&per_page=${(max + 1).coerceAtMost(100)}").json as JsonArray
-        val first = list.associate { it["sha"].str() to ((it["parents"] as? JsonArray)?.firstOrNull()["sha"].str()) }
         val out = ArrayList<String>()
-        var at = first[sha]
-        while (!at.isNullOrEmpty() && out.size < max) { out += at; at = first[at] }
+        var at = sha
+        while (out.size < max) {
+            at = commit(full, at).parents.firstOrNull() ?: break
+            out += at
+        }
         return out
     }
 
-    /** Every file of a tree, path to UTF-8 text. */
+    /**
+     * Every file of a tree, path to UTF-8 text. Anything Toli cannot carry through unchanged is [GitHubError.Unsupported]:
+     * a truncated tree, a submodule, a symlink, a file over 1 MB, a file that is not UTF-8. The tree is checked whole, in tree order, before any file is downloaded.
+     */
     suspend fun files(full: String, treeSha: String): Map<String, String> {
-        val tree = call("GET", "/repos/$full/git/trees/$treeSha?recursive=1").obj["tree"] as? JsonArray ?: return emptyMap()
+        val r = call("GET", "/repos/$full/git/trees/$treeSha?recursive=1")
+        val o = r.obj
+        if ((o["truncated"] as? JsonPrimitive)?.contentOrNull == "true") throw GitHubError.Unsupported("The file list is too large to read.")
+        val blobs = ArrayList<Pair<String, String>>()
+        for (e in o["tree"] as? JsonArray ?: r.bad()) {
+            val path = r.must(e["path"])
+            val mode = e["mode"].str()
+            when {
+                e["type"].str() == "tree" -> continue
+                e["type"].str() == "commit" || mode == "160000" -> throw GitHubError.Unsupported("$path is a submodule.")
+                mode == "120000" -> throw GitHubError.Unsupported("$path is a symbolic link.")
+                mode != "100644" && mode != "100755" -> throw GitHubError.Unsupported("$path is not an ordinary file.")
+                ((e["size"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L) > MAX_FILE -> throw GitHubError.Unsupported("$path is over 1 MB.")
+            }
+            blobs += path to r.must(e["sha"])
+        }
         val out = LinkedHashMap<String, String>()
-        for (e in tree) if (e["type"].str() == "blob") {
-            val b = call("GET", "/repos/$full/git/blobs/${e["sha"].str()}").obj["content"].str().replace("\n", "")
-            out[e["path"].str()] = String(Base64.getDecoder().decode(b), Charsets.UTF_8)
+        for ((path, sha) in blobs) {
+            val b = call("GET", "/repos/$full/git/blobs/$sha")
+            val bytes = try { Base64.getDecoder().decode(b.must(b.obj["content"]).replace("\n", "")) } catch (e: IllegalArgumentException) { b.bad() }
+            if (bytes.size > MAX_FILE) throw GitHubError.Unsupported("$path is over 1 MB.")
+            out[path] = try {
+                Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
+            } catch (e: CharacterCodingException) { throw GitHubError.Unsupported("$path is not a text file.") }
         }
         return out
     }
@@ -139,14 +185,14 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
      */
     suspend fun write(full: String, branch: String, parent: String, files: Map<String, String>, message: String, newBranch: Boolean = false): String {
         val blobs = files.map { (path, text) ->
-            path to call("POST", "/repos/$full/git/blobs", buildJsonObject { put("content", text); put("encoding", "utf-8") }).obj["sha"].str()
+            path to call("POST", "/repos/$full/git/blobs", buildJsonObject { put("content", text); put("encoding", "utf-8") }).let { it.must(it.obj["sha"]) }
         }
         val tree = call("POST", "/repos/$full/git/trees", buildJsonObject {
             putJsonArray("tree") { blobs.forEach { (p, s) -> add(buildJsonObject { put("path", p); put("mode", "100644"); put("type", "blob"); put("sha", s) }) } }
-        }).obj["sha"].str()
+        }).let { it.must(it.obj["sha"]) }
         val commit = call("POST", "/repos/$full/git/commits", buildJsonObject {
             put("message", message); put("tree", tree); putJsonArray("parents") { add(parent) }
-        }).obj["sha"].str()
+        }).let { it.must(it.obj["sha"]) }
         if (newBranch) call("POST", "/repos/$full/git/refs", buildJsonObject { put("ref", "refs/heads/$branch"); put("sha", commit) })
         else call("POST", "/repos/$full/git/refs/heads/$branch", buildJsonObject { put("sha", commit); put("force", false) }, moved422 = true)
         return commit
@@ -154,30 +200,33 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
 
     /** A commit status in the context `toli/proved`. */
     suspend fun status(full: String, sha: String, state: String, description: String) {
-        call("POST", "/repos/$full/statuses/$sha", buildJsonObject { put("state", state); put("description", description.take(140)); put("context", "toli/proved") })
+        call("POST", "/repos/$full/statuses/$sha", buildJsonObject { put("state", state); put("description", description.take(140).dropLastWhile { it.isHighSurrogate() }); put("context", "toli/proved") })
     }
 
     /** Turns Pages on for main; a 409 means it already is, so the site is read instead. Returns the site address. */
     suspend fun enablePages(full: String): String = try {
-        call("POST", "/repos/$full/pages", buildJsonObject { putJsonObject("source") { put("branch", "main"); put("path", "/") } }).obj["html_url"].str()
+        call("POST", "/repos/$full/pages", buildJsonObject { putJsonObject("source") { put("branch", "main"); put("path", "/") } }).let { it.must(it.obj["html_url"]) }
     } catch (e: GitHubError.Conflict) { pages(full).url }
 
     suspend fun pages(full: String): Pages {
-        val o = call("GET", "/repos/$full/pages").obj
-        return Pages(o["html_url"].str(), (o["status"] as? JsonPrimitive)?.contentOrNull)
+        val r = call("GET", "/repos/$full/pages")
+        return Pages(r.must(r.obj["html_url"]), (r.obj["status"] as? JsonPrimitive)?.contentOrNull)
     }
 
     /** Open issues with [label]. Pull requests share this list on GitHub and are left out. */
-    suspend fun issues(full: String, label: String = "toli"): List<Issue> =
-        (call("GET", "/repos/$full/issues?labels=$label&state=open&per_page=100").json as JsonArray)
-            .filter { it["pull_request"] == null }
-            .map { Issue((it["number"] as JsonPrimitive).content.toInt(), it["title"].str(), it["body"].str(), it["author_association"].str()) }
+    suspend fun issues(full: String, label: String = "toli"): List<Issue> {
+        val r = call("GET", "/repos/$full/issues?labels=$label&state=open&per_page=100")
+        return r.arr.filter { it is JsonObject && it["pull_request"] == null }
+            .map { Issue(r.int(it["number"]), r.must(it["title"]), it["body"].str(), it["author_association"].str()) }
+    }
 
     suspend fun comment(full: String, number: Int, body: String) {
         call("POST", "/repos/$full/issues/$number/comments", buildJsonObject { put("body", body) })
     }
 
     /** Opens a pull request from [head] into [base] and returns its number. */
-    suspend fun pull(full: String, head: String, title: String, body: String, base: String = "main"): Int =
-        (call("POST", "/repos/$full/pulls", buildJsonObject { put("title", title); put("head", head); put("base", base); put("body", body) }).obj["number"] as JsonPrimitive).content.toInt()
+    suspend fun pull(full: String, head: String, title: String, body: String, base: String = "main"): Int {
+        val r = call("POST", "/repos/$full/pulls", buildJsonObject { put("title", title); put("head", head); put("base", base); put("body", body) })
+        return r.int(r.obj["number"])
+    }
 }

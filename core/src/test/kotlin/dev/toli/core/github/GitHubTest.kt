@@ -86,18 +86,44 @@ class GitHubTest {
         assertEquals("W/\"abc\"", f.server.requests.single().headers["if-none-match"])
     }
 
-    @Test fun commitParsesParentsTreeAndMessage() = fake("GET /repos/$REPO/git/commits/6b89" to "06-get-commit").use { f ->
-        val c = runBlocking { f.gh.commit(REPO, "6b89") }
-        assertEquals(CommitInfo("6b8931e85aa39a85550c6c4d9b19cb4c2e83ad5f", emptyList(), "63e55528dee8e08f2efbd6bf8ab8fd9b93f61a64", "Initial commit"), c)
+    private val ROOT = "6b8931e85aa39a85550c6c4d9b19cb4c2e83ad5f"
+    private val A = "bdeee85da4f4ff3254c8d66c09379bc1f17993dc"
+    private val C = "5edd45a29bcba8a6a7f24aee9a1973f69b5e93bd"
+    private val MERGE = "7a0d0c46dd2ba68fe6bcf52dfeb9207f99b2af1d"
+    private fun cm(sha: String) = "GET /repos/$REPO/git/commits/$sha"
+
+    @Test fun commitParsesParentsTreeAndMessage() = fake(cm("4716755bc55d4876cc4fcdb31999ad610d025c07") to "36d-get-commit-main").use { f ->
+        val c = runBlocking { f.gh.commit(REPO, "4716755bc55d4876cc4fcdb31999ad610d025c07") }
+        val o = obj(fxBody("36d-get-commit-main"))
+        assertEquals("4716755bc55d4876cc4fcdb31999ad610d025c07", c.sha)
+        assertEquals(listOf(A), c.parents)
+        assertEquals(o["tree"]!!.jsonObject["sha"]!!.jsonPrimitive.content, c.tree)
+        assertEquals(o["message"]!!.jsonPrimitive.content, c.message)
     }
 
-    @Test fun ancestorsFollowFirstParentsNearestFirst() = fake("GET /repos/$REPO/commits?sha=4716755bc55d4876cc4fcdb31999ad610d025c07&per_page=21" to "14-list-commits").use { f ->
-        val a = runBlocking { f.gh.ancestors(REPO, "4716755bc55d4876cc4fcdb31999ad610d025c07") }
-        assertEquals(listOf("bdeee85da4f4ff3254c8d66c09379bc1f17993dc", "6b8931e85aa39a85550c6c4d9b19cb4c2e83ad5f"), a)
+    @Test fun rootCommitHasNoParents() = fake(cm(ROOT) to "36c-get-commit-root").use { f ->
+        assertEquals(emptyList(), runBlocking { f.gh.commit(REPO, ROOT) }.parents)
     }
 
-    @Test fun ancestorsStopAtMax() = fake("GET /repos/$REPO/commits?sha=4716755bc55d4876cc4fcdb31999ad610d025c07&per_page=2" to "14-list-commits").use { f ->
-        assertEquals(listOf("bdeee85da4f4ff3254c8d66c09379bc1f17993dc"), runBlocking { f.gh.ancestors(REPO, "4716755bc55d4876cc4fcdb31999ad610d025c07", max = 1) })
+    @Test fun ancestorsWalkTheChainOneCommitAtATime() = fake(cm(C) to "36a-get-commit-c", cm(A) to "36b-get-commit-a", cm(ROOT) to "36c-get-commit-root").use { f ->
+        assertEquals(listOf(A, ROOT), runBlocking { f.gh.ancestors(REPO, C) })
+        assertEquals(listOf(cm(C), cm(A), cm(ROOT)), f.calls)
+    }
+
+    @Test fun ancestorsStopAtMaxWithOneRequest() = fake(cm(C) to "36a-get-commit-c").use { f ->
+        assertEquals(listOf(A), runBlocking { f.gh.ancestors(REPO, C, max = 1) })
+        assertEquals(listOf(cm(C)), f.calls)
+    }
+
+    @Test fun ancestorsOfZeroMakeNoCall() = fake().use { f ->
+        assertEquals(emptyList(), runBlocking { f.gh.ancestors(REPO, C, max = 0) })
+        assertEquals(emptyList(), f.calls)
+    }
+
+    // Following the last parent of the merge would give C, A, ROOT.
+    @Test fun ancestorsOfAMergeFollowTheFirstParent() = fake(cm(MERGE) to "33-get-commit-merge", cm(ROOT) to "36c-get-commit-root").use { f ->
+        assertEquals(listOf(ROOT), runBlocking { f.gh.ancestors(REPO, MERGE) })
+        assertEquals(listOf(cm(MERGE), cm(ROOT)), f.calls)
     }
 
     @Test fun filesReadsTreeThenDecodesBase64Blobs() = fake(
@@ -155,6 +181,7 @@ class GitHubTest {
         "POST /repos/$REPO/git/refs/heads/main" to listOf(fx("13h-update-ref-main-not-ff")),
     ).use { f ->
         assertFailsWith<GitHubError.Moved> { runBlocking { f.gh.write(REPO, "main", "6b89", mapOf("a" to "b"), "x") } }
+        Unit
     }
 
     @Test fun statusPostsStateDescriptionAndContext() = fake("POST /repos/$REPO/statuses/4716755" to "15-create-status").use { f ->
@@ -172,8 +199,9 @@ class GitHubTest {
         assertEquals("/", s["path"]!!.jsonPrimitive.content)
     }
 
-    @Test fun pagesNotEnabledIsNotFound() = fake("GET /repos/$REPO/pages" to "23-get-pages").use { f ->
+    @Test fun pagesNotEnabledIsNotFound() = fake("GET /repos/$REPO/pages" to "32-get-pages-off").use { f ->
         assertFailsWith<GitHubError.NotFound> { runBlocking { f.gh.pages(REPO) } }
+        Unit
     }
 
     // No recorded GET /pages 200 exists; the 201 answer to enabling Pages has the same shape.
@@ -181,18 +209,15 @@ class GitHubTest {
         assertEquals(Pages("https://vj-io.github.io/toli-github-test/", null), runBlocking { f.gh.pages(REPO) })
     }
 
-    @Test fun issuesAskForLabelAndEmptyListIsEmpty() = fake("GET /repos/$REPO/issues?labels=toli&state=open&per_page=100" to "19-list-issues").use { f ->
-        assertEquals(emptyList(), runBlocking { f.gh.issues(REPO) })
-        assertEquals(1, f.calls.size)
+    @Test fun issuesReturnTheLabelledIssueWithItsAssociation() = fake("GET /repos/$REPO/issues?labels=toli&state=open&per_page=100" to "30-list-issues-toli").use { f ->
+        val l = runBlocking { f.gh.issues(REPO) }
+        assertEquals(1, l.size)
+        assertEquals(1, l[0].number)
+        assertEquals("OWNER", l[0].association)
     }
 
-    // The recorded lists are empty. Issue 18 (a real issue) is served alone, then again with the "pull_request" key GitHub adds to pull requests in this list.
-    @Test fun issuesDropPullRequests() {
-        val issue = fxBody("18-create-issue").trim()
-        val pr = issue.replaceFirst("{", "{\"pull_request\":{\"url\":\"x\"},").replace("\"number\":1,", "\"number\":2,")
-        Fake("GET /repos/$REPO/issues?labels=toli&state=open&per_page=100" to listOf(Resp(200, "[$issue,$pr]"))).use { f ->
-            assertEquals(listOf(Issue(1, "Add a Clear button", "A button that empties every field.", "OWNER")), runBlocking { f.gh.issues(REPO) })
-        }
+    @Test fun issuesDropPullRequests() = fake("GET /repos/$REPO/issues?labels=toli&state=open&per_page=100" to "31-list-issues-all-open").use { f ->
+        assertEquals(listOf(1), runBlocking { f.gh.issues(REPO) }.map { it.number })
     }
 
     @Test fun commentPostsBody() = fake("POST /repos/$REPO/issues/1/comments" to "20-create-comment").use { f ->
@@ -225,5 +250,103 @@ class GitHubTest {
         val gh = GitHub(TOKEN, "http://127.0.0.1:1")
         val e = assertFailsWith<GitHubError.Failed> { runBlocking { gh.user() } }
         assertFalse(TOKEN in e.message!!)
+    }
+
+    // ---- fix round 1 ----
+    private fun filteredTree(vararg keep: String): Resp {
+        val o = obj(fxBody("34-get-tree-mixed"))
+        val tree = JsonArray(o["tree"]!!.jsonArray.filter { it.jsonObject["path"]!!.jsonPrimitive.content in keep })
+        return Resp(200, JsonObject(o + ("tree" to tree)).toString())
+    }
+    private fun route(k: String, r: Resp) = Fake(k to listOf(r))
+    private val TREE = "GET /repos/$REPO/git/trees/t?recursive=1"
+    private fun unsupported(f: Fake) = assertFailsWith<GitHubError.Unsupported> { runBlocking { f.gh.files(REPO, "t") } }
+    private fun json200(s: String) = Resp(200, s)
+
+    // synthetic (G12): an HTML 200 such as a captive portal sends, an empty 200, and valid JSON of the wrong shape
+    @Test fun answersThatAreNotUnderstoodAreFailedNotCrashes() {
+        for (body in listOf("<html><body>Sign in to the Wi-Fi</body></html>", "", "[]", "{}", "{\"login\":\"\"}")) {
+            route("GET /user", json200(body)).use { f ->
+                val e = assertFailsWith<GitHubError.Failed>(body) { runBlocking { f.gh.user() } }
+                assertEquals(200, e.status); assertEquals("GitHub's answer was not understood.", e.message)
+            }
+        }
+        route("GET /repos/$REPO/git/ref/heads/main", json200("<html></html>")).use { f ->
+            assertFailsWith<GitHubError.Failed> { runBlocking { f.gh.head(REPO) } }
+        }
+        route(TREE, json200("<html></html>")).use { f -> assertFailsWith<GitHubError.Failed> { runBlocking { f.gh.files(REPO, "t") } } }
+        route(TREE, json200("{\"tree\":{\"a\":1}}")).use { f -> assertFailsWith<GitHubError.Failed> { runBlocking { f.gh.files(REPO, "t") } } }
+        route("POST /repos/$REPO/pulls", json200("{\"number\":\"x\"}")).use { f -> assertFailsWith<GitHubError.Failed> { runBlocking { f.gh.pull(REPO, "h", "t", "b") } } }
+        route("GET /repos/$REPO/issues?labels=toli&state=open&per_page=100", json200("[{\"title\":\"t\"}]")).use { f -> assertFailsWith<GitHubError.Failed> { runBlocking { f.gh.issues(REPO) } } }
+        Fake(
+            TREE to listOf(json200("{\"tree\":[{\"path\":\"a\",\"mode\":\"100644\",\"type\":\"blob\",\"sha\":\"b\"}]}")),
+            "GET /repos/$REPO/git/blobs/b" to listOf(json200("{\"content\":\"!!!not base64\"}")),
+        ).use { g -> assertFailsWith<GitHubError.Failed> { runBlocking { g.gh.files(REPO, "t") } } }
+    }
+
+    @Test fun mixedTreeIsRefusedAtTheFirstOddEntryInTreeOrderWithoutDownloading() = route(TREE, fx("34-get-tree-mixed")).use { f ->
+        val e = unsupported(f)
+        assertEquals("lib is a submodule.", e.reason) // tree order: app.js, img, img/logo.png, lib, link, run.sh
+        assertEquals(1, f.calls.size)
+        assertFalse(TOKEN in e.message!!)
+    }
+
+    @Test fun symlinkIsRefused() = route(TREE, filteredTree("app.js", "link")).use { f ->
+        assertEquals("link is a symbolic link.", unsupported(f).reason)
+    }
+
+    // The tree is fixture 34 reduced to the image and its folder; the blob is fixture 35 (a PNG).
+    @Test fun binaryFileIsRefusedAfterReadingIt() = Fake(TREE to listOf(filteredTree("img", "img/logo.png")), "GET /repos/$REPO/git/blobs/${fxSha("35-get-blob-binary")}" to listOf(fx("35-get-blob-binary"))).use { f ->
+        assertEquals("img/logo.png is not a text file.", unsupported(f).reason)
+    }
+
+    // synthetic (G12): a truncated tree, and a file the tree says is over 1 MB (refused before any download)
+    @Test fun truncatedTreeIsRefused() = route(TREE, json200("{\"tree\":[],\"truncated\":true}")).use { f -> unsupported(f); Unit }
+    @Test fun bigFileIsRefusedBeforeDownload() = route(TREE, json200("{\"tree\":[{\"path\":\"big.js\",\"mode\":\"100644\",\"type\":\"blob\",\"sha\":\"b\",\"size\":1048577}]}")).use { f ->
+        assertEquals("big.js is over 1 MB.", unsupported(f).reason)
+        assertEquals(1, f.calls.size)
+    }
+
+    // synthetic (G12): more than 5 MB
+    @Test fun oversizedAnswerIsFailedNotOutOfMemory() = route("GET /user", Resp(200, emptyMap(), listOf(ByteArray(5 * 1024 * 1024 + 1) { ' '.code.toByte() }), gapMs = 0)).use { f ->
+        assertEquals(0, assertFailsWith<GitHubError.Failed> { runBlocking { f.gh.user() } }.status)
+    }
+
+    // synthetic (G12): secondary rate limits
+    @Test fun tooManyRequestsWaitsRetryAfter() = route("GET /user", Resp(429, mapOf("Retry-After" to "30"), listOf("{\"message\":\"slow down\"}".toByteArray()), gapMs = 0)).use { f ->
+        val t = System.currentTimeMillis() / 1000
+        val at = assertFailsWith<GitHubError.RateLimited> { runBlocking { f.gh.user() } }.resetAt
+        assertTrue(at in t + 30..t + 33, "$at")
+    }
+    @Test fun forbiddenWithRetryAfterIsRateLimited() = route("GET /user", Resp(403, mapOf("Retry-After" to "60"), listOf("{\"message\":\"secondary\"}".toByteArray()), gapMs = 0)).use { f ->
+        val t = System.currentTimeMillis() / 1000
+        assertTrue(assertFailsWith<GitHubError.RateLimited> { runBlocking { f.gh.user() } }.resetAt in t + 60..t + 63)
+    }
+    @Test fun rateLimitWithoutResetHeaderWaitsAMinute() = route("GET /user", Resp(403, mapOf("x-ratelimit-remaining" to "0"), listOf("{}".toByteArray()), gapMs = 0)).use { f ->
+        val t = System.currentTimeMillis() / 1000
+        assertTrue(assertFailsWith<GitHubError.RateLimited> { runBlocking { f.gh.user() } }.resetAt in t + 60..t + 63)
+    }
+
+    // synthetic (G12): a redirect is never followed and never a success
+    @Test fun redirectIsFailedAndNotFollowed() = route("POST /user/repos", Resp(301, mapOf("Location" to "http://127.0.0.1:1/elsewhere"), listOf("{}".toByteArray()), gapMs = 0)).use { f ->
+        val e = assertFailsWith<GitHubError.Failed> { runBlocking { f.gh.createRepo("x") } }
+        assertEquals(301, e.status); assertEquals("GitHub moved this repository.", e.message)
+        assertEquals(1, f.calls.size)
+    }
+
+    @Test fun statusDescriptionNeverEndsInHalfAnEmoji() = fake("POST /repos/$REPO/statuses/s" to "15-create-status").use { f ->
+        runBlocking { f.gh.status(REPO, "s", "success", "a".repeat(139) + "😀") }
+        assertEquals(139, obj(f.server.requests.single().body)["description"]!!.jsonPrimitive.content.length)
+    }
+
+    // fixture 02 is a recorded 422 whose message is not about a fast-forward
+    @Test fun otherRefUpdate422IsInvalidNotMoved() = Fake(
+        "POST /repos/$REPO/git/blobs" to listOf(fx("09-create-blob-index")),
+        "POST /repos/$REPO/git/trees" to listOf(fx("10-create-tree")),
+        "POST /repos/$REPO/git/commits" to listOf(fx("11-create-commit")),
+        "POST /repos/$REPO/git/refs/heads/main" to listOf(fx("02-create-repo-exists")),
+    ).use { f ->
+        assertFailsWith<GitHubError.Invalid> { runBlocking { f.gh.write(REPO, "main", "6b89", mapOf("a" to "b"), "x") } }
+        Unit
     }
 }
