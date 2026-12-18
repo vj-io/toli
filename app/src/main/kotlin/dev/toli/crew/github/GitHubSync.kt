@@ -155,7 +155,9 @@ class Publisher(
         } catch (e: GitHubError.Conflict) {
             // Pages is on already: its page is read below.
         } catch (e: GitHubError) {
-            return Publish.Refused(e.message.orEmpty())
+            // Only GitHub's own refusal; a lost connection, the request limit or a refused sign-in goes to the caller's notice.
+            if (e is GitHubError.Invalid || e is GitHubError.NotFound || e is GitHubError.Failed && e.status in 400..499) return Publish.Refused(e.message.orEmpty())
+            throw e
         }
         repeat(PAGE_READS) { i ->
             if (i > 0) wait(PAGE_STEP_MS)

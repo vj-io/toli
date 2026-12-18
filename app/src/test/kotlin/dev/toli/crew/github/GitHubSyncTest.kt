@@ -813,6 +813,27 @@ class GitHubSyncTest {
         assertEquals(listOf("enablePages"), repo.calls.map { it.second })
     }
 
+    @Test(timeout = 20_000) fun aLostConnectionARateLimitASignInRefusalOrAServerErrorIsNotARefusalToTurnPagesOn() {
+        val errors = listOf(
+            GitHubError.Failed(0, "The connection to GitHub was lost."), GitHubError.RateLimited(0), GitHubError.Unauthorized(),
+            GitHubError.Failed(399, "GitHub moved this repository."), GitHubError.Failed(500, "GitHub answered 500."),
+        )
+        for (e in errors) {
+            repo.calls.clear()
+            repo.fail = { if (it == "enablePages") e else null }
+            assertEquals("$e reaches the Could not publish notice", e, publish(Crew(onGitHub(repo.root)))?.exceptionOrNull())
+            assertEquals(listOf("enablePages"), repo.calls.map { it.second })
+        }
+        assertEquals(emptyList<String>(), published)
+    }
+
+    @Test(timeout = 20_000) fun aRepositoryGitHubCannotFindOrABadRequestIsARefusalWithGitHubsOwnWords() {
+        for (e in listOf(GitHubError.NotFound(), GitHubError.Failed(400, "Problems parsing JSON"), GitHubError.Failed(499, "Client closed request"))) {
+            repo.fail = { if (it == "enablePages") e else null }
+            assertEquals(Publish.Refused(e.message.orEmpty()), publish(Crew(onGitHub(repo.root)))?.getOrThrow())
+        }
+    }
+
     @Test(timeout = 20_000) fun anUnlinkWhileGitHubTurnsPagesOnSendsNothingMore() {
         val crew = Crew(onGitHub(repo.root))
         repo.fail = { if (it == "enablePages") crew.add(JobEvent.Unlinked(SELF)); null }
