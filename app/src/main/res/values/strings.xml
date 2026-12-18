@@ -289,6 +289,7 @@
     <string name="log_stopped">Stopped. %1$s</string>
     <string name="log_styled">Look changed: %1$s</string>
     <string name="log_edited">Code changed: %1$s</string>
+    <string name="log_checks_set">Checks changed: %1$s</string>
     <string name="theme_title">Theme</string>
     <string name="theme_colour">Colour</string>
     <string name="theme_mode">Light or dark</string>

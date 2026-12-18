@@ -59,6 +59,8 @@ data class JobView(
     val request: String get() = requests.lastOrNull()?.request.orEmpty()
     val lang: String get() = requests.lastOrNull()?.lang ?: "en"
     val over: Boolean get() = done != null || stopped != null
+    /** A finished app with code, which a person may change by hand: its code, or its checks. */
+    val changeable: Boolean get() = over && built && checksReady
     val live: List<Check> get() = checks.filter { it.id !in disputed }
     val race: Race? get() = races.lastOrNull()?.takeIf { it.kept == null }
     val bundle: AppBundle? get() = current?.let { versions[it] }
@@ -126,6 +128,11 @@ data class JobView(
             // The edit is the new current version, tested from scratch. No start-up repair of a hand edit.
             is JobEvent.Edited -> v.copy(
                 versions = versions + (ev.version to ev.bundle), current = ev.version, built = true, handmade = true, repaired = true,
+                races = emptyList(), freshFrom = proofs.size, done = null, stopped = null, spent = Spent(),
+            )
+            // Old proofs never prove the new checks; the crew tests the same code again and fixes it where it fails. No start-up repair of unchanged code.
+            is JobEvent.ChecksSet -> v.copy(
+                ui = ev.ui, checks = ev.checks, disputed = emptySet(), handmade = false, repaired = true,
                 races = emptyList(), freshFrom = proofs.size, done = null, stopped = null, spent = Spent(),
             )
         }

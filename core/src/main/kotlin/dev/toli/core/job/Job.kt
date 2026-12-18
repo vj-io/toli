@@ -113,6 +113,8 @@ sealed interface JobEvent {
     @Serializable @SerialName("styled") data class Styled(val theme: Theme, val by: NodeId) : JobEvent
     /** A hand edit, or a restore of an older version, as a new current version. The crew tests it and never rewrites it. [version] is [bundle]'s hash. */
     @Serializable @SerialName("edited") data class Edited(val version: Hash, val bundle: AppBundle, val by: NodeId, val note: String) : JobEvent
+    /** A person replaced the checks of a finished job by hand. The old proofs no longer count; the crew fixes the app to meet the new checks. */
+    @Serializable @SerialName("checksSet") data class ChecksSet(val by: NodeId, val ui: List<UiId>, val checks: List<Check>, val note: String) : JobEvent
 }
 
 @Serializable

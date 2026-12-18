@@ -119,6 +119,53 @@ class JobLogTest {
         assertNotNull(finished.refuses(finished.next(edited(v1, "n".repeat(3_000)))))
     }
 
+    private val ui2 = listOf(UiId("a", "text", ""), UiId("b", "text", ""))
+    private val n1 = Check("c1", "new one", steps = listOf(Step.ExpectVisible("a")))
+    private fun set(vararg c: Check, ui: List<UiId> = ui2, note: String = "By hand") = JobEvent.ChecksSet("b", ui, c.toList(), note)
+
+    @Test fun `new checks replace the old ones and the crew tests the app against them`() {
+        val disputed = finished.add(JobEvent.Disputed("c2", "wrong", "a"), proof(v0, "c1" to true))
+        assertEquals(setOf("c2"), disputed.disputed)
+        val after = disputed.add(set(n1))
+        assertEquals(listOf(n1), after.checks); assertEquals(ui2, after.ui); assertEquals(emptySet(), after.disputed)
+        assertNull(after.done); assertNull(after.stopped); assertFalse(after.handmade)
+        assertEquals(v0.hash, after.current); assertEquals(v0.hash, after.proven, "the app that was proven can still be opened")
+        assertNull(after.proofOf(v0.hash), "an old proof never proves the new checks")
+        assertEquals(JobPhase.PROVE, after.phase)
+        assertEquals(Next.Prove(v0.hash, "a", null), nextStep(after, solo))
+        // The old code fails the new checks: the crew fixes it.
+        val failed = after.add(proof(v0, "c1" to false))
+        assertIs<Next.StartRace>(nextStep(failed, solo))
+        assertEquals(Next.Finish(v0.hash), nextStep(after.add(proof(v0, "c1" to true)), solo))
+    }
+
+    @Test fun `checks set on a stopped job reopen it and clear the spending`() {
+        val stopped = ready.add(built(v0), JobEvent.Stopped("budget"))
+        assertTrue(stopped.add(set(n1)).let { it.stopped == null && it.spent == Spent() && it.races.isEmpty() })
+    }
+
+    @Test fun `new checks are admitted only on an ended job with usable checks`() {
+        fun refusal(v: JobView, e: JobEvent) = v.refuses(v.next(e))
+        val running = ready.add(built(v0))
+        assertNotNull(refusal(running, set(n1)), "refused while the job runs")
+        assertNotNull(refusal(ready.add(JobEvent.Stopped("x")), set(n1)), "no code yet")
+        assertNull(refusal(finished, set(n1)))
+        assertNull(refusal(ready.add(built(v0), JobEvent.Stopped("x")), set(n1)), "a stopped job may take new checks")
+        assertNotNull(refusal(finished, set()), "at least one check")
+        assertNotNull(refusal(finished, set(Check("c1", "t", steps = listOf(Step.ExpectVisible("zzz"))))), "a target outside ui")
+        assertNotNull(refusal(finished, set(Check("c1", "t", steps = listOf(Step.Tap("a"), Step.ExpectVisible("zzz#2"))))), "also with a row number")
+        assertNull(refusal(finished, set(Check("c1", "t", steps = listOf(Step.Wait(10), Step.Reload, Step.Tap("a"), Step.ExpectCount("b#2", 1))))), "waits and reloads have no target")
+        assertNotNull(refusal(finished, set(n1, n1)), "one id twice")
+        fun many(n: Int) = Array(n) { Check("c${it + 1}", "t", steps = listOf(Step.ExpectVisible("a"))) }
+        assertNull(refusal(finished, set(*many(20))))
+        assertNotNull(refusal(finished, set(*many(21))), "more than 20 checks")
+        assertNull(refusal(finished, set(Check("c1", "t", steps = List(40) { Step.ExpectVisible("a") }))))
+        assertNotNull(refusal(finished, set(Check("c1", "t", steps = List(41) { Step.ExpectVisible("a") }))), "more than 40 steps")
+        assertNotNull(refusal(finished, set(Check("c1", "t", steps = emptyList()))), "a check without steps")
+        assertNull(refusal(finished, set(n1, note = "n".repeat(2_000))))
+        assertNotNull(refusal(finished, set(n1, note = "n".repeat(2_001))), "note too long")
+    }
+
     @Test fun `a proof of the edited version is admitted and an old proof is not`() {
         val v1 = app("by hand")
         val after = finished.add(edited(v1))

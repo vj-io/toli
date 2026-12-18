@@ -61,6 +61,14 @@
         <item>क्रू ने आपका बदलाव नहीं लिया, क्योंकि ऐप आगे बढ़ चुका था या क्रू तक पहुँचा नहीं जा सका। कोड फिर खोलिए और दोबारा सेव कीजिए।</item>
         <item>an edit needs a finished app</item>
         <item>बदलाव के लिए ऐप पूरा बना होना चाहिए</item>
+        <item>This is not JSON: %1$s</item>
+        <item>यह JSON नहीं है: %1$s</item>
+        <item>By hand</item>
+        <item>हाथ से</item>
+        <item>There are no checks.</item>
+        <item>कोई जाँच नहीं है।</item>
+        <item>Check \'%1$s\': step %2$s uses \'%3$s\', which is not in ui</item>
+        <item>जाँच \'%1$s\': कदम %2$s \'%3$s\' इस्तेमाल करता है, जो ui में नहीं है</item>
         <item>The limit for model use on one request was reached.</item>
         <item>एक माँग पर मॉडल जितना चल सकता है, उतना चल चुका।</item>
         <item>Every check was removed, so nothing can prove this app.</item>

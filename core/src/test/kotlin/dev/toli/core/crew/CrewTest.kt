@@ -735,6 +735,56 @@ class CrewTest {
         assertFalse(a.view(job).handmade)
     }
 
+    private fun extra() = Check("c9", "Total is shown again", steps = listOf(Step.ExpectVisible("total")))
+
+    @Test fun `checks set while the job runs are refused on this phone and nothing is sent`() = runTest {
+        val rig = pair(ScriptModel("ma", msPerPiece = 200, answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null && b.view(job).log.isNotEmpty() }
+        b.engine.setChecks(job, a.view(job).ui, listOf(extra()))
+        rig.until("b says no") { b.state.waiting[job]?.contains("This could not be saved") == true }
+        assertTrue(a.state.waiting[job] == null, "the Lead's screen is not told")
+        a.engine.setChecks(job, a.view(job).ui, listOf(extra()))
+        rig.until("a says no") { a.state.waiting[job]?.contains("This could not be saved") == true }
+        rig.done(job, "a", "b")
+        assertTrue(a.events(job).none { it is JobEvent.ChecksSet })
+    }
+
+    @Test fun `checks set on a finished job are tested again and keep the ids they had`() = runTest {
+        val model = ScriptModel("ma", answer = script())
+        val rig = pair(model); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val old = a.view(job).checks; val asked = model.asked.size; val proofs = a.view(job).proofs.size
+        b.engine.setChecks(job, a.view(job).ui, (old + extra()).reversed())
+        rig.until("tested and done again") { a.view(job).let { it.checks.size == old.size + 1 && it.done != null && it.proofs.size > proofs } && b.log(job).size == a.log(job).size }
+        assertEquals(1, a.events(job).count { it is JobEvent.ChecksSet })
+        val now = a.view(job).checks
+        assertEquals(old.associate { it.id to it.title }, now.filter { it.id in old.map { c -> c.id } }.associate { it.id to it.title }, "the old checks keep their ids")
+        assertEquals("c${old.maxOf { it.id.drop(1).toInt() } + 1}", now.single { it.title == "Total is shown again" }.id)
+        assertEquals(now.map { it.id }.toSet(), a.view(job).proofs.last().results.map { it.checkId }.toSet(), "the new checks were tested")
+        assertEquals(asked, model.asked.size, "the app was fine, so the crew wrote nothing")
+        // The same checks again change nothing.
+        val before = a.log(job).size
+        b.engine.setChecks(job, a.view(job).ui, a.view(job).checks)
+        delay(120_000)
+        assertEquals(before, a.log(job).size)
+        rig.checkLogs("a", "b")
+    }
+
+    @Test fun `checks set from an older view are refused, and the phone says so when the wish expires`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        b.engine.setChecks(job, a.view(job).ui, listOf(extra()))
+        a.engine.change(job, "make the button blue")
+        rig.until("a finished the change") { a.events(job).count { it is JobEvent.Done } == 2 && a.view(job).phase == JobPhase.DONE }
+        delay(130_000)
+        assertTrue(a.events(job).none { it is JobEvent.ChecksSet }, "the Lead refused: the app moved on since b saw it")
+        assertTrue(b.state.waiting[job]?.contains("This could not be saved") == true, "b says so: ${b.state.waiting}")
+        assertTrue(a.state.waiting[job] == null)
+    }
+
     @Test fun `two phones that finished the same job apart agree again`() = runTest {
         val rig = Rig(this)
         val a = rig.phone("a", ScriptModel("ma", msPerPiece = 1_500, answer = script()), 12_000)

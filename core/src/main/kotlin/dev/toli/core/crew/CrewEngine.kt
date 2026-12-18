@@ -7,6 +7,7 @@ import dev.toli.core.agent.AgentFailure
 import dev.toli.core.agent.Prompts
 import dev.toli.core.agent.ReplyReader
 import dev.toli.core.agent.expects
+import dev.toli.core.agent.keepIds
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
@@ -202,12 +203,21 @@ class CrewEngine(
     fun style(job: String, theme: Theme) = propose(job, JobEvent.Styled(theme.safe(), self))
 
     /** Makes [bundle] the current version of a finished app, for a hand edit or a restore. The crew tests it and leaves it as it is. The current version changes nothing. */
-    fun edit(job: String, bundle: AppBundle, note: String) {
+    fun edit(job: String, bundle: AppBundle, note: String) = change(job) { if (it.current == bundle.hash) null else JobEvent.Edited(bundle.hash, bundle, self, note.take(500)) }
+
+    /** Replaces the checks of a finished app by hand. Checks that did not change keep their ids. The crew tests the app against them and fixes it where it fails. The same checks change nothing. */
+    fun setChecks(job: String, ui: List<UiId>, checks: List<Check>) = change(job) { v ->
+        val kept = keepIds(v.checks, checks)
+        if (v.ui == ui && v.checks == kept) null else JobEvent.ChecksSet(self, ui, kept, "By hand")
+    }
+
+    /** A wish is final against the version it was made from: while the job runs, nothing is sent and this phone shows why. */
+    private fun change(job: String, wish: (JobView) -> JobEvent?) {
         scope.launch {
-            val view = views[job]?.takeIf { it.current != bundle.hash } ?: return@launch
-            // A wish is final against the version it was made from: while the job runs, nothing is sent.
-            if (!view.over || !view.built || !view.checksReady) { unstored[job] = "This could not be saved: $EDIT_WHILE_RUNNING"; publish(); return@launch }
-            want(job, JobEvent.Edited(bundle.hash, bundle, self, note.take(500)))
+            val view = views[job] ?: return@launch
+            val event = wish(view) ?: return@launch
+            if (!view.changeable) { unstored[job] = "This could not be saved: $EDIT_WHILE_RUNNING"; publish(); return@launch }
+            want(job, event)
         }
     }
 
@@ -268,13 +278,13 @@ class CrewEngine(
             is JobEvent.Stopped -> if (again.remove(wish.job)) return interrupt(wish.job)
             is JobEvent.Pinned -> if (views.values.all { it.over }) raise(term + 1) // Work in progress outranks an idle phone that joins later.
             is JobEvent.Disputed -> {}
-            is JobEvent.Edited -> {
-                if (event.version == view?.current) return // Nothing changes.
+            is JobEvent.Edited, is JobEvent.ChecksSet -> {
+                if (event is JobEvent.Edited && event.version == view?.current || event is JobEvent.ChecksSet && event.ui == view?.ui && event.checks == view?.checks) return // Nothing changes.
                 // The sender saw an older version. A `prev` we do not hold counts as moved.
                 val moved = view != null && (wish.prev.isNotEmpty() && view.log.none { it.hash == wish.prev } ||
                     (if (wish.prev.isEmpty()) view.log.drop(1) else view.log.dropWhile { it.hash != wish.prev }.drop(1))
-                        .any { it.event is JobEvent.Built || it.event is JobEvent.Edited || it.event is JobEvent.Pinned })
-                if (view == null || !view.over || !view.checksReady || !view.built || moved) {
+                        .any { it.event is JobEvent.Built || it.event is JobEvent.Edited || it.event is JobEvent.ChecksSet || it.event is JobEvent.Pinned })
+                if (view == null || !view.changeable || moved) {
                     if (from == self) { unstored[wish.job] = "This could not be saved: ${if (moved) EDIT_NOT_TAKEN else EDIT_WHILE_RUNNING}"; publish() }
                     return
                 }
@@ -299,13 +309,14 @@ class CrewEngine(
                 is JobEvent.Pinned -> it is JobEvent.Pinned && it.hash == w.hash
                 is JobEvent.Disputed -> it is JobEvent.Disputed && it.checkId == w.checkId
                 is JobEvent.Edited -> it is JobEvent.Edited && it.version == w.version
+                is JobEvent.ChecksSet -> it is JobEvent.ChecksSet && it.ui == w.ui && it.checks == w.checks
                 else -> false
             }
         }
     }
 
     private fun remind() {
-        pending.filter { it.event is JobEvent.Edited && clock() - it.at > WISH_MS }.also { lost ->
+        pending.filter { (it.event is JobEvent.Edited || it.event is JobEvent.ChecksSet) && clock() - it.at > WISH_MS }.also { lost ->
             lost.forEach { unstored[it.job] = "This could not be saved: $EDIT_NOT_TAKEN" }
             if (lost.isNotEmpty()) publish()
         }
