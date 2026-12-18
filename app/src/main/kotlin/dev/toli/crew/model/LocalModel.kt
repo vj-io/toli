@@ -304,8 +304,8 @@ class LocalModel(
     /**
      * Answers [prompt] about one photo ([image]: JPEG or PNG bytes), greedily. Jobs keep their engine without the vision part, so this waits
      * its turn, frees that engine (two copies never fit) and loads one with the vision part for this answer only. The vision part runs on
-     * the GPU first where [selfTestGpu] trusted it, on the CPU first elsewhere, on the other if that cannot start, and only on backends the
-     * model file names for vision.
+     * the GPU first where [selfTestGpu] trusted it, on the CPU first elsewhere, and on the other if that cannot load or read, but only on
+     * backends the model file names for vision.
      */
     suspend fun readImage(image: ByteArray, prompt: String, maxTokens: Int): String = gate.withLock {
         idle?.cancel()
@@ -323,12 +323,15 @@ class LocalModel(
             val kinds = listOf(com.google.ai.edge.litertlm.BackendType.GPU, com.google.ai.edge.litertlm.BackendType.CPU).let { if (gpu) it else it.reversed() }
                 .filter { named == null || named.second.isEmpty() || it in named.second }
             var why: Exception? = null
+            var loaded = false
             for (kind in kinds) {
                 val vision = if (kind == com.google.ai.edge.litertlm.BackendType.GPU) Backend.GPU() else Backend.CPU(threads, null)
                 val e = Engine(config(gpu).copy(visionBackend = vision, maxNumImages = 1, speculativeDecodingConfig = null))
-                try { e.initialize() } catch (x: Exception) { runCatching { e.close() }; why = x; continue }
-                android.util.Log.i("TOLI_MODEL", "reading a photo: vision on $kind, model on ${if (gpu) "GPU" else "CPU"}")
                 try {
+                    e.initialize()
+                    loaded = true
+                    android.util.Log.i("TOLI_MODEL", "reading a photo: vision on $kind, model on ${if (gpu) "GPU" else "CPU"}")
+                    // The vision part may load only with the first image, so a failure here also tries the other backend.
                     return@withContext e.createConversation(ConversationConfig(samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 0), maxOutputToken = maxTokens)).use { c ->
                         val sb = StringBuilder()
                         c.sendMessageAsync(Contents.of(Content.ImageBytes(image), Content.Text(prompt))).collect { sb.append(it.text()) }
@@ -337,12 +340,14 @@ class LocalModel(
                 } catch (x: CancellationException) {
                     throw x
                 } catch (x: Exception) {
-                    throw ModelError("The model on this phone could not read the photo.", retryable = true, cause = x)
+                    android.util.Log.w("TOLI_MODEL", "reading a photo: vision on $kind failed", x)
+                    why = x
                 } finally {
-                    e.close()
+                    runCatching { e.close() } // close() itself throws when initialize() never succeeded
                 }
             }
-            throw ModelError("The model on this phone cannot read photos.", retryable = false, cause = why)
+            throw if (loaded) ModelError("The model on this phone could not read the photo.", retryable = true, cause = why)
+            else ModelError("The model on this phone cannot read photos.", retryable = false, cause = why)
         }
     }
 }

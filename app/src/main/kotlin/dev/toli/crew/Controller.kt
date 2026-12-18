@@ -323,7 +323,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
 
     /** Reads the photo the camera just wrote to [photoFile] into a request for the field; MainActivity takes the photo first. Never starts a job. */
     override fun readPhoto(lang: String) {
-        val model = brains.client as? LocalModel ?: return notice(app.getString(R.string.photo_no_model))
+        val model = brains.client as? LocalModel ?: return run { photoFile.delete(); notice(app.getString(R.string.photo_no_model)) }
         if (local.value.photo.reading) return
         local.update { it.copy(photo = it.photo.copy(reading = true)) }
         scope.launch {

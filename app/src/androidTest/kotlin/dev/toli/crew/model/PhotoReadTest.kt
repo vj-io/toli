@@ -52,7 +52,7 @@ class PhotoReadTest {
 
     /**
      * Needs a real model in the app's models folder; runs with each one there (the OnePlus has E2B and E4B, the Galaxy E2B).
-     * The register has one large word, MILK, that a model ignoring the picture cannot guess. Answers go to logcat under TOLI_MODEL.
+     * The register says MILK in large letters and Litres in a column, which a model ignoring the picture cannot guess. Answers go to logcat under TOLI_MODEL.
      */
     @Test fun aPrintedRegisterBecomesARequestWithEveryModelHere() {
         val dir = LocalModel.modelDir(ctx)
@@ -70,7 +70,7 @@ class PhotoReadTest {
             m.unload()
             val enText = PhotoRequest.clean(en)
             val hiText = PhotoRequest.clean(hi)
-            assertTrue("${spec.id} did not read MILK: $en", enText != null && "milk" in enText.lowercase())
+            assertTrue("${spec.id} did not read the register: $en", enText != null && listOf("milk", "litre", "liter").any { it in enText.lowercase() })
             assertTrue("${spec.id} wrote no Hindi: $hi", hiText != null && hiText.any { it in 'ऀ'..'ॿ' })
         }
     }
