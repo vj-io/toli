@@ -94,7 +94,7 @@ fun Board(
         Request(job.request, side)
         HeaderTile(job, side.arrive(0, crew.fresh))
         CrewWire(crew.phones, crew.lead, job.phase, crew.working, job.checks.count { it.result != null }, onPhone, Modifier.arrive(1, crew.fresh))
-        if (job.replay == null) LeadMoved(job.log, crew.phones, side)
+        if (job.replay == null) LeadMoved(job.log, crew.phones, crew.lead, side)
         NowTile(job, crew, onModel, onGoOn, side.arrive(2, crew.fresh))
         if (job.phase == Phase.BUILD && job.writingFile.isNotEmpty() && !crew.stuck) CodeTile(job.writingFile, writing, side)
         if (job.phase == Phase.FIX && job.lanes.isNotEmpty()) Lanes(job.lanes, side)
@@ -239,9 +239,9 @@ private fun NowTile(job: JobUi, crew: Crew, onModel: () -> Unit, onGoOn: () -> U
     Tile(modifier.fillMaxWidth(), Face.WORK) { Say(words, Type.strong) }
 }
 
-/** The newest move of the Lead role and the words for it, when it moved because a phone was tired. The endings are CrewEngine's reasons; other moves and older logs say nothing. */
-fun tiredMove(log: List<LogEntry>): Pair<JobEvent.LeadChanged, Int>? {
-    val move = log.lastOrNull { it.event is JobEvent.LeadChanged }?.event as? JobEvent.LeadChanged ?: return null
+/** The newest move of the Lead role and the words for it, when it moved because a phone was tired and [lead] still leads. The endings are CrewEngine's reasons; other moves and older logs say nothing. */
+fun tiredMove(log: List<LogEntry>, lead: NodeId?): Pair<JobEvent.LeadChanged, Int>? {
+    val move = (log.lastOrNull { it.event is JobEvent.LeadChanged }?.event as? JobEvent.LeadChanged)?.takeIf { it.to == lead } ?: return null
     return when {
         move.why.endsWith("is hot") -> move to R.string.lead_hot
         move.why.endsWith("is low on battery") -> move to R.string.lead_low
@@ -251,8 +251,8 @@ fun tiredMove(log: List<LogEntry>): Pair<JobEvent.LeadChanged, Int>? {
 
 /** One plain line when the Lead role last moved because a phone was hot or low on battery. */
 @Composable
-private fun LeadMoved(log: List<LogEntry>, phones: List<PhoneUi>, modifier: Modifier) {
-    val (move, words) = tiredMove(log) ?: return
+private fun LeadMoved(log: List<LogEntry>, phones: List<PhoneUi>, lead: NodeId?, modifier: Modifier) {
+    val (move, words) = tiredMove(log, lead) ?: return
     val unknown = stringResource(R.string.a_phone)
     fun name(node: NodeId) = phones.firstOrNull { it.node == node }?.name ?: unknown
     Say(stringResource(words, name(move.from), name(move.to)), Type.small, modifier.fillMaxWidth())

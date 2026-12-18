@@ -15,20 +15,25 @@ class LeadMoveTest {
 
     @Test fun aHotPhoneAndALowPhoneEachHaveTheirLine() {
         val hot = JobEvent.LeadChanged("a", "b", "OnePlus 10T is hot")
-        assertEquals(hot to R.string.lead_hot, tiredMove(log(pinned, hot)))
+        assertEquals(hot to R.string.lead_hot, tiredMove(log(pinned, hot), "b"))
         val low = JobEvent.LeadChanged("a", "b", "OnePlus 10T is low on battery")
-        assertEquals(low to R.string.lead_low, tiredMove(log(pinned, low)))
+        assertEquals(low to R.string.lead_low, tiredMove(log(pinned, low), "b"))
     }
 
     @Test fun onlyTheNewestMoveCounts() {
         val hot = JobEvent.LeadChanged("a", "b", "Phone a is hot")
-        assertNull(tiredMove(log(pinned, hot, JobEvent.LeadChanged("b", "a", "Phone b left"))))
-        assertEquals(hot to R.string.lead_hot, tiredMove(log(pinned, JobEvent.LeadChanged("b", "a", "Phone b left"), hot)))
+        assertNull(tiredMove(log(pinned, hot, JobEvent.LeadChanged("b", "a", "Phone b left")), "a"))
+        assertEquals(hot to R.string.lead_hot, tiredMove(log(pinned, JobEvent.LeadChanged("b", "a", "Phone b left"), hot), "b"))
+    }
+
+    @Test fun aMoveToAPhoneThatNoLongerLeadsSaysNothing() {
+        assertNull(tiredMove(log(pinned, JobEvent.LeadChanged("a", "b", "Phone a is hot")), "a"))
+        assertNull(tiredMove(log(pinned, JobEvent.LeadChanged("a", "b", "Phone a is hot")), null))
     }
 
     @Test fun otherMovesAndOldLogsSayNothing() {
         for (why in listOf("Phone b has a model", "Phone b has a cloud model", "Phone a stopped answering", "Phone a is hot or low on battery", "battery low"))
-            assertNull(why, tiredMove(log(pinned, JobEvent.LeadChanged("a", "b", why))))
-        assertNull(tiredMove(log(pinned)))
+            assertNull(why, tiredMove(log(pinned, JobEvent.LeadChanged("a", "b", why)), "b"))
+        assertNull(tiredMove(log(pinned), "a"))
     }
 }
