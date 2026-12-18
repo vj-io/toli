@@ -10,6 +10,7 @@ import dev.toli.core.job.NO_MODEL
 import dev.toli.core.job.NO_SCREEN
 import dev.toli.core.job.OUT_OF_BUDGET
 import dev.toli.core.job.styled
+import dev.toli.core.job.trace
 import dev.toli.core.model.ModelClient
 import dev.toli.core.model.ModelDelta
 import dev.toli.core.model.ModelError
@@ -231,6 +232,7 @@ class OnePhoneTest {
         assertFalse("data-testid=\"amount\"" in fix, "found by its id")
         assertEquals(4, a.driver.ran, "the checks ran once, on the repaired app")
         assertTrue(a.events(job).all<JobEvent.Built>()[1].note.startsWith("Added the names the checks look for."))
+        assertEquals("Repaired the first version", a.view(job).trace().steps[4].what, "no error at the start")
     }
 
     @Test fun `ids the Prover can find need no repair`() = runTest {
@@ -314,6 +316,7 @@ class OnePhoneTest {
         assertEquals(listOf("Pinned", "ChecksReady", "Planned", "Built", "Built", "Proved", "Done"), a.events(job).names())
         assertTrue("TypeError: x is undefined" in model.asked.single { it.kind == Ask.FIX }.all)
         assertEquals(4, a.driver.ran)
+        assertEquals("Repaired the first version after a start-up error", a.view(job).trace().steps[4].what)
     }
 
     @Test fun `the repair of an error at the start carries the house rules`() = runTest {

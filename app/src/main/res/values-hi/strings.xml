@@ -402,7 +402,7 @@
     <string name="trace_intact">लॉग की हैश कड़ी सही है।</string>
     <string name="trace_broken">लॉग की हैश कड़ी लाइन %1$d पर टूटी है।</string>
     <string name="trace_total">कुल समय</string>
-    <string name="trace_model_time">मॉडल कॉल, जोड़कर</string>
+    <string name="trace_model_time">मॉडल का समय, सभी फ़ोनों का जोड़</string>
     <string name="trace_test_time">फ़ोन पर जाँच का समय</string>
     <string name="trace_rounds">सुधार के दौर</string>
     <string name="trace_versions">वर्शन</string>

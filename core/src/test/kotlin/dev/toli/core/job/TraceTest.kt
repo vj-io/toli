@@ -20,7 +20,8 @@ class TraceTest {
                 listOf("Request received", "Wrote 4 checks", "Planned the app", "Built the first version", "Tested the app: 4 of 4 checks passed", "Finished with every check passed"),
                 t.steps.map { it.what }, name,
             )
-            assertEquals(listOf(TraceRole.PERSON, TraceRole.LEAD, TraceRole.LEAD, TraceRole.LEAD, TraceRole.PROVER, TraceRole.LEAD), t.steps.map { it.role }, name)
+            assertEquals(listOf(TraceRole.PERSON, TraceRole.PROVER, TraceRole.LEAD, TraceRole.LEAD, TraceRole.PROVER, TraceRole.LEAD), t.steps.map { it.role }, name)
+            assertEquals(t.steps[4].phone, t.steps[1].phone, "the checks step names the phone that wrote them")
             assertEquals(t.steps.map { it.atMs }.sorted(), t.steps.map { it.atMs }, name)
             assertEquals(0, t.steps.first().atMs)
             assertEquals(total, t.steps.last().atMs)
@@ -87,6 +88,39 @@ class TraceTest {
         assertEquals(8, t.steps.size)
         assertEquals("Event of an unknown type: newkind", t.steps[6].what)
         assertEquals("The look of the app was changed", t.steps[7].what)
+    }
+
+    private fun log(vararg events: Pair<String, JobEvent>): List<String> {
+        var prev = genesis("j1")
+        return events.mapIndexed { i, (node, ev) -> LogEntry("j1", i, 0, 100L + i, node, prev, ev).also { prev = it.hash }.let { dev.toli.core.ToliJson.encodeToString(LogEntry.serializer(), it) } }
+    }
+
+    @Test fun `a phone is named from its proof, else from the names the caller knows, else by the start of its id`() {
+        val v0 = AppBundle(mapOf("index.html" to "zero"))
+        val check = Check("c1", "one", steps = listOf(Step.ExpectVisible("a")))
+        val lead = "aaaaaaaa11"; val prover = "bbbbbbbb22"; val tester = "cccccccc33"
+        val l = log(
+            lead to JobEvent.Pinned("make it", sha256("make it")),
+            lead to JobEvent.ChecksReady(prover, emptyList(), listOf(check), "gemma on this phone", 70_000),
+            lead to JobEvent.Built(v0.hash, v0, lead, "First version", "cloud", 30_000),
+            lead to JobEvent.Proved(Proof(v0.hash, tester, "Pixel 8a (Google Pixel 8a)", listOf(CheckResult("c1", true, ms = 900)), Metrics(1))),
+        )
+        val named = traceOf(l, mapOf(prover to "Galaxy S23", tester to "Not this one"))
+        assertEquals(listOf("aaaaaa", "Galaxy S23", "aaaaaa", "Pixel 8a (Google Pixel 8a)"), named.steps.map { it.phone })
+        assertEquals(TraceRole.PROVER to "gemma on this phone", named.steps[1].role to named.steps[1].model)
+        assertEquals("bbbbbb", traceOf(l).steps[1].phone, "nobody knows its name")
+        assertEquals(900L to 100_000L, named.testMs to named.modelMs, "the checks are model time, not test time")
+    }
+
+    @Test fun `a repair that only added the names the checks look for is not called a start-up error`() {
+        assertEquals("Repaired the first version after a start-up error", traceOf(lines("tip-09")).steps[4].what, "a real repair of an error at the start")
+        val v0 = AppBundle(mapOf("index.html" to "zero")); val v1 = AppBundle(mapOf("index.html" to "one"))
+        val l = log(
+            "a" to JobEvent.Pinned("make it", sha256("make it")),
+            "a" to JobEvent.Built(v0.hash, v0, "a", "First version", "m", 1),
+            "a" to JobEvent.Built(v1.hash, v1, "a", "Added the names the checks look for. gave them their ids", "m", 1),
+        )
+        assertEquals(listOf("Built the first version", "Repaired the first version"), traceOf(l).steps.drop(1).map { it.what })
     }
 
     @Test fun `an edit that brings back an earlier version reads as a restore, a new edit as a hand change`() {

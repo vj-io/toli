@@ -36,6 +36,8 @@ const val CHECKS_NOT_TAKEN = "The crew did not take your new checks, because the
 const val LAST_CHECK = "The app must keep at least one check, so the last one cannot be removed."
 const val EDIT_FAILED = "Your change did not pass every check. Change it again, or tap Try again to let the crew fix it."
 const val OUT_OF_BUDGET = "The limit for model use on one request was reached."
+/** How the note of a start-up repair begins when the app had no error, only missing test ids. The trace reads it back. */
+const val IDS_ADDED = "Added the names the checks look for."
 
 /** The Lead's next move. Pure: the same log, crew and spending always give the same answer, on every phone. */
 fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent = view.spent): Next {

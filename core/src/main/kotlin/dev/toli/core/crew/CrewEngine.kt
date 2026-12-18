@@ -40,6 +40,7 @@ import dev.toli.core.job.CHECKS_WHILE_RUNNING
 import dev.toli.core.job.LAST_CHECK
 import dev.toli.core.job.EDIT_NOT_TAKEN
 import dev.toli.core.job.EDIT_WHILE_RUNNING
+import dev.toli.core.job.IDS_ADDED
 import dev.toli.core.job.styled
 import dev.toli.core.job.problem
 import dev.toli.core.job.refuses
@@ -777,7 +778,7 @@ class CrewEngine(
         val draft = try {
             agent(model, view.id).fix(view.requests.map { it.request }, view.lang, view.ui, view.versions.getValue(version), emptyList(), errors, strategy, view.rules, missing) { writing(view.id, it) }
         } catch (_: AgentFailure) { return false }
-        val note = if (errors.isEmpty()) "Added the names the checks look for." else "Repaired an error at the start."
+        val note = if (errors.isEmpty()) IDS_ADDED else "Repaired an error at the start."
         append(view.id, JobEvent.Built(draft.bundle.hash, draft.bundle, self, "$note ${draft.note}".trim(), model.name, clock() - from))
         return true
     }

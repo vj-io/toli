@@ -46,11 +46,16 @@ class TraceExportTest {
         assertTrue(traceText(traceOf(l), words).contains("broken at 2"))
     }
 
-    /** Model calls overlap (parallel lanes, checks and code together), so their sum can pass the total time and must not be called "time". */
+    /** Model calls overlap (parallel lanes, checks and code together), so their sum can pass the total time: the line says it adds up every phone. */
     @Test fun theModelLineSaysItIsASum() {
-        for (dir in listOf("values", "values-hi")) {
+        val said = mapOf("values" to "Model time, all phones added up", "values-hi" to "मॉडल का समय, सभी फ़ोनों का जोड़")
+        val names = said.keys.associateWith { dir -> Regex("<string name=\"([^\"]+)\"").findAll(File("src/main/res/$dir/strings.xml").readText()).map { it.groupValues[1] }.toList() }
+        for ((dir, words) in said) {
             val line = File("src/main/res/$dir/strings.xml").readLines().single { "\"trace_model_time\"" in it }
-            assertTrue(line, if (dir == "values") "Model calls, added up" in line else "जोड़कर" in line)
+            assertTrue(line, ">$words<" in line)
         }
+        assertTrue(names.getValue("values").size > 300)
+        assertEquals("each string once, in both languages", names.getValue("values").sorted(), names.getValue("values-hi").sorted())
+        assertEquals(names.getValue("values").size, names.getValue("values").toSet().size)
     }
 }

@@ -15,7 +15,8 @@ enum class TraceRole { LEAD, PROVER, LANE, PERSON }
 
 /**
  * One agent step. [what] is an English sentence of Toli, said in the reader's language like any other; [detail] is free text
- * from the log (a request, a note, a reason) and stays as it is. [phone] is the device name when a proof of that phone is in the log, else the start of its id.
+ * from the log (a request, a note, a reason) and stays as it is. [phone] is the device name when a proof of that phone is in the log
+ * (the only event that carries one), else its name in the names given to [traceOf], else the start of its id.
  */
 data class TraceStep(
     val atMs: Long, val phone: String, val role: TraceRole, val lane: Int, val what: String, val detail: String = "",
@@ -29,13 +30,13 @@ data class Trace(
 )
 
 /** The trace of a decoded job: its log written out again line by line, as the store keeps it. */
-fun JobView.trace(): Trace = traceOf(log.map { ToliJson.encodeToString(LogEntry.serializer(), it) })
+fun JobView.trace(names: Map<NodeId, String> = emptyMap()): Trace = traceOf(log.map { ToliJson.encodeToString(LogEntry.serializer(), it) }, names)
 
 /**
  * Reads log [lines] in order. A line this version cannot decode (an event type from a newer Toli) is kept as a step named after its type.
  * A line's hash is the hash of its text, so the chain is checked on the text and holds across such lines.
  */
-fun traceOf(lines: List<String>): Trace {
+fun traceOf(lines: List<String>, names: Map<NodeId, String> = emptyMap()): Trace {
     val objs = lines.map { runCatching { ToliJson.parseToJsonElement(it).jsonObject }.getOrDefault(JsonObject(emptyMap())) }
     val job = objs.firstOrNull()?.get("job")?.jsonPrimitive?.contentOrNull.orEmpty()
     var prev = sha256(job)
@@ -54,7 +55,7 @@ fun traceOf(lines: List<String>): Trace {
     val steps = ArrayList<TraceStep>()
     objs.forEachIndexed { i, o ->
         val at = (o["at"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: start) - start
-        fun phone(node: NodeId) = phones[node] ?: node.take(6)
+        fun phone(node: NodeId) = phones[node] ?: names[node] ?: node.take(6)
         val e = entries[i]
         if (e == null) {
             val type = (o["event"] as? JsonObject)?.get("t")?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
@@ -72,10 +73,14 @@ fun traceOf(lines: List<String>): Trace {
                 }, ev.request)
                 if (ev.rules.isNotEmpty()) step(e.node, TraceRole.PERSON, "House rules sent with the request", ev.rules)
             }
-            is JobEvent.ChecksReady -> step(ev.by, TraceRole.LEAD, "Wrote ${ev.checks.size} checks", ev.checks.joinToString("; ") { it.title }, ev.model, ev.ms)
+            is JobEvent.ChecksReady -> step(ev.by, TraceRole.PROVER, "Wrote ${ev.checks.size} checks", ev.checks.joinToString("; ") { it.title }, ev.model, ev.ms)
             is JobEvent.Planned -> step(e.node, TraceRole.LEAD, "Planned the app", ev.title, ev.model, ev.ms)
             is JobEvent.Built ->
-                if (ev.round == 0) step(ev.by, TraceRole.LEAD, if (v.built) "Repaired the first version after a start-up error" else "Built the first version", ev.note, ev.model, ev.ms, ev.version)
+                if (ev.round == 0) step(ev.by, TraceRole.LEAD, when {
+                    !v.built -> "Built the first version"
+                    ev.note.startsWith(IDS_ADDED) -> "Repaired the first version" // only test ids were missing
+                    else -> "Repaired the first version after a start-up error"
+                }, ev.note, ev.model, ev.ms, ev.version)
                 else step(ev.by, TraceRole.LANE, "Wrote a fix in lane ${ev.lane} of round ${ev.round}", ev.note, ev.model, ev.ms, ev.version, ev.lane)
             is JobEvent.Proved -> {
                 val p = ev.proof
@@ -104,7 +109,7 @@ fun traceOf(lines: List<String>): Trace {
         job, brokenAt, steps,
         totalMs = (objs.lastOrNull()?.get("at")?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: start) - start,
         modelMs = decoded.sumOf { e -> when (val ev = e.event) { is JobEvent.ChecksReady -> ev.ms; is JobEvent.Planned -> ev.ms; is JobEvent.Built -> ev.ms; else -> 0L } },
-        testMs = steps.filter { it.role == TraceRole.PROVER }.sumOf { it.ms },
+        testMs = decoded.sumOf { e -> (e.event as? JobEvent.Proved)?.proof?.results?.sumOf { it.ms } ?: 0L },
         fixRounds = decoded.count { it.event is JobEvent.RaceStarted },
         versions = number.size, proved = last?.results?.count { it.pass }, of = last?.results?.size,
     )
