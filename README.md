@@ -46,16 +46,16 @@ Requests can be typed or spoken, in English or Hindi.
 2. Type or say what you need and tap "Build it". The first time, choose a model: the one on the phone (one download) or a cloud model with an `https://` address and a key.
 3. When the job is done, drag the slider through it, or tap "Test again": your phone runs every check again, without a model.
 4. To add a phone, tap "Add a phone" on the first one and scan its code with the other.
-5. To change how the finished app looks, edit its code, or edit its checks, use the buttons on the finished card (next section). To give every build the same instructions, tap "House rules" on the home screen.
+5. To change how the finished app looks, edit its code, or edit its checks, use the buttons on the job's card (next section). To give every build the same instructions, tap "House rules" on the home screen.
 
 ## Make the app yours
 
-These screens are on the finished card, under the "Change the app" button. They need a finished job that has an app.
+Open a job that has an app, finished or stopped. Its card has the buttons "Change something" (describe a change in words), "Theme", "Versions", "Code" and "Checks", one under the other. The last four are the screens below.
 
-- **Theme.** Choose a colour (teal, blue, violet, rose, orange or green), light, dark or automatic, large text, and square corners. The open app changes at once, and every phone in the crew shows the new look without the app being built again. Every app also gets a built-in stylesheet, `toli.css`, so the model writes less CSS of its own. Exports carry the theme.
+- **Theme.** Choose a colour (teal, blue, violet, rose, orange or green), Light, Dark or Auto, Large text, and Square corners. The open app changes at once, and every phone in the crew shows the new look without the app being built again. Every app also gets a built-in stylesheet, `toli.css`, so the model writes less CSS of its own. Exports carry the theme.
 - **Code.** One tab per file of the app, with colouring and Copy. "Edit" turns a tab into a text field with a row of symbols above the keyboard. "Save" makes your change a new version, and the crew tests it with real touches like any other. If it fails a check, the job stops and says so: change it again, or tap "Try again" to let the crew fix it. "Export zip" shares the app and its checks as one file.
 - **Versions.** Every version of the app, with how many checks it passed. "Compare" shows the lines added and removed since the version before. "Restore" makes an earlier version current again, and the crew tests it again.
-- **Checks.** Every check in plain words. "Remove" takes one out, except the last one: a job always keeps at least one check. "Add a check" takes a sentence, sends it as the change "Check that ...", and the testing phone writes the new checks for it. "Edit as JSON" shows the checks as text; "Save" tests the result against the rules of the checks (at most 40 checks, 100 element names and 40 steps in a check, and 128,000 characters) and lists every reason if it refuses.
+- **Checks.** Every check in plain words. "Remove" takes one out, except the last one: a job always keeps at least one check. "Add a check" takes a sentence, sends it as the change "Check that ...", and the testing phone writes the new checks for it. "Edit as JSON" shows the checks as text; "Save" tests the result against the rules of the checks (at most 40 checks, 100 element names and 40 steps in a check, and 128,000 characters) and says why if it refuses (every unusable check is named).
 - **House rules.** Up to 400 characters, kept on the phone, sent with every build, change and retry, for example "All labels in Hindi". They go to the model that writes the app and never to the one that writes the checks.
 
 ## Build it
