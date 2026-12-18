@@ -302,9 +302,26 @@ class GitHubTest {
 
     // synthetic (G12): a truncated tree, and a file the tree says is over 1 MB (refused before any download)
     @Test fun truncatedTreeIsRefused() = route(TREE, json200("{\"tree\":[],\"truncated\":true}")).use { f -> unsupported(f); Unit }
-    @Test fun bigFileIsRefusedBeforeDownload() = route(TREE, json200("{\"tree\":[{\"path\":\"big.js\",\"mode\":\"100644\",\"type\":\"blob\",\"sha\":\"b\",\"size\":1048577}]}")).use { f ->
-        assertEquals("big.js is over 1 MB.", unsupported(f).reason)
+    // fixture 40: big.txt is 1048577 bytes; app.js (listed first) must not be downloaded either
+    @Test fun bigFileIsRefusedBeforeDownload() = fake("GET /repos/$REPO/git/trees/d84fe6b5c2c0d10b174aab6e395f3af40c41b4c3?recursive=1" to "40-get-tree-big").use { f ->
+        val e = assertFailsWith<GitHubError.Unsupported> { runBlocking { f.gh.files(REPO, "d84fe6b5c2c0d10b174aab6e395f3af40c41b4c3") } }
+        assertEquals("big.txt is over 1 MB.", e.reason)
         assertEquals(1, f.calls.size)
+    }
+
+    // fixtures 38, 37, 39: an empty file reads as "" and a 100755 file reads as text
+    @Test fun emptyAndExecutableFilesAreRead() = fake(
+        "GET /repos/$REPO/git/trees/d9eb5718d7e4768597e59bcc14a8ba83cdfbf87c?recursive=1" to "38-get-tree-exec-empty",
+        "GET /repos/$REPO/git/blobs/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391" to "37-get-blob-empty",
+        "GET /repos/$REPO/git/blobs/3f77d6340b448ac94d0b8cad32e932a09f643332" to "39-get-blob-text",
+    ).use { f ->
+        assertEquals(mapOf("empty.txt" to "", "run.sh" to "#!/bin/sh\necho toli\n"), runBlocking { f.gh.files(REPO, "d9eb5718d7e4768597e59bcc14a8ba83cdfbf87c") })
+    }
+
+    // synthetic (malformed): a list holding something that is not an issue
+    @Test fun issuesWithANonObjectElementAreNotUnderstood() = route("GET /repos/$REPO/issues?labels=toli&state=open&per_page=100", json200("[1]")).use { f ->
+        assertFailsWith<GitHubError.Failed> { runBlocking { f.gh.issues(REPO) } }
+        Unit
     }
 
     // synthetic (G12): more than 5 MB

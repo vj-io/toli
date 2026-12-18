@@ -170,7 +170,7 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
         val out = LinkedHashMap<String, String>()
         for ((path, sha) in blobs) {
             val b = call("GET", "/repos/$full/git/blobs/$sha")
-            val bytes = try { Base64.getDecoder().decode(b.must(b.obj["content"]).replace("\n", "")) } catch (e: IllegalArgumentException) { b.bad() }
+            val bytes = try { Base64.getDecoder().decode(((b.obj["content"] as? JsonPrimitive)?.takeIf { it.isString } ?: b.bad()).content.replace("\n", "")) } catch (e: IllegalArgumentException) { b.bad() }
             if (bytes.size > MAX_FILE) throw GitHubError.Unsupported("$path is over 1 MB.")
             out[path] = try {
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
@@ -216,7 +216,7 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
     /** Open issues with [label]. Pull requests share this list on GitHub and are left out. */
     suspend fun issues(full: String, label: String = "toli"): List<Issue> {
         val r = call("GET", "/repos/$full/issues?labels=$label&state=open&per_page=100")
-        return r.arr.filter { it is JsonObject && it["pull_request"] == null }
+        return r.arr.map { it as? JsonObject ?: r.bad() }.filter { it["pull_request"] == null }
             .map { Issue(r.int(it["number"]), r.must(it["title"]), it["body"].str(), it["author_association"].str()) }
     }
 
