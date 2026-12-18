@@ -290,6 +290,10 @@
     <string name="log_styled">रूप बदला: %1$s</string>
     <string name="log_edited">कोड बदला: %1$s</string>
     <string name="log_checks_set">जाँचें बदलीं: %1$s</string>
+    <string name="log_linked">GitHub से जोड़ा: %1$s</string>
+    <string name="log_unlinked">GitHub से हटाया</string>
+    <string name="log_pushed">GitHub पर: वर्शन %1$d</string>
+    <string name="log_published">प्रकाशित: %1$s</string>
     <string name="theme_title">थीम</string>
     <string name="theme_colour">रंग</string>
     <string name="theme_mode">हल्का या गहरा</string>

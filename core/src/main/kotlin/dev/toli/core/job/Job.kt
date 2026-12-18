@@ -112,9 +112,17 @@ sealed interface JobEvent {
     /** A wish for how the app looks. It touches no code, proof or phase, so it may come at any time, also after the end. */
     @Serializable @SerialName("styled") data class Styled(val theme: Theme, val by: NodeId) : JobEvent
     /** A hand edit, or a restore of an older version, as a new current version. The crew tests it and never rewrites it. [version] is [bundle]'s hash. */
-    @Serializable @SerialName("edited") data class Edited(val version: Hash, val bundle: AppBundle, val by: NodeId, val note: String) : JobEvent
+    @Serializable @SerialName("edited") data class Edited(val version: Hash, val bundle: AppBundle, val by: NodeId, val note: String, val from: String = "") : JobEvent
     /** A person replaced the checks of a finished job by hand. The old proofs no longer count; the crew fixes the app to meet the new checks. */
     @Serializable @SerialName("checksSet") data class ChecksSet(val by: NodeId, val ui: List<UiId>, val checks: List<Check>, val note: String) : JobEvent
+    /** The job is linked to GitHub repo [repo] ("owner/name") by [by], whose phone talks to GitHub. [base] is GitHub's initial commit, counted as known. */
+    @Serializable @SerialName("linked") data class Linked(val repo: String, val by: NodeId, val base: String = "") : JobEvent
+    /** The job is no longer linked. Pushed commits and the page address stay known. */
+    @Serializable @SerialName("unlinked") data class Unlinked(val by: NodeId) : JobEvent
+    /** History row [n] ([version]) is on GitHub as [commit]. */
+    @Serializable @SerialName("pushed") data class Pushed(val n: Int, val version: Hash, val commit: String) : JobEvent
+    /** The app is published as a web page at [url]. */
+    @Serializable @SerialName("published") data class Published(val url: String) : JobEvent
 }
 
 @Serializable

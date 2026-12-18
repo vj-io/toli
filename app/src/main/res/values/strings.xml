@@ -290,6 +290,10 @@
     <string name="log_styled">Look changed: %1$s</string>
     <string name="log_edited">Code changed: %1$s</string>
     <string name="log_checks_set">Checks changed: %1$s</string>
+    <string name="log_linked">Linked to GitHub: %1$s</string>
+    <string name="log_unlinked">Unlinked from GitHub</string>
+    <string name="log_pushed">On GitHub: version %1$d</string>
+    <string name="log_published">Published: %1$s</string>
     <string name="theme_title">Theme</string>
     <string name="theme_colour">Colour</string>
     <string name="theme_mode">Light or dark</string>

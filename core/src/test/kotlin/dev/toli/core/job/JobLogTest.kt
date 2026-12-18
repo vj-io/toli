@@ -119,6 +119,54 @@ class JobLogTest {
         assertNotNull(finished.refuses(finished.next(edited(v1, "n".repeat(3_000)))))
     }
 
+    private val sha = "a".repeat(40)
+    private val sha2 = "b".repeat(40)
+
+    @Test fun `github events fold into the view`() {
+        val linked = finished.add(JobEvent.Linked("owner/repo", "b", sha2))
+        assertEquals("owner/repo", linked.repo); assertEquals("b", linked.githubPhone); assertEquals(sha2, linked.base)
+        val pushed = linked.add(JobEvent.Pushed(1, v0.hash, sha), JobEvent.Published("https://owner.github.io/repo/"))
+        assertEquals(mapOf(1 to sha), pushed.commits); assertEquals("https://owner.github.io/repo/", pushed.pageUrl)
+        val unlinked = pushed.add(JobEvent.Unlinked("b"))
+        assertEquals("", unlinked.repo); assertNull(unlinked.githubPhone)
+        assertEquals(mapOf(1 to sha), unlinked.commits); assertEquals(pushed.pageUrl, unlinked.pageUrl)
+        assertEquals(JobPhase.DONE, unlinked.phase, "GitHub events touch no phase")
+        assertEquals("", finished.repo); assertTrue(finished.commits.isEmpty())
+    }
+
+    @Test fun `github events are admitted by their rules, also after the end`() {
+        fun refusal(v: JobView, ev: JobEvent) = v.refuses(v.next(ev))
+        assertNull(refusal(finished, JobEvent.Linked("owner/repo", "b")))
+        assertNull(refusal(finished, JobEvent.Linked("My-Org/a.b_c-d", "b", sha)))
+        listOf("owner", "owner/", "/repo", "a/b/c", "o wner/repo", "owner/re po", "o_wner/repo", "owner/" + "r".repeat(101)).forEach {
+            assertNotNull(refusal(finished, JobEvent.Linked(it, "b")), it)
+        }
+        assertNotNull(refusal(finished, JobEvent.Linked("owner/repo", "b", "abc")), "base is 40 hex or empty")
+        assertNotNull(refusal(finished, JobEvent.Linked("owner/repo", "b", "G".repeat(40))))
+        val linked = finished.add(JobEvent.Linked("owner/repo", "b"))
+        assertNotNull(refusal(linked, JobEvent.Linked("owner/other", "a")), "a second link while linked")
+        assertNull(refusal(linked, JobEvent.Pushed(1, v0.hash, sha)))
+        assertNotNull(refusal(linked, JobEvent.Pushed(0, v0.hash, sha)), "n is 1..history size")
+        assertNotNull(refusal(linked, JobEvent.Pushed(2, v0.hash, sha)))
+        assertNotNull(refusal(linked, JobEvent.Pushed(1, sha2, sha)), "version must be the row's")
+        assertNotNull(refusal(linked, JobEvent.Pushed(1, v0.hash, "abc")))
+        assertNotNull(refusal(finished, JobEvent.Pushed(1, v0.hash, sha)), "not linked")
+        assertNull(refusal(linked, JobEvent.Published("https://owner.github.io/repo/")))
+        assertNotNull(refusal(linked, JobEvent.Published("http://owner.github.io/repo/")))
+        assertNotNull(refusal(linked, JobEvent.Published("https://" + "x".repeat(293))), "301 characters")
+        assertNull(refusal(linked, JobEvent.Published("https://" + "x".repeat(292))), "300 characters")
+        assertNotNull(refusal(finished, JobEvent.Published("https://owner.github.io/repo/")), "not linked")
+        assertNull(refusal(linked, JobEvent.Unlinked("b")))
+        assertNotNull(refusal(finished, JobEvent.Unlinked("b")), "not linked")
+        assertNotNull(refusal(linked.add(JobEvent.Unlinked("b")), JobEvent.Unlinked("b")))
+        assertNull(refusal(linked.add(JobEvent.Unlinked("b")), JobEvent.Linked("owner/again", "a")), "link again after unlinking")
+        assertNull(refusal(ready.add(built(v0)), JobEvent.Linked("owner/repo", "b")), "also while the job runs")
+        assertNull(refusal(finished, edited(app("x")).copy(from = sha)))
+        assertNull(refusal(finished, edited(app("x")).copy(from = "")))
+        assertNotNull(refusal(finished, edited(app("x")).copy(from = "abc")))
+        assertNotNull(refusal(finished, edited(app("x")).copy(from = "A".repeat(40))), "lower-case hex only")
+    }
+
     private val ui2 = listOf(UiId("a", "text", ""), UiId("b", "text", ""))
     private val n1 = Check("c1", "new one", steps = listOf(Step.ExpectVisible("a")))
     private fun set(vararg c: Check, ui: List<UiId> = ui2, note: String = "By hand") = JobEvent.ChecksSet("b", ui, c.toList(), note)

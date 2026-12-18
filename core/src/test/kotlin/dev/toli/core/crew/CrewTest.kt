@@ -18,6 +18,7 @@ import dev.toli.core.job.baseCss
 import dev.toli.core.job.styled
 import dev.toli.core.job.CheckResult
 import dev.toli.core.job.genesis
+import dev.toli.core.job.history
 import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.Member
 import dev.toli.core.model.ModelMessage
@@ -587,6 +588,32 @@ class CrewTest {
         assertEquals(1, a.events(job).count { it is JobEvent.Styled })
         assertEquals(JobPhase.DONE, a.view(job).phase)
         assertTrue(b.driver.loaded.last().files["toli.css"]!!.contains("#be123c"), "the phone showing the app changed its look")
+        rig.checkLogs("a", "b")
+    }
+
+    @Test fun `a pushed wish from another phone is appended once, without interrupting or resetting tries`() = runTest {
+        val model = ScriptModel("ma", msPerPiece = 200, answer = script())
+        val rig = pair(model); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = b.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        b.engine.link(job, "owner/repo", "")
+        rig.until("linked") { a.view(job).repo == "owner/repo" }
+        rig.done(job, "a", "b")
+        val v = a.view(job)
+        val sha = "d".repeat(40)
+        val before = a.log(job).size
+        val wish = LogEntry(job, -1, 0, rig.now, "b", b.log(job).last().hash, JobEvent.Pushed(1, v.history()[0].version, sha))
+        repeat(2) { b.link.send("a", CrewMsg.Log(listOf(wish))) }
+        rig.until("pushed") { a.view(job).commits[1] == sha }
+        delay(120_000)
+        assertEquals(before + 1, a.log(job).size, "one entry, no new version, no new test run")
+        assertEquals(1, a.events(job).count { it is JobEvent.Pushed })
+        assertEquals(JobPhase.DONE, a.view(job).phase)
+        assertEquals(0, a.events(job).count { it is JobEvent.Stopped }); assertEquals(1, a.events(job).count { it is JobEvent.Built })
+        assertEquals(1, model.asked.count { it.kind == Ask.BUILD })
+        b.engine.unlink(job)
+        rig.until("unlinked") { a.view(job).repo == "" }
+        assertEquals(mapOf(1 to sha), a.view(job).commits)
         rig.checkLogs("a", "b")
     }
 
