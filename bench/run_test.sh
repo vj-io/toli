@@ -45,7 +45,7 @@ said=$(TOLI_KEY=$SECRET SERIAL=stub ADB="$tmp/adb" "$here/run.sh" --cap 1 "$tmp/
 ok [ $code -eq 0 ]; ok has "fees-02: 0 log entries"; ok grep -q "am instrument .*-e toliUrl http://127.0.0.1:[0-9]*/v1 -e toliModel some-model" "$tmp/adb.log"
 name="the key is not in the output, the adb calls or the results folder"
 ok [ -n "$(ls "$tmp/ok")" ]; ok has "fees-02"; ok bash -c '! grep -rq "$0" "$1" "$2" && [[ $3 != *"$0"* ]]' "$SECRET" "$tmp/ok" "$tmp/adb.log" "$said"
-name="the run left a spend file, so a second start needs --again"
+name="the run left its folder, so a second start needs --again"
 refused "$name" "used before" --cap 1 "$tmp/ok" https://models.example/v1 some-model fees-02
 name="a key file works like the variable"
 printf '%s\n' "$SECRET" > "$tmp/key"
@@ -62,24 +62,33 @@ class H(http.server.BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers["Content-Length"]))
         with open(sys.argv[1], "a") as f: f.write(self.headers.get("Authorization", "") + "\n")
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
-        for d in ({"choices": [{"delta": {"content": "hello"}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": 2, "cost": 0.004}}):
+        end = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
+        if len(sys.argv) < 3: end["usage"] = {"prompt_tokens": 10, "completion_tokens": 2, "cost": 0.004}  # a second argument: no usage at all
+        for d in ({"choices": [{"delta": {"content": "hello, world"}}]}, end):
             self.wfile.write(b"data: " + json.dumps(d).encode() + b"\n\n")
         self.wfile.write(b"data: [DONE]\n\n")
 s = http.server.HTTPServer(("127.0.0.1", 0), H); print("port", s.server_address[1], flush=True); s.serve_forever()
 EOF
 python3 "$tmp/up.py" "$tmp/auth.txt" > "$tmp/up.log" 2>&1 & pids="$pids $!"; disown $!
 mkdir -p "$tmp/m"
-TOLI_KEY=$SECRET python3 "$here/meter.py" serve --spend "$tmp/m/spend.json" --cap 0.005 --upstream "http://127.0.0.1:$(port_in "$tmp/up.log")/v1" > "$tmp/m/meter.log" 2>&1 & pids="$pids $!"; disown $!
+TOLI_KEY=$SECRET python3 "$here/meter.py" serve --spend "$tmp/m/spend.json" --cap 0.008 --upstream "http://127.0.0.1:$(port_in "$tmp/up.log")/v1" > "$tmp/m/meter.log" 2>&1 & pids="$pids $!"; disown $!
 mp=$(port_in "$tmp/m/meter.log")
 call() { curl -s -o "$tmp/answer.txt" -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"model":"m","stream":true,"messages":[{"role":"user","content":"hi"}]}' "http://127.0.0.1:$1/v1/chat/completions"; }
 said="$(call "$mp") $(call "$mp") $(call "$mp")"
-name="calls pass until the cap, then 402"; ok [ "$said" = "200 200 402" ]
+name="calls pass until they reach the cap exactly, then 402"; ok [ "$said" = "200 200 402" ]
 said=$(cat "$tmp/m/spend.json")
 name="the reported cost is what counts"; ok python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (abs(d["usd"] - 0.008) < 1e-12 and d["calls"] == 2 and d["guessed"] == 0))' "$tmp/m/spend.json"
 said=$(cat "$tmp/auth.txt")
 name="the service gets the key"; ok [ "$said" = "$(printf 'Bearer %s\nBearer %s' "$SECRET" "$SECRET")" ]
 said=$(cat "$tmp/m/meter.log")
 name="the key is not in meter's log"; ok bash -c '! grep -q "$0" "$1"' "$SECRET" "$tmp/m/meter.log"
+
+# A service that reports no usage: 12 characters back are 3 tokens out at the given price; "hi" is 0 tokens in.
+python3 "$tmp/up.py" "$tmp/auth2.txt" nousage > "$tmp/up2.log" 2>&1 & pids="$pids $!"; disown $!
+mkdir -p "$tmp/n"
+python3 "$here/meter.py" serve --spend "$tmp/n/spend.json" --cap 1 --price 1/2 --upstream "http://127.0.0.1:$(port_in "$tmp/up2.log")/v1" > "$tmp/n/meter.log" 2>&1 & pids="$pids $!"; disown $!
+said="$(call "$(port_in "$tmp/n/meter.log")") $(cat "$tmp/n/spend.json")"
+name="no usage is counted from the text at --price"; ok python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (abs(d["usd"] - 6e-6) < 1e-12 and d["calls"] == 1 and d["guessed"] == 1))' "$tmp/n/spend.json"
 
 if [ -n "${TOLI_STANDIN_URL-}" ]; then # a real producer that sends no usage: tokens from the text at the given price
   mkdir -p "$tmp/s"

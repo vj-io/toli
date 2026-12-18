@@ -37,6 +37,7 @@ class TwoModelsTest {
         assertEquals(1 to 1, cheap.calls to main.calls)
         assertEquals("main", two.name)
         assertEquals(false, two.local)
+        assertEquals(false, TwoModels(object : ModelClient by cheap { override val local = true }, main) { false }.local) // one cloud model makes it cloud
     }
 
     /** The predicate is the one the app passes. The engine is the real one; only the link, store, screen and models are fakes. */

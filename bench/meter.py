@@ -70,7 +70,6 @@ def serve(a):
     lock = threading.Lock()
     old = json.load(open(a.spend)) if os.path.exists(a.spend) else {}
     total = {"usd": float(old.get("usd", 0)), "calls": old.get("calls", 0), "guessed": old.get("guessed", 0)}
-    save(a.spend, total)  # the run name is taken from now on
 
     def count(usage, tokens_in, chars_out):
         cost = usage.get("cost")
