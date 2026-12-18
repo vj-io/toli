@@ -49,6 +49,7 @@ fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, words: 
         history = e.jobs.values.sortedByDescending { it.startedAt }.map { it.row(it.id in local.examples) },
         voice = voice,
         notice = local.notice,
+        rules = local.rules,
     )
 }
 
@@ -78,6 +79,6 @@ private fun JobView.ui(now: EngineState, replay: Int?, words: LaneWords): JobUi 
         version = view.current, proven = view.proven, round = view.races.lastOrNull()?.round ?: 0,
         lanes = e.lanes(id).map { LaneUi(it.lane, names[it.lane.node].orEmpty(), words.of(it.state), it.passed, it.of, it.kept) },
         proofs = view.proofs, log = log, why = view.stopped ?: e.waiting[id], startedAt = since, endedAt = view.endedAt?.let { firstEndAfter(view.log, since) ?: it }, replay = step, theme = view.theme,
-        history = view.history().map { VersionUi(it.n, it.version, it.note, it.model, it.at, it.passed, it.of, view.versions[it.version]?.files.orEmpty()) }, files = view.bundle?.files.orEmpty(), freshFrom = view.freshFrom,
+        history = view.history().map { VersionUi(it.n, it.version, it.note, it.model, it.at, it.passed, it.of, view.versions[it.version]?.files.orEmpty()) }, files = view.bundle?.files.orEmpty(), freshFrom = view.freshFrom, ui = view.ui,
     )
 }

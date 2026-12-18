@@ -370,4 +370,17 @@
     <string name="code_tab">टैब</string>
     <string name="export_zip">ज़िप भेजें</string>
     <string name="changed_by_hand">हाथ से बदला</string>
+    <string name="checks_title">जाँचें</string>
+    <string name="checks_about">आपका ऐप इन जाँचों पर परखा जाता है। एक हटाइए, सीधे शब्दों में एक जोड़िए, या सबको JSON की तरह बदलिए।</string>
+    <string name="checks_remove">हटाएँ</string>
+    <string name="checks_add_label">एक जाँच जोड़ें</string>
+    <string name="checks_add_hint">कुल हमेशा दो दशमलव के साथ दिखे</string>
+    <string name="checks_add_send">जाँच जोड़ें</string>
+    <string name="checks_json">JSON की तरह बदलें</string>
+    <string name="checks_json_label">JSON में जाँचें</string>
+    <string name="rules_title">घर के नियम</string>
+    <string name="rules_about">ऐसे नियम जो हर बनावट, बदलाव और फिर कोशिश के साथ जाते हैं, जैसे: सारे लेबल हिंदी में।</string>
+    <string name="rules_label">आपके नियम</string>
+    <string name="rules_hint">हर ऐप को क्या मानना चाहिए</string>
+    <string name="rules_count">%1$d/%2$d</string>
 </resources>

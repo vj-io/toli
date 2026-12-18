@@ -339,5 +339,9 @@
         <item>सुधार के %1$s राउंड के बाद भी सारी जाँचें पास नहीं हुईं।</item>
         <item>%1$s does not answer</item>
         <item>%1$s जवाब नहीं दे रहा</item>
+        <item>This text is over 128,000 characters, and that is the most the crew can take.</item>
+        <item>यह पाठ 128,000 अक्षरों से लंबा है, और क्रू इससे ज़्यादा नहीं ले सकता।</item>
+        <item>Removed by you.</item>
+        <item>आपने हटाई।</item>
     </string-array>
 </resources>

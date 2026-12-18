@@ -2,6 +2,7 @@ package dev.toli.crew
 
 import android.app.Application
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -24,6 +25,7 @@ import dev.toli.core.link.CrewLink
 import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.Inbound
 import dev.toli.core.link.LinkEngine
+import dev.toli.core.agent.CheckEdit
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.checksJson
 import dev.toli.core.job.editProblem
@@ -43,6 +45,9 @@ import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.CrewUiState
 import dev.toli.crew.ui.Ink
 import dev.toli.crew.ui.PairingUi
+import dev.toli.crew.ui.addCheckRequest
+import dev.toli.crew.ui.cleanRules
+import dev.toli.crew.ui.editChecks
 import dev.toli.crew.ui.isDevanagari
 import dev.toli.crew.ui.said
 import dev.toli.crew.voice.Voice
@@ -81,7 +86,7 @@ private fun jobsFolder(app: Application) = File(app.filesDir, "crew").also { job
 }
 
 /** What only this phone's screen knows. */
-data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet())
+data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "")
 
 /** Joins the link, the crew engine, the sandbox and the models, and turns their state into what the screens draw. Use it from the main thread. */
 class Controller(private val app: Application, private val foreground: () -> Boolean) : CrewActions {
@@ -103,7 +108,9 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     /** A job that is not over and moved in the last ten minutes. */
     private fun jobRunning(): Boolean = engine.state.value.jobs.values.any { !it.over && (it.log.lastOrNull()?.at ?: 0) > System.currentTimeMillis() - 600_000 }
 
-    private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet()))
+    private val prefs = app.getSharedPreferences("toli_brain", Context.MODE_PRIVATE) // the phone's one settings file; the house rules are the key "rules"
+    private val rules get() = cleanRules(prefs.getString("rules", "").orEmpty())
+    private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules))
     private val words = Words(app)
     val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state) { e, l, b, v -> crewUi(e, l, b, v, words) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, CrewUiState(link.self, device.name))
@@ -141,7 +148,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
 
     override fun ask(request: String) {
         if (request.isBlank()) return
-        val id = engine.ask(request, languageOf(request))
+        val id = engine.ask(request, languageOf(request), rules)
         local.update { it.copy(open = id, replay = null) }
         scope.launch { // A request this phone could not save says so. The draft stays on screen.
             val e = withTimeoutOrNull(60_000) { engine.state.first { id in it.jobs || id in it.waiting } } ?: return@launch
@@ -152,9 +159,9 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     override fun openJob(id: String) = local.update { it.copy(open = id, replay = null) }
     override fun closeJob() = local.update { it.copy(open = null, replay = null) }
     override fun stopJob() = onJob(engine::stop)
-    override fun retryJob() = onJob(engine::retry)
+    override fun retryJob() = onJob { engine.retry(it, rules) }
     override fun proveAgain() = onJob(engine::proveAgain)
-    override fun changeJob(request: String) = onJob { if (request.isNotBlank()) engine.change(it, request) }
+    override fun changeJob(request: String) = onJob { if (request.isNotBlank()) engine.change(it, request, rules) }
     override fun replay(step: Int?) = local.update { it.copy(replay = step) }
     override fun setTheme(theme: dev.toli.core.job.Theme) = onJob { engine.style(it, theme) }
     override fun editApp(files: Map<String, String>, note: String) = onJob { id ->
@@ -166,6 +173,18 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         engine.state.value.jobs[id]?.versions?.get(version)?.let { engine.edit(id, it, app.getString(R.string.restored_version, n)) }
     }
     override fun dropCheck(checkId: String, reason: String) = onJob { engine.dispute(it, checkId, reason) }
+    override fun addCheck(text: String) { addCheckRequest(text)?.let(::changeJob) }
+    override fun setChecksJson(text: String) = onJob { id ->
+        when (val edit = editChecks(text)) {
+            is CheckEdit.Ok -> engine.setChecks(id, edit.ui, edit.checks)
+            is CheckEdit.Refused -> notice(edit.reasons.joinToString(" ") { app.resources.said(it) })
+        }
+    }
+    override fun setRules(text: String) {
+        val clean = cleanRules(text)
+        prefs.edit().putString("rules", clean).apply()
+        local.update { it.copy(rules = clean) }
+    }
     private fun onJob(act: (String) -> Unit) { local.value.open?.let { local.update { l -> l.copy(replay = null) }; act(it) } }
     private fun languageOf(text: String) = if (isDevanagari(text)) "hi" else "en"
 

@@ -36,6 +36,8 @@ class TranslatedTest {
         "Copy the text you are given, character for character, with no other words.", "You are a helpful assistant.", "Now write a function that sums an array of numbers.",
         "Rule ◌: the app is one HTML file with inline script and style, it must work offline, every button and input has an id and an accessible label, state survives a reload through localStorage, and numbers are shown with two decimals.",
         "Write a JavaScript function that returns the sum of an array of numbers, and explain it in two sentences.", "Not in this app", "Check (\\\\d+)",
+        // a request written for the model by the Checks screen
+        "Check that ◌",
         // ModelSheet takes the end off, because the model is on the other phone
         "◌ on this phone", "on this phone",
     )

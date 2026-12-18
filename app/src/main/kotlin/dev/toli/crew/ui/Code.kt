@@ -67,6 +67,30 @@ private fun coloured(file: String, text: String): AnnotatedString = buildAnnotat
 
 private val codeStyle = Type.code.copy(color = Ink.ink)
 
+/** The text of a file or of the checks while it is edited: no corrections, a keyboard of plain characters, and a row of the symbols a phone keyboard hides. */
+@Composable
+fun CodeField(field: TextFieldValue, onChange: (TextFieldValue) -> Unit, description: String, modifier: Modifier = Modifier) = Column(modifier) {
+    val context = LocalContext.current
+    BasicTextField(
+        field, onChange, Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).semantics { contentDescription = description },
+        textStyle = codeStyle, cursorBrush = SolidColor(Ink.ink),
+        // The code is not prose: no corrections, and a keyboard that types plain characters.
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+        decorationBox = { text -> Box(Modifier.padding(Space.m)) { text() } },
+    )
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).semantics { contentDescription = context.getString(R.string.code_symbols) }) {
+        symbols.forEach { s ->
+            val insert = if (s == "\t") "  " else s
+            val label = if (s == "\t") stringResource(R.string.code_tab) else s
+            // Plain clicks, not the debounced taps of buttons: two brackets in a row are two taps.
+            Box(
+                Modifier.defaultMinSize(Space.touch, Space.touch).clickable(role = Role.Button) { insertAt(field.text, field.selection.start, field.selection.end, insert).let { (t, at) -> onChange(TextFieldValue(t, TextRange(at))) } },
+                Alignment.Center,
+            ) { Say(label, Type.strong, Modifier.padding(horizontal = Space.s).semantics { contentDescription = label }) }
+        }
+    }
+}
+
 /** The files of the open job's current version: read with colours and copied, or edited and saved as a new version that the crew tests. Export zip shares it all. */
 @Composable
 fun CodeScreen(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Column(Modifier.fillMaxSize()) {
@@ -92,26 +116,7 @@ fun CodeScreen(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Column(M
         key(tab) { if (editing) {
             var field by remember(tab) { mutableStateOf(TextFieldValue(now)) }
             val put = { v: TextFieldValue -> field = v; drafts = drafts + (tab to v.text); problem = null }
-            Column(Modifier.fillMaxSize()) {
-                BasicTextField(
-                    field, put, Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).semantics { contentDescription = tab },
-                    textStyle = codeStyle, cursorBrush = SolidColor(Ink.ink),
-                    // The code is not prose: no corrections, and a keyboard that types plain characters.
-                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-                    decorationBox = { text -> Box(Modifier.padding(Space.m)) { text() } },
-                )
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).semantics { contentDescription = context.getString(R.string.code_symbols) }) {
-                    symbols.forEach { s ->
-                        val insert = if (s == "\t") "  " else s
-                        val label = if (s == "\t") stringResource(R.string.code_tab) else s
-                        // Plain clicks, not the debounced taps of buttons: two brackets in a row are two taps.
-                        Box(
-                            Modifier.defaultMinSize(Space.touch, Space.touch).clickable(role = Role.Button) { insertAt(field.text, field.selection.start, field.selection.end, insert).let { (t, at) -> put(TextFieldValue(t, TextRange(at))) } },
-                            Alignment.Center,
-                        ) { Say(label, Type.strong, Modifier.padding(horizontal = Space.s).semantics { contentDescription = label }) }
-                    }
-                }
-            }
+            CodeField(field, put, tab, Modifier.fillMaxSize())
         } else Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())) {
             // ponytail: one Text for the whole file, coloured in one go when the file or tab changes (200 KB at most). Lazy lines if files ever grow.
             BasicText(remember(tab, now) { coloured(tab, now) }, Modifier.padding(Space.m), style = codeStyle)
