@@ -77,7 +77,7 @@ To try the release build on a phone that already has Toli, build it as `dev.toli
 - While the lead phone repairs an app that fails to start, the testing phone only shows "Opening the app for the first check". The repair is in the log, but not on that screen.
 - After a takeover the new lead stays lead for later jobs, even when the phone that left comes back with a stronger on-phone model. Leaving the crew and pairing again resets the roles.
 - Checks mostly type, choose and read the screen. They seldom press a button such as "Calculate", so that path is tested less.
-- When Toli has been closed on both phones for more than 15 minutes, the crew is not formed again by itself: pair the phones again with a new code.
+- A phone whose Toli was stopped for more than 15 minutes does not rejoin its crew when it starts again: pair the phones again with a new code. Within 15 minutes it rejoins by itself, as in the takeover run of the film.
 - The release build accepts only `https://` model addresses. A model served on the same computer over plain `http://` works only in the debug build.
 
 ## Repository
