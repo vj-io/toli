@@ -11,6 +11,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.compose.runtime.getValue
@@ -26,7 +27,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toli.crew.link.Invite
 import dev.toli.crew.link.KeepScreenOn
 import dev.toli.crew.link.QrScanner
+import dev.toli.crew.link.oemHints
 import dev.toli.crew.link.rememberLinkPermission
+import dev.toli.crew.link.rememberNotificationAsk
 import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.Question
 import dev.toli.crew.ui.ToliApp
@@ -35,6 +38,11 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var invite by mutableStateOf<String?>(null)
+
+    override fun onResume() {
+        super.onResume()
+        (application as Toli).controller.checkWebView()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -53,6 +61,8 @@ class MainActivity : ComponentActivity() {
             val camera = rememberLauncherForActivityResult(TakePicture()) { taken -> if (taken) toli.readPhoto(photoLang) else toli.dropPhoto() }
             val cam = rememberLauncherForActivityResult(RequestPermission()) { if (it) next() else toli.notice(getString(R.string.need_camera)) }
             val ui = rememberCoroutineScope()
+            val modelFile = rememberLauncherForActivityResult(OpenDocument()) { it?.let(toli::importModel) }
+            val notify = rememberUpdatedState(rememberNotificationAsk { next() }) // once, at the first job: the job starts whatever the answer
             val actions = remember {
                 object : CrewActions by toli {
                     override fun hostCrew() { next = toli::hostCrew; link.value() }
@@ -66,6 +76,8 @@ class MainActivity : ComponentActivity() {
                             cam.launch(Manifest.permission.CAMERA)
                         }
                     }
+                    override fun importLocalModel() = modelFile.launch(arrayOf("*/*")) // a .litertlm file has no type of its own
+                    override fun ask(request: String) { next = { toli.ask(request) }; notify.value() }
                 }
             }
             KeepScreenOn(state.job?.phase?.ended == false)
@@ -73,6 +85,7 @@ class MainActivity : ComponentActivity() {
                 state, actions,
                 stage = { m -> AndroidView({ toli.driver.view.apply { (parent as? ViewGroup)?.removeView(this) } }, m) },
                 shot = toli::shot, scanner = { m -> QrScanner(m, toli::joinWith) }, localModelMb = toli.brains.localMb,
+                hints = remember { oemHints(this) },
             )
             // The link may come from any web page or message, so the owner decides.
             invite?.let { text ->

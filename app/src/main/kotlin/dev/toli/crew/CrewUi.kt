@@ -51,6 +51,7 @@ fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, words: 
         notice = local.notice,
         rules = local.rules,
         photo = local.photo,
+        webView = local.webView,
     )
 }
 

@@ -29,6 +29,7 @@ data class CrewUiState(
     val permissionAsk: PermissionAsk? = null,      // a generated app wants camera, microphone or sensors
     val rules: String = "",                        // the house rules, as saved on this phone
     val photo: PhotoUi = PhotoUi(),
+    val webView: String? = null,                   // why this phone's WebView refuses every job until it is updated; null when it does not
 )
 
 data class PhoneUi(
@@ -150,6 +151,7 @@ interface CrewActions {
     fun downloadLocalModel()
     fun pauseDownload()
     fun useLocalModel()
+    fun importLocalModel()                         // the model file from the phone's storage, when a download or an adb copy is not possible
     fun listen(lang: String)
     fun stopListening()
     fun readPhoto(lang: String)                    // photograph a register or sketch; the phone's model writes a request from it into the field

@@ -423,4 +423,13 @@
     <string name="need_camera">Allow the camera to photograph a register or sketch.</string>
     <string name="photo_busy">Toli is building on this phone. Take the photo when it finishes.</string>
     <string name="photo_cannot">The model on this phone cannot read photos.</string>
+
+    <!-- iqoo: the first hour on a new phone -->
+    <string name="model_import">Import model file</string>
+    <string name="exit_memory">Android closed Toli during a job because memory ran low. The job is kept and goes on by itself.</string>
+    <string name="exit_limit">Android closed Toli during a job because Toli used more memory than Android allows it. The job is kept and goes on by itself.</string>
+    <string name="exit_crash">Toli stopped by mistake during a job. The job is kept and goes on by itself.</string>
+    <string name="hints_title">Before a long job</string>
+    <string name="hint_vivo">Let Toli use power in the background</string>
+    <string name="hint_vivo_why">Open Battery, then High background power consumption, and switch Toli on. If you see Autostart, switch Toli on there too.</string>
 </resources>

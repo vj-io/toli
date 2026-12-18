@@ -385,7 +385,8 @@ class WebAppDriverTest {
         val was = Sandbox.minimum
         try {
             Sandbox.minimum = 10_000
-            assertEquals("Android System WebView on this phone is too old. Update it in the Play Store.", Sandbox.problem(context))
+            val found = WebViewCompat.getCurrentWebViewPackage(context)?.versionName
+            assertEquals("Android System WebView on this phone is version $found, and Toli needs 10000 or newer. Update it in the Play Store.", Sandbox.problem(context))
             val e = assertThrows(IllegalStateException::class.java) { runBlocking { driver.load(page("<p>x</p>")) } }
             assertEquals(Sandbox.problem(context), e.message)
         } finally { Sandbox.minimum = was }

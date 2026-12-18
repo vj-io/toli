@@ -108,7 +108,8 @@ internal fun shippedShots(texts: List<String>): Set<String> =
     Regex("\"shot\":\"([0-9a-f]{64})\"").findAll(texts.joinToString("\n")).mapTo(HashSet()) { it.groupValues[1] }
 
 /** What only this phone's screen knows. */
-data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "", val photo: PhotoUi = PhotoUi())
+data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "", val photo: PhotoUi = PhotoUi(),
+    val webView: String? = null)
 
 /** Joins the link, the crew engine, the sandbox and the models, and turns their state into what the screens draw. Use it from the main thread. */
 class Controller(private val app: Application, private val foreground: () -> Boolean) : CrewActions {
@@ -142,6 +143,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private var pairing: Job? = null
 
     init {
+        val wasWorking = prefs.getBoolean("working", false) // before the service collector below writes this start's value
+        scope.launch { lastExitWords(app, wasWorking)?.let { notice(app.getString(it)) } } // the job itself goes on through engine.start()
         engine.start() // before the first socket: messages that nobody listens to are lost
         scope.launch { link.pairRequests.collect { asked = it; show(PairingUi.Confirm(it.friend.name, it.code)) } }
         scope.launch { connector.invite.collect { if (local.value.pairing is PairingUi.Starting || local.value.pairing is PairingUi.Showing) showInvite() } }
@@ -157,6 +160,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
             val rule = ServiceRule()
             engine.state.map { e -> e.phones.drop(1).joinToString { it.name } to e.jobs.values.any { !it.over && it.id !in e.waiting } }
                 .distinctUntilChanged().collect { (names, working) ->
+                    prefs.edit().putBoolean("working", working).apply() // read at the next start, to tell an end during a job
                     when (rule.next(names, working)) {
                         true -> runCatching { LinkService.show(app, names, working) }
                         false -> endService()
@@ -366,6 +370,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     override fun downloadLocalModel() = brains.download()
     override fun pauseDownload() = brains.pause()
     override fun useLocalModel() = brains.useLocal()
+    override fun importLocalModel() {} // MainActivity opens the file picker, then calls importModel.
+    fun importModel(file: android.net.Uri) = brains.import { app.contentResolver.openInputStream(file)!! }
     override fun listen(lang: String) = voice.start(lang)
     override fun stopListening() = voice.stop()
 
@@ -411,6 +417,9 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     override fun answerPermission(allow: Boolean) {} // RunActivity asks for itself.
     override fun dismissNotice() = local.update { it.copy(notice = null) }
     fun notice(text: String) = local.update { it.copy(notice = text) }
+
+    /** Home says before the first job when this phone's WebView would refuse every job; MainActivity asks again on each return, as from the Play Store. */
+    fun checkWebView() = local.update { it.copy(webView = dev.toli.crew.runtime.Sandbox.problem(app)) }
 }
 
 /** Debug builds write every crew message to the system log: its kind and who it is for, never what it says. */

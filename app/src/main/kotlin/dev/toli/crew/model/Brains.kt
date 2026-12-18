@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
 import java.net.URI
 
 /** The one model this phone thinks with: a cloud endpoint, the model on the phone, or none. */
@@ -143,6 +144,24 @@ class Brains(
                 fail("The download stopped: ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 download = null
+            }
+        }
+    }
+
+    /** A model file the person picked, for a phone that cannot download it: copied in and checked like a download, then used. A wrong file changes nothing. */
+    fun import(open: () -> InputStream) {
+        val spec = pick.spec ?: return fail(pick.why)
+        if (loading?.isActive == true && download != null) return
+        loading = scope.launch {
+            ui.value = BrainUi.Loading(spec.id)
+            try {
+                withContext(Dispatchers.IO) { open().use { ModelDownload(spec, dir).import(it) } }
+                useLocal()
+            } catch (e: ModelError) {
+                fail(e.message.orEmpty())
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                fail("The import stopped: ${e.message ?: e.javaClass.simpleName}")
             }
         }
     }
