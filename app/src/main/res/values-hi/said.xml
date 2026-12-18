@@ -57,6 +57,8 @@
         <item>आपका बदलाव सारी जाँचों में पास नहीं हुआ। उसे फिर बदलिए, या "फिर कोशिश करें" दबाइए ताकि क्रू उसे ठीक करे।</item>
         <item>Wait until the crew has finished, then change the code.</item>
         <item>क्रू का काम पूरा होने तक रुकिए, फिर कोड बदलिए।</item>
+        <item>The crew did not take your change, because the app moved on or could not be reached. Open the code again and save it once more.</item>
+        <item>क्रू ने आपका बदलाव नहीं लिया, क्योंकि ऐप आगे बढ़ चुका था या क्रू तक पहुँचा नहीं जा सका। कोड फिर खोलिए और दोबारा सेव कीजिए।</item>
         <item>an edit needs a finished app</item>
         <item>बदलाव के लिए ऐप पूरा बना होना चाहिए</item>
         <item>The limit for model use on one request was reached.</item>

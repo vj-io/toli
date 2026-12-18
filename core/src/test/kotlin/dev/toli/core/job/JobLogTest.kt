@@ -114,7 +114,8 @@ class JobLogTest {
         assertNotNull(ready.add(JobEvent.Stopped("x")).let { it.refuses(it.next(edited(v1))) }, "no code yet")
         assertNotNull(finished.refuses(finished.next(edited(v1).copy(version = sha256("x")))), "the version must be the files' hash")
         assertNotNull(finished.refuses(finished.next(edited(AppBundle(mapOf("app.js" to "1"))))), "no index.html")
-        assertNotNull(finished.refuses(finished.next(edited(app("x".repeat(201_000))))), "over 200 KB")
+        assertEquals("the app is larger than 200 KB", finished.refuses(finished.next(edited(app("x".repeat(201_000))))), "over 200 KB, by the 200 KB rule")
+        assertNull(finished.refuses(finished.next(edited(app("x".repeat(150_000))))), "150 KB is more than an ordinary entry may hold, but an app may be that large")
         assertNotNull(finished.refuses(finished.next(edited(v1, "n".repeat(3_000)))))
     }
 
@@ -132,6 +133,18 @@ class JobLogTest {
         assertEquals(Next.Stop(EDIT_FAILED), nextStep(failed, solo))
         assertEquals(Next.Prove(v1.hash, "a", null), nextStep(finished.add(edited(v1)), solo), "not before it was tested")
         assertIs<Next.StartRace>(nextStep(ready.add(built(v0), proof(v0, "c1" to true, "c2" to false)), solo), "a crew version still gets its race")
+    }
+
+    @Test fun `a failing edit stops even after a fix was kept`() {
+        val v1 = app("fixed"); val v2 = app("by hand")
+        val kept = ready.add(
+            built(v0), proof(v0, "c1" to true, "c2" to false), JobEvent.RaceStarted(1, v0.hash, listOf(Lane(0, "a", "s"))),
+            built(v1, 1, 0), proof(v1, *both), JobEvent.FixKept(1, v1.hash, 0, "a"), JobEvent.Done(v1.hash),
+        )
+        assertEquals(1, kept.races.size, "a race exists before the edit")
+        val failed = kept.add(edited(v2), proof(v2, "c1" to true, "c2" to false))
+        assertTrue(failed.races.isEmpty())
+        assertEquals(Next.Stop(EDIT_FAILED), nextStep(failed, solo))
     }
 
     @Test fun `try again after a failed edit starts a race`() {

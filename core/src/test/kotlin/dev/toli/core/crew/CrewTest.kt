@@ -603,6 +603,45 @@ class CrewTest {
         assertTrue(a.events(job).none { it is JobEvent.Edited })
     }
 
+    @Test fun `an edit sent while the job runs is final, nothing is sent and nothing arrives later`() = runTest {
+        val rig = pair(ScriptModel("ma", msPerPiece = 200, answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null && b.view(job).log.isNotEmpty() }
+        b.engine.edit(job, AppBundle(mapOf("index.html" to "<html>mine</html>")), "By hand")
+        rig.until("b says no") { b.state.waiting[job]?.contains("This could not be saved") == true }
+        assertTrue(a.state.waiting[job] == null, "the Lead's screen is not told")
+        assertTrue(a.events(job).none { it is JobEvent.Edited })
+        rig.done(job, "a", "b")
+        delay(120_000)
+        assertTrue(a.events(job).none { it is JobEvent.Edited }, "it did not arrive after the job finished")
+    }
+
+    @Test fun `an edit made from an older version is refused, and its phone says so when the wish expires`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        // At the same moment, so that b has not heard of the change when it sends its edit.
+        b.engine.edit(job, edited(b, job, "good() // mine"), "By hand")
+        a.engine.change(job, "make the button blue")
+        rig.until("a finished the change") { a.events(job).count { it is JobEvent.Done } == 2 && a.view(job).phase == JobPhase.DONE }
+        delay(130_000)
+        assertTrue(a.events(job).none { it is JobEvent.Edited }, "the Lead refused: the app moved on since b saw it")
+        assertTrue(b.state.waiting[job]?.contains("This could not be saved") == true, "b says so: ${b.state.waiting}")
+        assertTrue(a.state.waiting[job] == null)
+    }
+
+    @Test fun `a wish for the current version that reaches the Lead adds nothing`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val before = a.log(job).size; val view = a.view(job)
+        val wish = LogEntry(job, -1, 0, rig.now + 1, "b", b.log(job).last().hash, JobEvent.Edited(view.current!!, view.bundle!!, "b", "Restored version 1"))
+        b.link.send("a", CrewMsg.Log(listOf(wish)))
+        delay(120_000)
+        assertEquals(before, a.log(job).size)
+        assertEquals(0, a.events(job).count { it is JobEvent.Edited })
+    }
+
     @Test fun `restoring the current version adds nothing`() = runTest {
         val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         val job = a.engine.ask(REQUEST, "en")

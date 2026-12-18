@@ -49,7 +49,7 @@ fun JobView.refuses(e: LogEntry): String? {
 
 private fun JobView.refuses(ev: JobEvent, author: String): String? {
     fun unless(ok: Boolean, why: String) = if (ok) null else why
-    if (ev !is JobEvent.Built && ToliJson.encodeToString(JobEvent.serializer(), ev).length > MAX_EVENT_CHARS) return "the entry is too large"
+    if (ev !is JobEvent.Built && ev !is JobEvent.Edited && ToliJson.encodeToString(JobEvent.serializer(), ev).length > MAX_EVENT_CHARS) return "the entry is too large"
     val afterTheEnd = when (ev) {
         is JobEvent.Pinned -> true
         is JobEvent.Disputed -> done == null || live.size > 1 // A finished app keeps one check at least; it is tested again.

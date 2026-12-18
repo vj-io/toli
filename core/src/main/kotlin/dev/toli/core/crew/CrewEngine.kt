@@ -33,6 +33,7 @@ import dev.toli.core.job.bestOf
 import dev.toli.core.job.extend
 import dev.toli.core.job.genesis
 import dev.toli.core.job.nextStep
+import dev.toli.core.job.EDIT_NOT_TAKEN
 import dev.toli.core.job.EDIT_WHILE_RUNNING
 import dev.toli.core.job.styled
 import dev.toli.core.job.problem
@@ -202,7 +203,12 @@ class CrewEngine(
 
     /** Makes [bundle] the current version of a finished app, for a hand edit or a restore. The crew tests it and leaves it as it is. The current version changes nothing. */
     fun edit(job: String, bundle: AppBundle, note: String) {
-        scope.launch { views[job]?.takeIf { it.current != bundle.hash }?.let { want(job, JobEvent.Edited(bundle.hash, bundle, self, note.take(500))) } }
+        scope.launch {
+            val view = views[job]?.takeIf { it.current != bundle.hash } ?: return@launch
+            // A wish is final against the version it was made from: while the job runs, nothing is sent.
+            if (!view.over || !view.built || !view.checksReady) { unstored[job] = "This could not be saved: $EDIT_WHILE_RUNNING"; publish(); return@launch }
+            want(job, JobEvent.Edited(bundle.hash, bundle, self, note.take(500)))
+        }
     }
 
     /** The job as it was after its first [step] log entries, for dragging back through it. */
@@ -264,7 +270,12 @@ class CrewEngine(
             is JobEvent.Disputed -> {}
             is JobEvent.Edited -> {
                 if (event.version == view?.current) return // Nothing changes.
-                if (view == null || !view.over || !view.checksReady || !view.built) { unstored[wish.job] = "This could not be saved: $EDIT_WHILE_RUNNING"; publish(); return }
+                val moved = view != null && (if (wish.prev.isEmpty()) view.log.drop(1) else view.log.dropWhile { it.hash != wish.prev }.drop(1))
+                    .any { it.event is JobEvent.Built || it.event is JobEvent.Edited || it.event is JobEvent.Pinned } // The sender saw an older version.
+                if (view == null || !view.over || !view.checksReady || !view.built || moved) {
+                    if (from == self) { unstored[wish.job] = "This could not be saved: ${if (moved) EDIT_NOT_TAKEN else EDIT_WHILE_RUNNING}"; publish() }
+                    return
+                }
             }
             is JobEvent.Styled -> {} // Only the stage is shown again; no work is interrupted.
             else -> return
@@ -292,6 +303,10 @@ class CrewEngine(
     }
 
     private fun remind() {
+        pending.filter { it.event is JobEvent.Edited && clock() - it.at > WISH_MS }.also { lost ->
+            lost.forEach { unstored[it.job] = "This could not be saved: $EDIT_NOT_TAKEN" }
+            if (lost.isNotEmpty()) publish()
+        }
         pending.removeAll { it.event !is JobEvent.Pinned && clock() - it.at > WISH_MS }
         pending.forEach { post(lead, CrewMsg.Log(listOf(it))) }
     }
@@ -401,7 +416,7 @@ class CrewEngine(
         var part = ArrayList<LogEntry>()
         var size = 0
         for (e in entries) {
-            val more = (e.event as? JobEvent.Built)?.bundle?.files?.values?.sumOf { it.length } ?: 10_000
+            val more = ((e.event as? JobEvent.Built)?.bundle ?: (e.event as? JobEvent.Edited)?.bundle)?.files?.values?.sumOf { it.length } ?: 10_000
             if (part.isNotEmpty() && size + more > MAX_PART) { post(to, CrewMsg.Log(part)); part = ArrayList(); size = 0 }
             part += e
             size += more
