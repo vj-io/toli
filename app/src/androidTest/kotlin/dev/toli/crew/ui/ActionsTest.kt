@@ -14,6 +14,8 @@ import org.junit.runners.Parameterized
 /** [steps] ends with the tap that must cause [call], once, also when that tap is a double tap. */
 class Way(val call: String, val screen: String, val steps: OnScreen.(twice: Boolean) -> Unit) { override fun toString() = "$screen $call" }
 
+private const val edited = """{"ui":[{"id":"add","kind":"button","purpose":"adds"}],"checks":[{"title":"Add is there","steps":[{"t":"expectVisible","target":"add"}]}]}"""
+
 private val ways = listOf(
     Way("ask(a tip calculator)", "home") { type("a tip calculator"); press(s(R.string.build_it), it) },
     Way("openJob(j1)", "home") { press("Hostel splitter", it) },
@@ -33,6 +35,9 @@ private val ways = listOf(
     Way("exportZip()", "card_proven") { press(s(R.string.code_title)); press(s(R.string.export_zip), it) },
     Way("replay(5)", "card_proven") { find(hasContentDescription(s(R.string.replay))).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) } },
     Way("dropCheck(c3, the payer counts too)", "job_fixing") { press("Each person owes an equal share"); press(s(R.string.check_wrong)); type("the payer counts too"); press(s(R.string.dispute_send), it) },
+    Way("addCheck(the total shows two decimals)", "card_proven") { press(s(R.string.checks_title)); type("the total shows two decimals", s(R.string.checks_add_label)); press(s(R.string.checks_add_send), it) },
+    Way("setChecksJson($edited)", "card_proven") { press(s(R.string.checks_title)); press(s(R.string.checks_json)); type(edited, s(R.string.checks_json_label)); press(s(R.string.code_save), it) },
+    Way("setRules(All labels in Hindi)", "home_new") { press(s(R.string.rules_title)); type("All labels in Hindi", s(R.string.rules_label)); press(s(R.string.close), it) },
     Way("runApp(j1, null)", "card_proven") { press(s(R.string.open_app), it) },
     Way("proveAgain()", "card_proven") { press(s(R.string.test_again), it) },
     Way("cancelPairing()", "pair_host") { press(s(R.string.back), it) },

@@ -30,6 +30,9 @@ const val NO_MODEL = "No phone here has a model. Add one, or bring a phone that 
 const val NO_SCREEN = "Open Toli on the phone that tests, so that it can test the app."
 const val EDIT_WHILE_RUNNING = "Wait until the crew has finished, then change the code."
 const val EDIT_NOT_TAKEN = "The crew did not take your change, because the app moved on or could not be reached. Open the code again and save it once more."
+const val CHECKS_WHILE_RUNNING = "Wait until the crew has finished, then change the checks."
+const val CHECKS_NOT_TAKEN = "The crew did not take your new checks, because the app moved on or could not be reached. Open the checks again and save them once more."
+const val LAST_CHECK = "The app must keep at least one check, so the last one cannot be removed."
 const val EDIT_FAILED = "Your change did not pass every check. Change it again, or tap Try again to let the crew fix it."
 const val OUT_OF_BUDGET = "The limit for model use on one request was reached."
 

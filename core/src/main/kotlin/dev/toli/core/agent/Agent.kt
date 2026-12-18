@@ -72,13 +72,13 @@ class Agent(private val model: ModelClient, private val io: CoroutineContext, pr
      * Writes the first version, or changes [base]. [onReply] sees the reply grow.
      * Nothing here may ever see a check: the Lead builds from the request and the element list alone.
      */
-    suspend fun build(requests: List<String>, lang: String, ui: List<UiId>, base: AppBundle?, onReply: (ReplyReader) -> Unit): AppDraft =
-        write(if (base == null) Prompts.BUILD else Prompts.CHANGE, Prompts.build(requests, lang, ui, base), base, 0.2, onReply)
+    suspend fun build(requests: List<String>, lang: String, ui: List<UiId>, base: AppBundle?, rules: String = "", onReply: (ReplyReader) -> Unit): AppDraft =
+        write(if (base == null) Prompts.BUILD else Prompts.CHANGE, Prompts.build(requests, lang, ui, base, rules), base, 0.2, onReply)
 
     suspend fun fix(
         requests: List<String>, lang: String, ui: List<UiId>, app: AppBundle,
-        failed: List<Pair<Check, CheckResult>>, consoleErrors: List<String>, strategy: String, onReply: (ReplyReader) -> Unit = {},
-    ): AppDraft = write(Prompts.FIX, Prompts.fix(requests, lang, ui, app, failed, consoleErrors, strategy), app, 0.4, onReply)
+        failed: List<Pair<Check, CheckResult>>, consoleErrors: List<String>, strategy: String, rules: String = "", onReply: (ReplyReader) -> Unit = {},
+    ): AppDraft = write(Prompts.FIX, Prompts.fix(requests, lang, ui, app, failed, consoleErrors, strategy, rules), app, 0.4, onReply)
 
     private suspend fun write(system: String, question: String, base: AppBundle?, temperature: Double, onReply: (ReplyReader) -> Unit): AppDraft {
         val user = ModelMessage("user", question)

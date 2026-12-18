@@ -25,6 +25,7 @@ data class CrewUiState(
     val voice: VoiceUi = VoiceUi(),
     val notice: String? = null,                    // one line, plain words, dismissible
     val permissionAsk: PermissionAsk? = null,      // a generated app wants camera, microphone or sensors
+    val rules: String = "",                        // the house rules, as saved on this phone
 )
 
 data class PhoneUi(
@@ -83,6 +84,10 @@ data class JobUi(
     val history: List<VersionUi> = emptyList(),
     /** The files of the current version, as the crew wrote them (no base style). */
     val files: Map<String, String> = emptyMap(),
+    /** Index of the first proof that counts for the checks as they are now. */
+    val freshFrom: Int = 0,
+    /** The ui ids the checks refer to: the editor of the checks writes them back. */
+    val ui: List<dev.toli.core.job.UiId> = emptyList(),
 )
 
 /** One row of the Versions sheet. [passed] of [of] is null when the version was never tested. [model] is empty for a hand edit. */
@@ -109,6 +114,9 @@ interface CrewActions {
     fun restore(version: Hash, n: Int)             // open job: an earlier version becomes the current one again
     fun exportZip()                                // open job: the current version and its checks as a zip, to share
     fun dropCheck(checkId: String, reason: String) // user disputes a check; recorded in the log
+    fun addCheck(text: String)                     // open job: a new check in plain words; the crew writes it, tests the app and fixes it
+    fun setChecksJson(text: String)                // open job: the checks as edited by hand; refused text is said in a notice
+    fun setRules(text: String)                     // the house rules: saved on this phone and sent with every build, change and retry
     fun runApp(id: String, version: Hash?)         // full screen, outside a job; null is the current version
     fun shareApp(id: String, version: Hash?)
     fun pinApp(id: String, version: Hash?)         // home-screen shortcut

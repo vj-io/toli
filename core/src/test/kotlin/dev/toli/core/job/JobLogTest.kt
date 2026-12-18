@@ -236,13 +236,46 @@ class JobLogTest {
         assertNull(refusal(finished, set(Check("c1", "t", steps = listOf(Step.Wait(10), Step.Reload, Step.Tap("a"), Step.ExpectCount("b#2", 1))))), "waits and reloads have no target")
         assertNotNull(refusal(finished, set(n1, n1)), "one id twice")
         fun many(n: Int) = Array(n) { Check("c${it + 1}", "t", steps = listOf(Step.ExpectVisible("a"))) }
-        assertNull(refusal(finished, set(*many(20))))
-        assertNotNull(refusal(finished, set(*many(21))), "more than 20 checks")
+        assertNull(refusal(finished, set(*many(40))))
+        assertNotNull(refusal(finished, set(*many(41))), "more than 40 checks")
         assertNull(refusal(finished, set(Check("c1", "t", steps = List(40) { Step.ExpectVisible("a") }))))
         assertNotNull(refusal(finished, set(Check("c1", "t", steps = List(41) { Step.ExpectVisible("a") }))), "more than 40 steps")
         assertNotNull(refusal(finished, set(Check("c1", "t", steps = emptyList()))), "a check without steps")
         assertNull(refusal(finished, set(n1, note = "n".repeat(2_000))))
         assertNotNull(refusal(finished, set(n1, note = "n".repeat(2_001))), "note too long")
+    }
+
+    @Test fun `the highest check number counts every check list the log ever held`() {
+        val c3 = Check("c3", "three", steps = listOf(Step.ExpectVisible("a")))
+        val c7 = Check("c7", "seven", steps = listOf(Step.ExpectVisible("a")))
+        assertEquals(0, start.highestId)
+        assertEquals(2, ready.highestId)
+        val after = finished.add(set(c3, c7), proof(v0, "c3" to true, "c7" to true), JobEvent.Done(v0.hash), set(n1))
+        assertEquals(listOf(n1), after.checks)
+        assertEquals(7, after.highestId, "a check that went away still used its number")
+    }
+
+    @Test fun `new checks are admitted on an ended job with code even when no checks were ever ready`() {
+        val odd = JobView("j1").add(pinned()).let { v -> v.copy(log = v.log, built = true, stopped = "x") }
+        assertEquals(false, odd.checksReady)
+        assertNull(odd.refuses(odd.next(set(n1))), "the spec: over and built")
+        val after = odd + odd.next(set(n1))
+        assertTrue(after.checksReady && after.stopped == null)
+        assertNotNull(odd.refuses(odd.next(edited(app("x")))), "an edit still needs checks")
+    }
+
+    @Test fun `new checks on a hand-edited job with a race clear the hand edit and the race`() {
+        val v1 = app("by hand")
+        val raced = finished.add(edited(v1), proof(v1, "c1" to true, "c2" to false), JobEvent.RaceStarted(1, v1.hash, listOf(Lane(0, "a", "s"))), JobEvent.Stopped("x"))
+        assertTrue(raced.handmade && raced.races.isNotEmpty())
+        val after = raced.add(set(n1))
+        assertFalse(after.handmade); assertEquals(emptyList(), after.races)
+    }
+
+    @Test fun `more than 100 ui ids are refused`() {
+        fun uis(n: Int) = List(n) { UiId("e$it", "text", "") }
+        assertNull(finished.refuses(finished.next(set(n1, ui = uis(100) + UiId("a", "text", "")).let { it.copy(ui = it.ui.takeLast(100)) })))
+        assertNotNull(finished.refuses(finished.next(set(n1, ui = uis(100) + UiId("a", "text", "")))), "101 ids")
     }
 
     @Test fun `a proof of the edited version is admitted and an old proof is not`() {
@@ -307,6 +340,46 @@ class JobLogTest {
             assertEquals(1, view.proofs.size)
             assertTrue(view.proofs.single().results.isNotEmpty() && view.proofs.single().pass)
             assertEquals(Theme(), view.theme)
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun `house rules are the newest request's rules, and a retry with other rules is still a retry`() {
+        fun pin(text: String, rules: String) = JobEvent.Pinned(text, sha256(text), rules = rules)
+        val stopped = start.add(pin("make it", "Labels in Hindi."), checks(c1)).let { it.add(JobEvent.Stopped("You stopped it.")) }
+        assertEquals("Labels in Hindi.", stopped.rules)
+        val retry = stopped.add(pin("make it", "Metric units."))
+        assertEquals(1, retry.requests.size, "the same request again is a retry")
+        assertEquals("Metric units.", retry.rules)
+        val change = retry.add(pin("now blue", ""))
+        assertEquals(2, change.requests.size)
+        assertEquals("", change.rules, "a request without rules clears them")
+    }
+
+    @Test fun `a request with too long house rules is refused`() {
+        fun refusal(rules: String) = start.next(JobEvent.Pinned("make it", sha256("make it"), rules = rules)).let { start.refuses(it) }
+        assertNull(refusal("x".repeat(MAX_RULES)))
+        assertNotNull(refusal("x".repeat(MAX_RULES + 1)))
+    }
+
+    @Test fun `an entry without house rules is stored as before`() {
+        val e = start.next(pinned())
+        assertFalse("\"rules\"" in dev.toli.core.ToliJson.encodeToString(LogEntry.serializer(), e))
+        assertTrue("\"rules\":\"Metric.\"" in dev.toli.core.ToliJson.encodeToString(LogEntry.serializer(), start.next(JobEvent.Pinned("make it", sha256("make it"), rules = "Metric."))))
+    }
+
+    @Test fun `a real v0_2_0 log written before house rules still folds with every hash`() {
+        val dir = java.nio.file.Files.createTempDirectory("v020").toFile()
+        try {
+            val job = "ee4f59f9-492e-48da-9c84-a53cdbcd1e2d"
+            val text = checkNotNull(javaClass.getResource("/v020-edited-job.jsonl")) { "the captured log is missing" }.readText()
+            java.io.File(dir, "jobs").mkdirs()
+            java.io.File(dir, "jobs/$job.jsonl").writeText(text)
+            val entries = dev.toli.core.store.FileLogStore(dir).read(job)
+            assertEquals(text.lines().count { it.isNotBlank() }, entries.size)
+            assertTrue(entries.any { it.event is JobEvent.Pinned })
+            val view = JobView(job).extend(entries).getOrThrow()
+            assertEquals(entries.size, view.log.size)
+            assertEquals("", view.rules)
         } finally { dir.deleteRecursively() }
     }
 

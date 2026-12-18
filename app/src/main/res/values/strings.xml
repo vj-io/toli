@@ -374,4 +374,18 @@
     <string name="code_tab">Tab</string>
     <string name="export_zip">Export zip</string>
     <string name="changed_by_hand">Changed by hand</string>
+    <string name="checks_title">Checks</string>
+    <string name="checks_about">Your app is tested against these checks. Remove one, add one in plain words, or edit them all as JSON.</string>
+    <string name="checks_remove">Remove</string>
+    <string name="checks_remove_named">Remove the check: %1$s</string>
+    <string name="checks_add_label">Add a check</string>
+    <string name="checks_add_hint">The total always shows two decimals</string>
+    <string name="checks_add_send">Add check</string>
+    <string name="checks_json">Edit as JSON</string>
+    <string name="checks_json_label">Checks as JSON</string>
+    <string name="rules_title">House rules</string>
+    <string name="rules_about">Rules that go with every build, change and retry, for example: All labels in Hindi.</string>
+    <string name="rules_label">Your rules</string>
+    <string name="rules_hint">What every app should follow</string>
+    <string name="rules_count">%1$d/%2$d</string>
 </resources>

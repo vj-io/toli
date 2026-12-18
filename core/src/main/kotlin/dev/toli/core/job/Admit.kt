@@ -8,9 +8,10 @@ const val MAX_ROUNDS = 3
 const val MAX_LANES = 3
 const val MAX_TERM = 1_000_000_000
 const val MAX_REQUEST = 4_000
+const val MAX_RULES = 400
 const val MAX_BUNDLE_BYTES = 200_000
 const val MAX_CHECKS = 40
-private const val MAX_SET_CHECKS = 20 // What the checks reader takes.
+const val MAX_UI = 100
 private const val MAX_FILES = 20
 private const val MAX_EVENT_CHARS = 128_000
 private val jobId = Regex("[A-Za-z0-9_-]{1,64}")
@@ -74,9 +75,9 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
         is JobEvent.Pinned -> unless(
             ev.request.isNotBlank() && ev.request.length <= MAX_REQUEST && ev.lang.length <= 35 && ev.hash == sha256(ev.request),
             "the request does not match its hash",
-        )
+        ) ?: unless(ev.rules.length <= MAX_RULES, "the house rules are too long")
         is JobEvent.ChecksReady -> unless(
-            !checksReady && ev.checks.isNotEmpty() && ev.checks.size <= MAX_CHECKS && ev.ui.size <= 100 &&
+            !checksReady && ev.checks.isNotEmpty() && ev.checks.size <= MAX_CHECKS && ev.ui.size <= MAX_UI &&
                 ev.checks.distinctBy { it.id }.size == ev.checks.size && ev.checks.all { it.steps.size in 1..40 },
             "the checks are not usable",
         )
@@ -108,9 +109,9 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
             else -> editProblem(ev.bundle)
         }
         is JobEvent.ChecksSet -> when {
-            !changeable -> "an edit needs a finished app"
+            !checksChangeable -> "an edit needs a finished app"
             ev.note.length > 2_000 -> "the entry is too large"
-            ev.checks.isEmpty() || ev.checks.size > MAX_SET_CHECKS || ev.ui.size > 100 || ev.checks.distinctBy { it.id }.size != ev.checks.size ||
+            ev.checks.isEmpty() || ev.checks.size > MAX_CHECKS || ev.ui.size > MAX_UI || ev.checks.distinctBy { it.id }.size != ev.checks.size ||
                 ev.checks.any { c -> c.steps.size !in 1..40 || c.steps.any { it.target()?.substringBefore('#') !in (ev.ui.map { u -> u.id } + null) } } -> "the checks are not usable"
             else -> null
         }

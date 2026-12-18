@@ -99,7 +99,11 @@ data class Proof(
 @Serializable
 sealed interface JobEvent {
     /** The original words, hashed. Every phone can show that the checks came from this text. */
-    @Serializable @SerialName("pinned") data class Pinned(val request: String, val hash: Hash, val lang: String = "en") : JobEvent
+    @Serializable @SerialName("pinned") data class Pinned(
+        val request: String, val hash: Hash, val lang: String = "en",
+        /** The user's house rules. Left out of the stored entry when empty, so entries written before this field keep their hash. */
+        @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val rules: String = "",
+    ) : JobEvent
     @Serializable @SerialName("checks") data class ChecksReady(val by: NodeId, val ui: List<UiId>, val checks: List<Check>, val model: String, val ms: Long) : JobEvent
     @Serializable @SerialName("planned") data class Planned(val title: String, val steps: List<String>, val model: String, val ms: Long) : JobEvent
     /** [bundle] travels inside the log so that any phone can take over. Apps are small (under 200 KB). */

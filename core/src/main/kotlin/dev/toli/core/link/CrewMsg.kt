@@ -40,7 +40,7 @@ sealed interface CrewMsg {
     /** Live progress, one per finished check. Screenshot bytes ride as the blob. */
     @Serializable @SerialName("checked") data class Checked(val job: String, val version: Hash, val result: CheckResult) : CrewMsg
     @Serializable @SerialName("proofMade") data class ProofMade(override val re: String, val proof: Proof? = null, val error: String? = null) : Reply
-    @Serializable @SerialName("tryFix") data class TryFix(override val id: String, val job: String, val round: Int, val lane: Int, val strategy: String, val request: String, val ui: List<UiId>, val bundle: AppBundle, val failure: Proof, val checks: List<Check>) : Request
+    @Serializable @SerialName("tryFix") data class TryFix(override val id: String, val job: String, val round: Int, val lane: Int, val strategy: String, val request: String, val ui: List<UiId>, val bundle: AppBundle, val failure: Proof, val checks: List<Check>, val rules: String = "") : Request
     @Serializable @SerialName("fixTried") data class FixTried(override val re: String, val bundle: AppBundle? = null, val note: String = "", val model: String = "", val ms: Long = 0, val error: String? = null) : Reply
     @Serializable @SerialName("cancel") data class Cancel(val re: String) : CrewMsg
 

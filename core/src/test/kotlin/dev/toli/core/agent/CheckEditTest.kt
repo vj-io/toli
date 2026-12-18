@@ -47,6 +47,54 @@ class CheckEditTest {
         assertEquals(listOf(good, two.copy(id = "c2")), ok.checks)
     }
 
+    private val head = """"ui":[{"id":"miles","kind":"input","purpose":""},{"id":"km","kind":"text","purpose":""}]"""
+    private fun oneCheck(title: String, steps: Int = 1) = """{"title":"$title","steps":[${List(steps) { """{"t":"expectVisible","target":"km"}""" }.joinToString(",")}]}"""
+
+    private fun jobChecks(n: Int) = List(n) { Check("c${it + 1}", "Check number ${it + 1}", "w", listOf(Step.ExpectVisible("km"))) }
+
+    @Test fun `what checksJson wrote from a job of 21 to 40 checks comes back whole`() {
+        for (n in listOf(21, 25, 40)) {
+            val ok = assertIs<CheckEdit.Ok>(readCheckEdit(checksJson(ui, jobChecks(n))), "$n checks")
+            assertEquals(jobChecks(n), ok.checks, "$n checks with their ids")
+        }
+        assertEquals(listOf("Check 'Check number 41' is number 41, and 40 checks are the most."), refused(checksJson(ui, jobChecks(41))))
+    }
+
+    @Test fun `a ui list of 61 to 100 ids comes back whole and 101 is refused`() {
+        fun uis(n: Int) = List(n) { UiId("e$it", "text", "p") } + ui
+        for (n in listOf(61, 98)) assertEquals(uis(n), assertIs<CheckEdit.Ok>(readCheckEdit(checksJson(uis(n), listOf(good)))).ui, "$n ids")
+        assertEquals(listOf("There are 101 ui ids, and 100 are the most."), refused(checksJson(uis(99), listOf(good))))
+    }
+
+    @Test fun `a model reply is still cut to 20 checks and 60 ui ids`() {
+        val reply = checksJson(ui + List(80) { UiId("e$it", "text", "") }, jobChecks(25))
+        assertEquals(20, readChecks(reply).checks.size)
+        assertEquals(60, readChecks(reply).ui.size)
+        // Positive control: the same reply is read whole when the limits are given.
+        assertEquals(25, readChecks(reply, maxChecks = 40, maxUi = 100).checks.size)
+        assertEquals(82, readChecks(reply, maxChecks = 40, maxUi = 100).ui.size)
+    }
+
+    @Test fun `more than 40 steps are refused, never cut`() {
+        assertEquals(listOf("Check 'Long one' has 41 steps, and 40 steps are the most."), refused("""{$head,"checks":[${oneCheck("Long one", 41)}]}"""))
+        assertIs<CheckEdit.Ok>(readCheckEdit("""{$head,"checks":[${oneCheck("Long one", 40)}]}"""))
+    }
+
+    @Test fun `text that is only nearly JSON is refused and nothing is cut off silently`() {
+        val full = checksJson(ui, listOf(good, good.copy(id = "c2", title = "Second")))
+        assertIs<CheckEdit.Ok>(readCheckEdit(full))
+        assertTrue(refused("```json\n$full\n```").single().startsWith("This is not JSON: "), "a fence")
+        assertTrue(refused("Here: $full").single().startsWith("This is not JSON: "), "words around it")
+        val cut = full.substring(0, full.indexOf("Second") + 3)
+        assertTrue(refused(cut).single().startsWith("This is not JSON: "), "a cut-off tail would drop the last check")
+        assertTrue(refused("""{$head,"checks":[${oneCheck("A")},]}""").single().startsWith("This is not JSON: "), "a trailing comma")
+    }
+
+    @Test fun `ids start after a floor when the log used higher ones`() {
+        assertEquals(listOf("c1", "c8"), keepIds(listOf(c("c1", "a")), listOf(c("c1", "a"), c("c2", "n")), floor = 7).map { it.id })
+        assertEquals(listOf("c4"), keepIds(emptyList(), listOf(c("c2", "n")), floor = 3).map { it.id })
+    }
+
     private fun c(id: String, title: String, source: String = "request") = Check(id, title, "w", listOf(Step.ExpectVisible("km")), source)
 
     @Test fun `an unchanged list keeps ids and sources`() {

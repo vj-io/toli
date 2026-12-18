@@ -65,6 +65,34 @@
         <item>यह JSON नहीं है: %1$s</item>
         <item>By hand</item>
         <item>हाथ से</item>
+        <item>Check \'%1$s\' is number %2$s, and 40 checks are the most.</item>
+        <item>जाँच \'%1$s\' नंबर %2$s है, और ज़्यादा से ज़्यादा 40 जाँचें हो सकती हैं।</item>
+        <item>There are %1$s ui ids, and 100 are the most.</item>
+        <item>%1$s ui आईडी हैं, और ज़्यादा से ज़्यादा 100 हो सकती हैं।</item>
+        <item>Check \'%1$s\' has %2$s steps, and 40 steps are the most.</item>
+        <item>जाँच \'%1$s\' में %2$s कदम हैं, और ज़्यादा से ज़्यादा 40 कदम हो सकते हैं।</item>
+        <item>Wait until the crew has finished, then change the checks.</item>
+        <item>क्रू का काम पूरा होने तक रुकिए, फिर जाँचें बदलिए।</item>
+        <item>The crew did not take your new checks, because the app moved on or could not be reached. Open the checks again and save them once more.</item>
+        <item>क्रू ने आपकी नई जाँचें नहीं लीं, क्योंकि ऐप आगे बढ़ चुका था या क्रू तक पहुँचा नहीं जा सका। जाँचें फिर खोलिए और दोबारा सेव कीजिए।</item>
+        <item>The reply is not a JSON object.</item>
+        <item>जवाब JSON ऑब्जेक्ट नहीं है।</item>
+        <item>Check %1$s is not an object.</item>
+        <item>जाँच %1$s कोई ऑब्जेक्ट नहीं है।</item>
+        <item>Check %1$s, step %2$s: %3$s</item>
+        <item>जाँच %1$s, कदम %2$s: %3$s</item>
+        <item>not an object</item>
+        <item>ऑब्जेक्ट नहीं है</item>
+        <item>unknown step %1$s</item>
+        <item>अनजान कदम %1$s</item>
+        <item>%1$s has no target</item>
+        <item>%1$s में लक्ष्य नहीं है</item>
+        <item>%1$s for \"%2$s\" has no usable value</item>
+        <item>\"%2$s\" के लिए %1$s में काम का मान नहीं है</item>
+        <item>Check %1$s was dropped: one of its actions is not usable.</item>
+        <item>जाँच %1$s हटा दी गई: उसका एक कदम काम का नहीं है।</item>
+        <item>Check %1$s has no expectation.</item>
+        <item>जाँच %1$s में कोई अपेक्षा नहीं है।</item>
         <item>There are no checks.</item>
         <item>कोई जाँच नहीं है।</item>
         <item>Check \'%1$s\': step %2$s uses \'%3$s\', which is not in ui</item>
@@ -315,5 +343,11 @@
         <item>GitHub पर ऐसे कमिट हैं जो Toli नहीं जानता। Toli सिर्फ़ वही कमिट लेता है जो उसके अपने कमिट के ऊपर बने हों।</item>
         <item>%1$s (from GitHub %2$s)</item>
         <item>%1$s (GitHub से %2$s)</item>
+        <item>This text is over 128,000 characters, and that is the most the crew can take.</item>
+        <item>यह पाठ 128,000 अक्षरों से लंबा है, और क्रू इससे ज़्यादा नहीं ले सकता।</item>
+        <item>Removed by you.</item>
+        <item>आपने हटाई।</item>
+        <item>The app must keep at least one check, so the last one cannot be removed.</item>
+        <item>ऐप के पास कम से कम एक जाँच रहनी चाहिए, इसलिए आख़िरी जाँच हटाई नहीं जा सकती।</item>
     </string-array>
 </resources>
