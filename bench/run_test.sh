@@ -15,7 +15,8 @@ port_in() { local p=; for i in $(seq 50); do p=$(sed -n 's/^port //p' "$1" 2>/de
 call() { curl -s -o "$tmp/answer.txt" -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"model\":\"m\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"${2:-hi}\"}]}" "http://127.0.0.1:$1/v1/chat/completions"; }
 
 # A stand-in model service. It writes the Authorization header of each call to its first argument. A second argument changes it:
-# nousage (no usage at all), slow (answers after 1.5 s) or redirect:<address> (answers 302 to that address). Each call costs $0.004.
+# nousage (no usage at all), slow (answers after 1.5 s), drip (a word every 0.2 s for 10 s; writes "cut" to the first argument when
+# the caller goes away) or redirect:<address> (answers 302 to that address). Each call costs $0.004.
 cat > "$tmp/up.py" <<'EOF'
 import http.server, json, sys, time
 mode = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -29,6 +30,13 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send_response(302); self.send_header("Location", mode[9:]); self.end_headers(); return
         if mode == "slow": time.sleep(1.5)
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+        if mode == "drip":
+            try:
+                for i in range(50):
+                    self.wfile.write(b'data: {"choices": [{"delta": {"content": "x"}}]}\n\n'); time.sleep(0.2)
+            except OSError:
+                with open(sys.argv[1], "a") as f: f.write("cut\n")
+            return
         end = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
         if mode != "nousage": end["usage"] = {"prompt_tokens": 10, "completion_tokens": 2, "cost": 0.004}
         for d in ({"choices": [{"delta": {"content": "hello, world"}}]}, end):
@@ -54,7 +62,7 @@ chmod +x "$tmp/adb"
 # Each refusal: its own words, exit 3, and adb never called. SERIAL is unset, so getting past the checks would fail differently.
 refused() {
   name=$1 words=$2; shift 2
-  rm -f "$tmp/adb.log"
+  rm -rf "$tmp/adb.log" "$tmp/r" # a case that wrongly gets past the checks leaves the folder behind; the next case must not trip on it
   said=$(env -u SERIAL ADB="$tmp/adb" "$here/run.sh" "$@" 2>&1); code=$?
   ok [ $code -eq 3 ]; ok has "$words"; ok [ ! -e "$tmp/adb.log" ]
 }
@@ -144,6 +152,14 @@ sleep 0.8; said=$(cat "$tmp/h/spend.json" 2>&1)
 name="the question is held as spent while its answer is on the way"; ok python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (abs(d["usd"] - 1e-4) < 1e-12 and d["calls"] == 0))' "$tmp/h/spend.json"
 wait $cpid; said=$(cat "$tmp/h/spend.json")
 name="then settled to what the service reported"; ok python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (abs(d["usd"] - 0.004) < 1e-12 and d["calls"] == 1))' "$tmp/h/spend.json"
+
+# When the phone hangs up halfway through an answer, the service is cut off too, not left writing for nobody.
+upd=$(start_up drip "$tmp/auth-d.txt" drip)
+sp=$(serve "$tmp/d" --cap 1 --upstream "http://127.0.0.1:$upd/v1")
+curl -s -o /dev/null --max-time 0.5 -X POST -H 'Content-Type: application/json' -d '{"messages":[{"role":"user","content":"hi"}]}' "http://127.0.0.1:$sp/v1/chat/completions"
+for i in $(seq 50); do grep -q cut "$tmp/auth-d.txt" && break; sleep 0.1; done
+said=$(cat "$tmp/auth-d.txt")
+name="a phone that hangs up cuts the service off within 5 s"; ok has cut
 
 # meter.py started on its own with a key file that holds more than a key does not start, and says nothing of the key.
 said=$(serve "$tmp/k" --cap 1 --upstream "http://127.0.0.1:$upc/v1" --key-file "$tmp/env"; cat "$tmp/k/meter.log")

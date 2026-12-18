@@ -82,7 +82,8 @@ class TwoModelsTest {
         val job = a.ask(REQUEST, "en")
         while (a.state.value.jobs[job]?.over != true) { assertTrue(currentTime < 3_600_000, "the job never ended"); delay(20) }
 
-        assertEquals("b", a.state.value.jobs.getValue(job).log.map { it.event }.filterIsInstance<JobEvent.ChecksReady>().single().by)
+        val checks = a.state.value.jobs.getValue(job).log.map { it.event }.filterIsInstance<JobEvent.ChecksReady>().single()
+        assertEquals("b" to "main", checks.by to checks.model, "written on b with a's main model, and named after it")
         assertEquals(setOf(Ask.BUILD), cheap.asked.map { it.kind }.toSet(), "only phone a's own first version")
         assertEquals(setOf(Ask.CHECKS, Ask.RECOMPUTE), main.asked.map { it.kind }.toSet())
     }
