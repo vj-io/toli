@@ -17,12 +17,13 @@ android {
         applicationId = "dev.toli.crew"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
         // The client id of Toli's GitHub OAuth app is public. Without it, "Sign in with GitHub" is hidden and only "Paste a token" shows.
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"${providers.gradleProperty("toli.githubClientId").getOrElse("")}\"")
+        manifestPlaceholders["label"] = "Toli"
     }
     signingConfigs {
         signing?.let { p ->
@@ -40,8 +41,8 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
-            // -Prc: the same release build under dev.toli.crew.rc, to try it on a phone beside the installed app and its models.
-            if (providers.gradleProperty("rc").isPresent) applicationIdSuffix = ".rc"
+            // -Prc: the same release build under dev.toli.crew.rc, named "Toli RC" in the launcher, to try it on a phone beside the installed app and its models.
+            if (providers.gradleProperty("rc").isPresent) { applicationIdSuffix = ".rc"; manifestPlaceholders["label"] = "Toli RC" }
         }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -77,3 +78,6 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// BridgeScriptTest runs this check on the page script, so a change to either file runs the unit tests again.
+tasks.withType<Test>().configureEach { inputs.files("src/test/js/bridge-check.js", "src/main/assets/toli/bridge.js") }

@@ -99,7 +99,7 @@ fun linkWords(p: PhoneUi): String = when {
 
 @Composable
 fun powerWords(s: NodeStatus): String =
-    stringResource(if (s.charging) R.string.battery_charging else R.string.battery, s.batteryPct) + ". " + stringResource(heatWord(s.thermal))
+    (if (s.batteryPct < 0) "" else stringResource(if (s.charging) R.string.battery_charging else R.string.battery, s.batteryPct) + ". ") + stringResource(heatWord(s.thermal))
 
 /** What one phone measured while it ran the final version, as name and value. Only values the phone reported. */
 @Composable

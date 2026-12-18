@@ -1,0 +1,15 @@
+Written before the first whole job (2026-12-18). Rules for step 2 of mtp-gpu.md.
+Arms (same model, E2B, on every arm of a phone so only backend and drafter change):
+  cpu-on  = CPU, speculative decoding ON (what both phones ship today: v1 verdicts say "untrusted", so CPU)
+  gpu-off = GPU forced, speculative decoding off on the GPU (what a phone with a "gpu" verdict ships under the old rule)
+  gpu-on  = GPU forced, speculative decoding ON on the GPU (the candidate)
+Order: repeat 1 A B C, repeat 2 C B A. Cool to within 2 C of the series' first battery temperature before each job.
+Score per job, from the job's own jsonl (not from the instrument's OK): last proved event checks passed / total, fix rounds (max round),
+  end state (done / stopped / cut off at the 15-minute cap = censored, its own category), seconds pinned to last entry.
+Exclusions: a job is excluded (and counted) if it has no checks list or no version (bench/README rule 3), if any built event
+  was not written on this phone, or if the model or backend in the log does not match the arm. A skip (phone in a crew) is not a job.
+"Not worse": gpu-on is not worse than cpu-on when, summed over all its counted jobs, checks proved on the final version / checks
+  written is >= cpu-on's minus one check, AND gpu-on has no more stopped-or-censored jobs than cpu-on. Same comparison against gpu-off
+  to pin a loss on the drafter. With one or two runs per request this is a smoke test, not a trend; if every arm proves everything
+  (or nothing), the comparison could not have failed and the call is "inconclusive": SPEC_ON_GPU stays false.
+SPEC_ON_GPU becomes true only if gpu-on is not worse than cpu-on AND not worse than gpu-off on the phone(s) run.

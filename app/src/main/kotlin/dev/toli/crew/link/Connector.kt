@@ -13,6 +13,7 @@ import dev.toli.core.link.Member
 import dev.toli.core.link.PairTicket
 import dev.toli.core.link.PathKind
 import dev.toli.core.link.newToken
+import dev.toli.core.link.whyNotJoined
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -157,7 +158,7 @@ class Connector(context: Context, private val link: LinkEngine, private val stor
             }
         }
         tries.invokeOnCompletion {
-            val why = synchronized(errors) { errors.map { it.message ?: it.javaClass.simpleName }.distinct().joinToString(". ") }
+            val why = synchronized(errors) { whyNotJoined(errors) }
             up.completeExceptionally(LinkFailed("Could not join ${host.name}. $why"))
         }
         try {

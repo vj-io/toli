@@ -20,9 +20,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import dev.toli.core.model.USD_TO_INR
+import dev.toli.core.model.spendIn
 import dev.toli.crew.R
 import dev.toli.crew.model.Brain
 import dev.toli.crew.model.BrainStore
+import dev.toli.crew.model.spendFile
 import kotlinx.coroutines.launch
 
 /**
@@ -53,13 +56,19 @@ fun ModelSheet(brain: BrainUi, lender: String?, localModelMb: Int?, waiting: Boo
             brain is BrainUi.Loading -> Line(Face.WORK) { Say(stringResource(R.string.model_loading, brain.name)) }
             brain is BrainUi.Ready && brain.local && brain.borrowedFrom == null -> {}
             // With another model in use this phone may already hold the file, and only the controller knows.
-            brain is BrainUi.Ready -> DeskButton(stringResource(R.string.model_phone_use), actions::useLocalModel)
-            else -> DeskButton(stringResource(R.string.model_phone_get), actions::downloadLocalModel, icon = R.drawable.ic_download)
+            brain is BrainUi.Ready -> {
+                DeskButton(stringResource(R.string.model_phone_use), actions::useLocalModel)
+                DeskButton(stringResource(R.string.model_import), actions::importLocalModel)
+            }
+            else -> {
+                DeskButton(stringResource(R.string.model_phone_get), actions::downloadLocalModel, icon = R.drawable.ic_download)
+                DeskButton(stringResource(R.string.model_import), actions::importLocalModel) // no venue Wi-Fi and no adb copy needed
+            }
         }
     }
 
     Rule()
-    Choice(stringResource(R.string.model_cloud_title), stringResource(R.string.model_cloud_about)) { CloudForm(actions); SpendLimit(actions) }
+    Choice(stringResource(R.string.model_cloud_title), stringResource(R.string.model_cloud_about)) { CloudForm(actions); CheapModel(actions); SpendLimit(actions) }
 
     // A phone with its own model has no reason to borrow one.
     if (lender != null && brain !is BrainUi.Ready) {
@@ -106,11 +115,24 @@ private fun CloudForm(actions: CrewActions) {
         enabled = safe && model.isNotBlank() && key.isNotBlank())
 }
 
-/** What the cloud model may cost before Toli stops using it. Saving connects a cloud model in use again, so the new limit counts at once. */
+/** An optional second model on the same address and key. Saving connects a cloud model in use again. */
+@Composable
+private fun CheapModel(actions: CrewActions) {
+    val context = LocalContext.current
+    var model by rememberSaveable { mutableStateOf(BrainStore(context).cheapModel) }
+    LabelledField(model, { model = it }, stringResource(R.string.cheap_model), help = stringResource(R.string.cheap_model_about),
+        keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done))
+    DeskButton(stringResource(R.string.cheap_model_save), { actions.setCheapModel(model.trim()) }, Modifier.fillMaxWidth())
+}
+
+/** What the cloud model has spent and may cost before Toli stops using it. Saving connects a cloud model in use again, so the new limit counts at once. */
 @Composable
 private fun SpendLimit(actions: CrewActions) {
     val context = LocalContext.current
     val store = remember { BrainStore(context) }
+    val spent = remember { spendIn(spendFile(context), store.spendCapUsd) }
+    Say(stringResource(R.string.spent_so_far, number(cents(spent.usd)), number(spent.capUsd), rupees(spent.usd * USD_TO_INR)), Type.strong)
+    if (spent.estimated) Say(stringResource(R.string.spent_guessed), Type.small)
     var limit by rememberSaveable { mutableStateOf(number(store.spendCapUsd)) }
     val usd = limit.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
     LabelledField(limit, { limit = it }, stringResource(R.string.spend_limit), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),

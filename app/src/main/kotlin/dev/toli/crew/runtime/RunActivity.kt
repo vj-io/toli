@@ -5,8 +5,11 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.text.BidiFormatter
 import android.util.AtomicFile
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.PermissionRequest
@@ -64,19 +67,28 @@ class RunActivity : ComponentActivity() {
         site = Site("$key.toli.invalid", saved.bundle)
         Sandbox.problem(this)?.let { say(it); finish(); return }
         web = Sandbox.close(WebView(this), PROFILE)
-        WebViewCompat.addWebMessageListener(web, "toliAsk", ORIGINS) { _, _, _, _, reply ->
+        val own = Bridge.origins(site.host) // the page's questions are heard from this app's address alone
+        WebViewCompat.addWebMessageListener(web, "toliAsk", own) { _, _, _, _, reply ->
             ask(R.string.cap_sensors, R.string.run_about_sensors) { yes ->
                 if (yes) { sensors = true; WebViewCompat.removeWebMessageListener(web, "toliAsk"); web.reload() } else reply.postMessage("denied")
             }
         }
         WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(this, "sandbox.js"), ORIGINS)
+        // Reminders and vibration, once the owner allows them for this app. The bridge checks every call; the page reaches nothing else.
+        // Only while the app is in front: one left in the background cannot buzz or ask.
+        val bridge = Bridge({ PhoneBridge.grant(this, key) }, { PhoneBridge.keep(this, key, it) }, ::askOnce, { PhoneBridge.act(this, key, it) })
+        WebViewCompat.addWebMessageListener(web, "toliBridge", own) { _, m, origin, main, reply ->
+            val (n, ask) = Bridge.heard(main, origin.scheme, origin.host, origin.port, site.host) { runCatching { m.data }.getOrNull() } ?: return@addWebMessageListener
+            bridge.call(ask.takeIf { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }) { reply.postMessage("$n $it") }
+        }
+        WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(this, "bridge.js"), ORIGINS)
         web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = Sandbox.serve(site, request, sensors)
             override fun onPageFinished(view: WebView, url: String) = paintBars()
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 root.removeView(web)
                 web.destroy()
-                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { say(getString(R.string.run_stopped, title)); finish() } else recreate()
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { say(getString(R.string.run_stopped, shown(this@RunActivity, title.toString()))); finish() } else recreate()
                 return true
             }
         }
@@ -116,12 +128,36 @@ class RunActivity : ComponentActivity() {
         asking = true
         var yes = false
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(getString(R.string.permission_title, title, getString(what)))
+            .setTitle(getString(R.string.permission_title, shown(this, title.toString()), getString(what)))
             .setMessage(about)
             .setPositiveButton(R.string.run_allow) { _, _ -> yes = true }
             .setNegativeButton(R.string.dont_allow, null)
             .setOnDismissListener { asking = false; answer(yes) }
             .show()
+    }
+
+    /**
+     * Asks once for the bridge, and the answer is kept. Null when there is no answer: another question is open, or this one was closed without a button.
+     * After a yes, Android asks whether Toli may post notifications before the app's waiting calls run, so that a reminder hears whether it can show.
+     */
+    private fun askOnce(answer: (Boolean?) -> Unit): Boolean {
+        if (asking || isFinishing) return false
+        asking = true
+        var said: Boolean? = null
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(getString(R.string.bridge_ask, shown(this, title.toString())))
+            .setMessage(R.string.bridge_about)
+            .setPositiveButton(R.string.bridge_allow) { _, _ -> said = true }
+            .setNegativeButton(R.string.dont_allow) { _, _ -> said = false }
+            .setOnDismissListener {
+                asking = false
+                if (said == true && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    answered = { answer(true) }
+                    phonePermission.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                } else answer(said)
+            }
+            .show()
+        return true
     }
 
     private fun refused(said: String) = runOnUiThread { say(resources.said(said)) }
@@ -148,16 +184,28 @@ class RunActivity : ComponentActivity() {
 
         private fun file(c: Context, key: String) = AtomicFile(File(File(c.filesDir, "run").apply { mkdirs() }, "$key.json"))
 
+        /** What an app's saved data and its bridge answer are kept under. */
+        internal fun key(appId: String) = sha256(appId).take(16)
+
+        /** The name of the app kept under [key], null when there is none. */
+        internal fun title(c: Context, key: String) = runCatching { ToliJson.decodeFromString(Saved.serializer(), file(c, key).readFully().decodeToString()).title }.getOrNull()
+
+        /** An app's name as Toli's own questions and notifications show it: [plainName], set apart from the words around it. */
+        internal fun shown(c: Context, name: String): String = BidiFormatter.getInstance().unicodeWrap(plainName(name).ifEmpty { c.getString(R.string.app_untitled) })
+
+        /** Opens the app kept under [key]. */
+        internal fun open(context: Context, key: String): Intent = Intent(context, RunActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(KEY, key)
+
         /** Keeps [bundle] on the phone and returns the intent that runs it. The same [appId] keeps its saved data when the app is updated. */
         fun intent(context: Context, appId: String, title: String, bundle: AppBundle): Intent {
-            val key = sha256(appId).take(16)
+            val key = key(appId)
             val f = file(context, key)
             val out = f.startWrite()
             try {
                 out.write(ToliJson.encodeToString(Saved.serializer(), Saved(title.take(60), bundle)).encodeToByteArray())
                 f.finishWrite(out)
             } catch (e: Exception) { f.failWrite(out); throw e }
-            return Intent(context, RunActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(KEY, key)
+            return open(context, key)
         }
     }
 }

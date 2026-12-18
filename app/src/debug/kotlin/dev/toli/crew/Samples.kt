@@ -29,6 +29,7 @@ import dev.toli.crew.ui.PairingUi
 import dev.toli.crew.ui.PermissionAsk
 import dev.toli.crew.ui.Phase
 import dev.toli.crew.ui.PhoneUi
+import dev.toli.crew.ui.PhotoUi
 import dev.toli.crew.ui.VersionUi
 import dev.toli.crew.ui.VoiceUi
 import dev.toli.crew.ui.phoneName
@@ -173,10 +174,12 @@ object Samples {
         "home_long" to Sample(of(listOf(solo[0].copy(name = LONG_NAME), leadOf2[1].copy(name = LONG_NAME)), history = history), Opening(text = REQUEST_LONG)),
         "home_voice" to Sample(of(solo, null, voice = VoiceUi(true, "an expense splitter for")), Opening(text = "An expense splitter for")),
         "home_voice_error" to Sample(of(solo, null, voice = VoiceUi(error = "This phone has no speech service. Type your request instead."))),
+        "home_photo" to Sample(of(solo, null, local).copy(photo = PhotoUi(reading = true)), Opening(text = "A milk register.")),
         "home_downloading" to Sample(of(solo, null, BrainUi.Downloading("Gemma 4 E2B", 812, 2482))),
         "home_loading" to Sample(of(solo, null, BrainUi.Loading("Gemma 4 E2B"))),
         "home_failed" to Sample(of(solo, null, BrainUi.Failed("The API key was refused. Check the key."))),
         "home_notice" to Sample(of(solo, null, local, notice = "Redmi Note 13 left the crew. Its work went to this phone.")),
+        "home_webview" to Sample(of(solo, null, BrainUi.None).copy(webView = "Android System WebView on this phone is version 140.0.7339.207, and Toli needs 152 or newer. Update it in the Play Store.")),
         "home_four" to Sample(of(leadOf3 + phone("f4", "Pixel 8a", false, Role.HELPER) + phone("f5", "Moto G85", false, Role.HELPER))),
 
         "github_signed_out" to Sample(of(solo, null, BrainUi.None).copy(github = GitHubUi(deviceFlow = true)), Opening(Over.GITHUB)),
@@ -226,6 +229,10 @@ object Samples {
         "prover_paused" to Sample(of(solo, job = job(Phase.PROVE, rows(4, 4, "c3", "Galaxy A17"), v1, why = "This phone cannot store the next step: No space left on device")), step = 1),
 
         "card_proven" to Sample(of(solo, job = soloDone)),
+        "card_phone" to Sample(of(solo, job = soloDone.copy(phone = true))),
+        "card_phone_off" to Sample(of(solo, job = soloDone.copy(phone = false))),
+        "card_cost" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.05, 0)))),
+        "card_tokens" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.0, 3)))),
         "card_versions" to Sample(of(solo, job = soloDone), Opening(Over.VERSIONS)),
         "card_versions_linked" to Sample(of(solo, job = linked), Opening(Over.VERSIONS)),
         "card_code" to Sample(of(solo, job = soloDone), Opening(Over.CODE)),

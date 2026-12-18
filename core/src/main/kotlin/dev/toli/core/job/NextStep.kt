@@ -5,6 +5,7 @@ import dev.toli.core.NodeId
 import dev.toli.core.agent.Prompts
 import dev.toli.core.crew.Crew
 import dev.toli.core.crew.Role
+import dev.toli.core.crew.ownChecks
 import dev.toli.core.crew.tired
 
 /** Most model work one request may cause. */
@@ -35,6 +36,8 @@ const val CHECKS_NOT_TAKEN = "The crew did not take your new checks, because the
 const val LAST_CHECK = "The app must keep at least one check, so the last one cannot be removed."
 const val EDIT_FAILED = "Your change did not pass every check. Change it again, or tap Try again to let the crew fix it."
 const val OUT_OF_BUDGET = "The limit for model use on one request was reached."
+/** How the note of a start-up repair begins when the app had no error, only missing test ids. The trace reads it back. */
+const val IDS_ADDED = "Added the names the checks look for."
 
 /** The Lead's next move. Pure: the same log, crew and spending always give the same answer, on every phone. */
 fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent = view.spent): Next {
@@ -45,7 +48,11 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
         else -> step
     }
     if (view.over || view.log.isEmpty()) return Next.Nothing
-    if (!view.checksReady) return crew.holder(Role.PROVER).let { thinking(it, Next.WriteChecks(it)) }
+    if (!view.checksReady) {
+        // A tired Prover would run its own model on the phone for a minute or more: the cloud Lead writes the checks instead. One that borrows still writes them.
+        val by = crew.holder(Role.PROVER).let { p -> if (crew.phones[p]?.tired == true && ownChecks(crew.phones[p], crew.phones[crew.lead])) crew.lead else p }
+        return thinking(by, Next.WriteChecks(by))
+    }
     if (!view.built) return thinking(crew.lead, Next.Build)
     if (view.live.isEmpty()) return Next.Stop("Every check was removed, so nothing can prove this app.")
 
@@ -69,6 +76,7 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
         val smoke = !view.repaired && view.races.isEmpty() && !broke && crew.phones[crew.lead]?.brain != null
         return Next.Prove(version, crew.holder(Role.PROVER), crew.holder(Role.STAGE).takeIf { smoke })
     }
+    view.stuck()?.let { (check, result) -> return Next.Stop(stuck(check, result)) }
     if (view.races.size >= MAX_ROUNDS) return Next.Stop("$MAX_ROUNDS rounds of fixes did not pass every check.")
     val lanes = lanes(crew, view.races.size + 1)
     return when {
@@ -77,6 +85,24 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
         else -> Next.StartRace(view.races.size + 1, version, lanes)
     }
 }
+
+/**
+ * A live check that every tested fix of the last two rounds, and the version kept, failed with the same expected and measured values:
+ * fixing the app once more would not change it. Null while a value changes or a round tested nothing. Values nobody knows are not the same.
+ */
+fun JobView.stuck(): Pair<Check, CheckResult>? {
+    val rounds = races.takeLast(2)
+    if (rounds.size < 2 || rounds.any { it.proofs.isEmpty() }) return null
+    val proofs = rounds.flatMap { it.proofs.values } + listOfNotNull(current?.let(::proofOf)) // fixes that broke what the kept version does name nothing
+    return live.firstNotNullOfOrNull { check ->
+        val seen = proofs.map { p -> p.results.firstOrNull { it.checkId == check.id } }
+        val first = seen[0]?.takeIf { !it.pass && it.expected != null && it.got != null }
+        if (first != null && seen.all { it != null && !it.pass && it.expected == first.expected && it.got == first.got }) check to first else null
+    }
+}
+
+private fun stuck(check: Check, r: CheckResult) =
+    "Every fix in two rounds failed the check “${check.title.take(100)}” the same way. Expected: ${r.expected.orEmpty().take(120)}. Measured: ${r.got.orEmpty().take(120)}. If the check is wrong, change it on the Checks screen. If not, tap Try again."
 
 /** One lane per phone that can think, each with its own strategy. A phone alone gets two, run one after the other. */
 fun lanes(crew: Crew, round: Int): List<Lane> {

@@ -7,6 +7,7 @@ import dev.toli.core.job.Step
 import dev.toli.core.job.UiId
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
 class PromptsTest {
@@ -47,6 +48,33 @@ class PromptsTest {
         assertFalse("No element carries" in fix(listOf(Step.Type("bill", "50"), Step.ExpectNumber("share", 25.0)), CheckResult("c1", false, 1, "“share” shows 25", "It shows 0")))
     }
 
+    @Test fun `real apps from phones lack no test id`() {
+        var bundles = 0
+        for (name in listOf("/v010-job.jsonl", "/v020-edited-job.jsonl")) {
+            val entries = checkNotNull(javaClass.getResource(name)).readText().lines().filter { it.isNotBlank() }
+                .map { dev.toli.core.ToliJson.decodeFromString(dev.toli.core.job.LogEntry.serializer(), it) }
+            var view = dev.toli.core.job.JobView(entries[0].job)
+            for (e in entries) {
+                view += e
+                val app = (e.event as? dev.toli.core.job.JobEvent.Built)?.bundle ?: (e.event as? dev.toli.core.job.JobEvent.Edited)?.bundle ?: continue
+                assertEquals(emptyList(), Prompts.missingIds(view.ui, view.live, app), "$name ${e.seq}")
+                bundles++
+            }
+        }
+        assertEquals(6, bundles)
+    }
+
+    @Test fun `an id the Prover cannot find is missing, also on a row that has only an id`() {
+        // As in an on-phone todo app: plain ids, and rows whose test ids are not the one the checks use.
+        val ui = listOf(UiId("task-input", "input", "a new task"), UiId("add", "button", ""), UiId("task-row", "row", "one task"), UiId("left", "text", "tasks left"))
+        val checks = listOf(Check("c1", "Adds", "add", listOf(Step.Type("task-input", "Milk"), Step.Tap("add"), Step.Tap("task-row#1"), Step.ExpectNumber("left", 0.0))))
+        val html = "<h1 data-testid=\"title\">Tasks</h1><input id=\"task-input\"><button>Add</button><ul id=\"task-row\"></ul><span class=\"left\">0</span>"
+        val js = "li.setAttribute('data-testid', `task-item-\${n}`);\nconst left = 0;"
+        assertEquals(listOf("add", "task-row", "left"), Prompts.missingIds(ui, checks, AppBundle(mapOf("index.html" to html, "app.js" to js))).map { it.id })
+        val fixed = AppBundle(mapOf("index.html" to "<input id=\"task-input\"><button data-testid=\"add\">Add</button><ul></ul><b id='left'>", "app.js" to "li.dataset.testid = \"task-row\";"))
+        assertEquals(emptyList(), Prompts.missingIds(ui, checks, fixed))
+    }
+
     @Test fun `a result that waits for a button nobody pressed is named`() {
         val steps = listOf(Step.Type("bill", "50"), Step.ExpectNumber("share", 25.0))
         val failed = CheckResult("c1", false, 1, "“share” shows 25", "It shows 0")
@@ -54,6 +82,13 @@ class PromptsTest {
         assertContains(withApp("<button>Calculate</button>"), "The check pressed no button.")
         assertFalse("pressed no button" in withApp("<p>no button here</p>"))
         assertFalse("pressed no button" in withApp("<button>Calculate</button>", listOf(Step.Tap("go")) + steps, failed.copy(failedStep = 2)))
+    }
+
+    @Test fun `build prompt offers reminders and vibration only behind a guard`() {
+        assertContains(Prompts.BUILD, "inside if (window.toli) { }")
+        assertContains(Prompts.BUILD, "toli.remind(id, whenMs, title, text)")
+        assertContains(Prompts.BUILD, "toli.cancelReminder(id)")
+        assertContains(Prompts.BUILD, "toli.vibrate(ms)")
     }
 
     @Test fun `build prompt says toli css is loaded`() {

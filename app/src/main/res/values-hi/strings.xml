@@ -36,6 +36,14 @@
     <string name="example_fees_full">मेरी होम ट्यूशन की फ़ीस का हिसाब रखने वाला ऐप। मैं बच्चों के नाम और महीने की फ़ीस डालूँ, और जिसने दे दी उस पर निशान लगाऊँ। दिखाओ कि इस महीने कुल कितनी फ़ीस आई और कितनी बाकी है। सब कुछ सेव रहे।</string>
     <string name="example_water">पानी पीने की याद दिलाना</string>
     <string name="example_water_full">पानी पीने की याद दिलाने वाला ऐप। एक बड़ा बटन दबाने पर एक गिलास जुड़े। दिखाओ कि आज कितने गिलास पिए और 8 में से कितने बाकी हैं। हर दिन गिनती शून्य से शुरू हो।</string>
+    <string name="example_udhaar">किराना दुकान का उधार खाता</string>
+    <string name="example_udhaar_full">मेरी किराना दुकान का उधार खाता। मैं ग्राहक का नाम और उसने जितना उधार लिया वह डालूँ, और बाद में जितना चुकाया वह लिखूँ। दिखाओ कि हर ग्राहक पर अभी कितना बाकी है और कुल कितना बाकी है। सब कुछ सेव रहे।</string>
+    <string name="example_tuition">ट्यूशन की फ़ीस और हाज़िरी</string>
+    <string name="example_tuition_full">ट्यूशन का रजिस्टर। मैं बच्चों के नाम और महीने की फ़ीस डालूँ। हर दिन जो आया उस पर निशान लगाऊँ। दिखाओ कि हर बच्चा इस महीने कितने दिन आया और उसकी फ़ीस दी गई या नहीं। सब कुछ सेव रहे।</string>
+    <string name="example_doodh">रोज़ का दूध का हिसाब</string>
+    <string name="example_doodh_full">दूध का हिसाब। हर दिन कितने लीटर दूध आया और प्रति लीटर भाव लिखूँ। दिखाओ कि हर दिन का खर्च कितना हुआ और महीने का बिल कितना बना। सब कुछ सेव रहे।</string>
+    <string name="example_daybook">दुकान की बिक्री और खर्च का रोज़नामचा</string>
+    <string name="example_daybook_full">मेरी दुकान का रोज़नामचा। मैं हर बिक्री और हर खर्च की रकम डालूँ। दिखाओ कि आज की कुल बिक्री, कुल खर्च और कितना बचा। सब कुछ सेव रहे।</string>
 
     <!-- Voice -->
     <string name="voice_start">बोलकर बताएँ</string>
@@ -362,6 +370,9 @@
     <string name="version_open">खोलें</string>
     <string name="version_compare">तुलना करें</string>
     <string name="version_restore">वापस लाएँ</string>
+    <string name="version_open_named">वर्शन %1$d खोलें</string>
+    <string name="version_compare_named">वर्शन %1$d की तुलना पिछले वर्शन से करें</string>
+    <string name="version_restore_named">वर्शन %1$d वापस लाएँ</string>
     <string name="compare_same">पिछले वर्शन से कोई पंक्ति नहीं बदली।</string>
     <string name="diff_counts">+%1$d −%2$d</string>
     <string name="diff_more">%1$d और पंक्तियाँ दिखाई नहीं गईं</string>
@@ -425,4 +436,67 @@
     <string name="version_commit">GitHub %1$s</string>
     <string name="version_not_sent">GitHub पर नहीं भेजा गया</string>
     <string name="version_not_yet">अभी GitHub पर नहीं</string>
+
+    <!-- Agent steps: the readable record of a job -->
+    <string name="trace_title">एजेंट के क़दम</string>
+    <string name="trace_text_button">एजेंट के क़दम, सादे टेक्स्ट में</string>
+    <string name="trace_intact">लॉग की हैश कड़ी सही है।</string>
+    <string name="trace_broken">लॉग की हैश कड़ी लाइन %1$d पर टूटी है।</string>
+    <string name="trace_total">कुल समय</string>
+    <string name="trace_model_time">मॉडल का समय, सभी फ़ोनों का जोड़</string>
+    <string name="trace_test_time">फ़ोन पर जाँच का समय</string>
+    <string name="trace_rounds">सुधार के दौर</string>
+    <string name="trace_versions">वर्शन</string>
+    <string name="trace_proved">पास हुई जाँचें</string>
+    <string name="trace_proved_of">%2$d में से %1$d</string>
+    <string name="trace_lead">काम संभालने वाला फ़ोन</string>
+    <string name="trace_prover">जाँचने वाला फ़ोन</string>
+    <string name="trace_lane">सुधार लेन %1$d</string>
+    <string name="trace_person">व्यक्ति</string>
+
+    <!-- A photo of a register or sketch becomes a request -->
+    <string name="photo_start">रजिस्टर या स्केच की फ़ोटो</string>
+    <string name="photo_reading">फ़ोटो पढ़ रहा है…</string>
+    <string name="photo_no_model">फ़ोटो पढ़ने के लिए इस फ़ोन पर मॉडल चाहिए। पहले उसे डाउनलोड करें या चुनें।</string>
+    <string name="photo_nothing">इस फ़ोटो में कोई रजिस्टर या स्केच पढ़ा नहीं जा सका। ज़्यादा रोशनी में फिर से लें।</string>
+    <string name="photo_unreadable">फ़ोटो खुल नहीं सकी। फिर से लें।</string>
+    <string name="photo_no_camera">इस फ़ोन पर कैमरा ऐप नहीं है।</string>
+    <string name="need_camera">रजिस्टर या स्केच की फ़ोटो लेने के लिए कैमरे की अनुमति दें।</string>
+    <string name="photo_busy">टोली इस फ़ोन पर ऐप बना रहा है। काम पूरा होने पर फ़ोटो लें।</string>
+    <string name="photo_cannot">इस फ़ोन का मॉडल फ़ोटो नहीं पढ़ सकता।</string>
+
+    <!-- iqoo: the first hour on a new phone -->
+    <string name="model_import">मॉडल फ़ाइल इम्पोर्ट करें</string>
+    <string name="exit_memory">मेमोरी कम पड़ने से Android ने काम के बीच टोली को बंद कर दिया। काम सेव है और अपने आप आगे चलेगा।</string>
+    <string name="exit_limit">टोली ने Android की तय सीमा से ज़्यादा मेमोरी ली, इसलिए Android ने काम के बीच उसे बंद कर दिया। काम सेव है और अपने आप आगे चलेगा।</string>
+    <string name="exit_crash">काम के बीच टोली गलती से रुक गया। काम सेव है और अपने आप आगे चलेगा।</string>
+    <string name="hints_title">लंबे काम से पहले</string>
+    <string name="hint_vivo">टोली को बैकग्राउंड में बैटरी इस्तेमाल करने दें</string>
+    <string name="hint_vivo_why">Battery खोलें, फिर High background power consumption में टोली को चालू करें। Autostart दिखे, तो वहाँ भी टोली को चालू करें।</string>
+
+    <!-- Phone meter and why the Lead role moved (builder meter) -->
+    <string name="meter_memory">मेमोरी %1$d\u00A0MB</string>
+    <string name="meter_cpu">मॉडल CPU पर</string>
+    <string name="meter_gpu">मॉडल GPU पर</string>
+    <string name="meter_cloud">मॉडल क्लाउड में</string>
+    <string name="meter_speed">हर सेकंड %1$s टोकन</string>
+    <string name="lead_hot">%1$s गर्म है, इसलिए अब %2$s कोड लिखता है।</string>
+    <string name="lead_low">%1$s की बैटरी कम है, इसलिए अब %2$s कोड लिखता है।</string>
+
+    <!-- Built apps that ask to remind and vibrate -->
+    <string name="bridge_ask">“%1$s” आपको याद दिलाना और फ़ोन वाइब्रेट करना चाहता है। इजाज़त दें?</string>
+    <string name="bridge_about">यह इस फ़ोन पर रिमाइंडर लगा सकता है और फ़ोन वाइब्रेट कर सकता है, और कुछ नहीं। इसे कभी भी टोली में ऐप के कार्ड पर बदलें।</string>
+    <string name="bridge_allow">इजाज़त दें</string>
+    <string name="bridge_channel">आपके ऐप्स के रिमाइंडर</string>
+    <string name="bridge_stop">रिमाइंडर और वाइब्रेशन बंद करें</string>
+    <string name="bridge_start">रिमाइंडर और वाइब्रेशन चालू करें</string>
+
+    <!-- What the cloud costs: spent of the limit, a cheaper second model, and what one app cost -->
+    <string name="spent_so_far">अब तक खर्च: $%2$s में से $%1$s, लगभग ₹%3$s।</string>
+    <string name="spent_guessed">इसका कुछ हिस्सा टोकन से अनुमानित है, क्योंकि सेवा ने खर्च नहीं बताया।</string>
+    <string name="cheap_model">चेक और पहले वर्ज़न के लिए सस्ता मॉडल (ज़रूरी नहीं)</string>
+    <string name="cheap_model_about">बाकी सब ऊपर वाले मॉडल से होगा। पता और key वही। एक ही मॉडल चलाना हो तो खाली छोड़ें।</string>
+    <string name="cheap_model_save">सस्ता मॉडल सेव करें</string>
+    <string name="app_cost">इस ऐप पर लगभग ₹%1$s खर्च हुए</string>
+    <string name="app_tokens">इस ऐप में क्लाउड मॉडल के लगभग %1$s टोकन लगे</string>
 </resources>

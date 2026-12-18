@@ -4,8 +4,10 @@ import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.crew.NodeStatus
 import dev.toli.core.crew.Role
+import dev.toli.core.job.CHECKS_WHILE_RUNNING
 import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
+import dev.toli.core.job.EDIT_WHILE_RUNNING
 import dev.toli.core.job.Lane
 import dev.toli.core.job.Theme
 import dev.toli.core.job.LogEntry
@@ -27,6 +29,8 @@ data class CrewUiState(
     val permissionAsk: PermissionAsk? = null,      // a generated app wants camera, microphone or sensors
     val rules: String = "",                        // the house rules, as saved on this phone
     val github: GitHubUi = GitHubUi(),             // sign-in to GitHub on this phone
+    val photo: PhotoUi = PhotoUi(),
+    val webView: String? = null,                   // why this phone's WebView refuses every job until it is updated; null when it does not
 )
 
 /**
@@ -105,7 +109,25 @@ data class JobUi(
     val pageUrl: String = "",
     /** Linked, not published yet, and the newest version is proved and on GitHub. */
     val canPublish: Boolean = false,
+    /** A person may save a hand edit of the code, or restore a version, now. False while the crew works and on a stopped job whose last request was never built. */
+    val changeable: Boolean = true,
+    /** The same for the checks. */
+    val checksChangeable: Boolean = true,
+    /** The owner's answer when the app asked to remind and vibrate; null while it never asked. Kept on this phone only. */
+    val phone: Boolean? = null,
+    /** What this phone's cloud calls for the app cost; null when it made none. */
+    val cost: dev.toli.core.model.AppCost? = null,
 )
+
+const val EDIT_FINISH_FIRST = "Tap Try again so the crew finishes your last request, then change the code."
+const val CHECKS_FINISH_FIRST = "Tap Try again so the crew finishes your last request, then change the checks."
+
+/** Why a hand change of the code, or with [checks] of the checks, cannot be saved now; null when it can. */
+fun JobUi.handEditRefusal(checks: Boolean = false): String? = when {
+    if (checks) checksChangeable else changeable -> null
+    phase.ended -> if (checks) CHECKS_FINISH_FIRST else EDIT_FINISH_FIRST
+    else -> if (checks) CHECKS_WHILE_RUNNING else EDIT_WHILE_RUNNING
+}
 
 /** One row of the Versions sheet. [passed] of [of] is null when the version was never tested. [model] is empty for a hand edit. */
 data class VersionUi(val n: Int, val version: Hash, val note: String, val model: String, val at: Long, val passed: Int?, val of: Int?, val files: Map<String, String>)
@@ -115,6 +137,8 @@ data class LaneUi(val lane: Lane, val phone: String, val state: String, val pass
 data class JobRow(val id: String, val title: String, val phase: Phase, val at: Long, val passed: Int, val of: Int, /** Came with the app. */ val example: Boolean = false)
 data class VoiceUi(val listening: Boolean = false, val heard: String = "", val lang: String = "en-IN", val error: String? = null)
 data class PermissionAsk(val appTitle: String, val what: String)
+/** A photo of a register or sketch read into a request: [text] is the request of read number [n], which goes into the request field once. */
+data class PhotoUi(val reading: Boolean = false, val text: String = "", val n: Int = 0)
 
 /** Everything a screen can ask for. Implemented by the controller; screens hold no logic. */
 interface CrewActions {
@@ -130,6 +154,7 @@ interface CrewActions {
     fun editApp(files: Map<String, String>, note: String) // open job: a hand edit of the finished app's code; the crew tests it
     fun restore(version: Hash, n: Int)             // open job: an earlier version becomes the current one again
     fun exportZip()                                // open job: the current version and its checks as a zip, to share
+    fun exportSteps(html: Boolean)                 // open job: the readable record of its agent steps, as one HTML page or as plain text, to share
     fun dropCheck(checkId: String, reason: String) // user disputes a check; recorded in the log
     fun addCheck(text: String)                     // open job: a new check in plain words; the crew writes it, tests the app and fixes it
     fun setChecksJson(text: String)                // open job: the checks as edited by hand; refused text is said in a notice
@@ -143,6 +168,7 @@ interface CrewActions {
     fun runApp(id: String, version: Hash?)         // full screen, outside a job; null is the current version
     fun shareApp(id: String, version: Hash?)
     fun pinApp(id: String, version: Hash?)         // home-screen shortcut
+    fun allowPhone(id: String, allow: Boolean)     // the app's reminders and vibration, on or off
     fun hostCrew()
     fun scanToJoin()
     fun joinWith(payload: String)                  // from the scanner or a pasted link
@@ -150,11 +176,14 @@ interface CrewActions {
     fun cancelPairing()                            // the pairing screen was closed: no more invitations, scanning or joining
     fun leaveCrew()
     fun setCloudModel(baseUrl: String, model: String, key: String)
+    fun setCheapModel(model: String)               // a cheaper model on the same address and key for checks and first versions; empty: one model
     fun downloadLocalModel()
     fun pauseDownload()
     fun useLocalModel()
+    fun importLocalModel()                         // the model file from the phone's storage, when a download or an adb copy is not possible
     fun listen(lang: String)
     fun stopListening()
+    fun readPhoto(lang: String)                    // photograph a register or sketch; the phone's model writes a request from it into the field
     fun answerPermission(allow: Boolean)
     fun dismissNotice()
 }

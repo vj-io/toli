@@ -13,6 +13,7 @@ data class NodeStatus(
     val model: String,
     val ramMb: Int,
     val freeMb: Int,
+    /** 0 to 100, or -1 when the phone gives no reading. */
     val batteryPct: Int,
     val charging: Boolean,
     /** PowerManager thermal status, 0 (none) to 6 (shutdown). */
@@ -26,4 +27,7 @@ data class NodeStatus(
     val heightPx: Int = 0,
     val density: Float = 1f,
     val foreground: Boolean = true,
-)
+) {
+    /** How a proof names the phone that ran it. */
+    val device get() = "$name ($model)"
+}

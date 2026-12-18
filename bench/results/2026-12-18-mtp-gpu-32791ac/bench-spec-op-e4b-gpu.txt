@@ -1,0 +1,4 @@
+before battery 352 thermal 2 2026-12-18 19:33:39
+dev.toli.crew.model.LocalBenchTest:INSTRUMENTATION_RESULT: shortMsg=Process crashed.
+INSTRUMENTATION_CODE: 0
+after battery 351 thermal 1 2026-12-18 19:36:17

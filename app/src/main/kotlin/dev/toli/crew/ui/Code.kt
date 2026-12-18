@@ -128,9 +128,11 @@ fun CodeScreen(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Column(M
             DeskButton(stringResource(R.string.code_save), {
                 val all = job.files + drafts.filterKeys { it in job.files }
                 val why = editProblem(AppBundle(all))
+                val refused = job.handEditRefusal()
                 when {
                     why != null -> problem = why
                     all == job.files -> onClose()
+                    refused != null -> problem = refused // The screen and the draft stay.
                     else -> { onClose(); actions.editApp(all, note) }
                 }
             }, look = Look.MAIN, icon = R.drawable.ic_check)

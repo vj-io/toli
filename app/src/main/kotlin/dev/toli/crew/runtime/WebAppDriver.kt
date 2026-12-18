@@ -75,6 +75,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import java.io.ByteArrayOutputStream
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -197,6 +198,9 @@ class WebAppDriver(context: Context) : AppDriver {
         return why to if (used > 0) "${used / 1024} MB" else NOT_MEASURED
     }
 
+    /** What the app under test had the phone do in the last load or check, through window.toli. Only written down: nothing happens on the phone. */
+    internal val asked: List<Ask> get() = page?.asked?.toList().orEmpty()
+
     override suspend fun run(check: Check): Outcome = onMain { (1..TRIES).firstNotNullOf { attempt(check, it) } }
 
     /** Null when the page was stopped from outside and there is a try left. */
@@ -264,7 +268,7 @@ class WebAppDriver(context: Context) : AppDriver {
         forget()
         val site = Site(UUID.randomUUID().toString().replace("-", "") + ".toli.invalid", bundle)
         page.clear()
-        page.site = site
+        page.serve(site)
         return settle(page) { page.web.loadUrl(site.url) }
     }
 
@@ -532,6 +536,11 @@ class WebAppDriver(context: Context) : AppDriver {
         /** The probe's name in this web view. It is random, so that an app cannot tell by a fixed name that it is being tested; a search of window's properties still finds it. */
         private val probe = "t" + UUID.randomUUID().toString().replace("-", "")
         private val errors = LinkedHashMap<String, String>()
+        /** A tested app is answered as if its owner allowed reminders and vibration, within the same limits; the calls are only written down here. */
+        val asked = CopyOnWriteArrayList<Ask>()
+        private var granted = Grant(allowed = true)
+        private var bridge = onPaper()
+        private fun onPaper() = Bridge({ granted }, { granted = it }, { it(true); true }, { if (asked.size < ASKED) asked += it; true })
 
         init {
             WebViewCompat.addWebMessageListener(web, "toliLog", ORIGINS) { _, m, _, _, _ ->
@@ -539,6 +548,7 @@ class WebAppDriver(context: Context) : AppDriver {
                 if (o != null) error(o.text("message").orEmpty(), o.text("file"), o.double("line")?.toInt() ?: 0)
             }
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js").replace("'__toli'", "'$probe'"), ORIGINS)
+            WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "bridge.js"), ORIGINS)
             web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
                 override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) { loads++ }
                 override fun onPageFinished(view: WebView, url: String) { loads++; if (url.startsWith(site?.url ?: return)) finished?.complete(Unit) }
@@ -587,7 +597,17 @@ class WebAppDriver(context: Context) : AppDriver {
             errors[m] = if (line > 0) " ($f:$line)" else ""
         }
         @Synchronized fun errors() = errors.map { it.key + it.value }
-        @Synchronized fun clear() { errors.clear(); popup = null }
+        /** Serves [s] next. The bridge is offered to that app's address alone, so it is set up again for each app. */
+        fun serve(s: Site) {
+            site = s
+            WebViewCompat.removeWebMessageListener(web, "toliBridge")
+            WebViewCompat.addWebMessageListener(web, "toliBridge", Bridge.origins(s.host)) { _, m, origin, main, reply ->
+                val (n, ask) = Bridge.heard(main, origin.scheme, origin.host, origin.port, s.host) { runCatching { m.data }.getOrNull() } ?: return@addWebMessageListener
+                bridge.call(ask) { reply.postMessage("$n $it") }
+            }
+        }
+
+        @Synchronized fun clear() { errors.clear(); popup = null; asked.clear(); granted = Grant(allowed = true); bridge = onPaper() }
 
         fun kill() { WebViewCompat.getWebViewRenderProcess(web)?.terminate() }
 
@@ -637,6 +657,7 @@ class WebAppDriver(context: Context) : AppDriver {
         const val MAX_WAIT = 10_000
         const val MAX_SHOT = 720
         const val MAX_ERRORS = 20
+        const val ASKED = 100 // calls written down per load; a loop of calls would fill the memory
         const val TRIES = 3
         const val PAUSE = 500L
         const val ROOM_LIMIT = 5_000L

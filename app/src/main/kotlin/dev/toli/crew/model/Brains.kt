@@ -1,7 +1,9 @@
 package dev.toli.crew.model
 
 import android.content.Context
+import dev.toli.core.model.AppCost
 import dev.toli.core.model.DownloadEvent
+import dev.toli.core.model.JobSpend
 import dev.toli.core.model.KEY_REFUSED
 import dev.toli.core.model.LocalModels
 import dev.toli.core.model.ModelClient
@@ -12,6 +14,7 @@ import dev.toli.core.model.OpenAiClient
 import dev.toli.core.model.Price
 import dev.toli.core.model.SpendGuard
 import dev.toli.core.model.SpendStatus
+import dev.toli.core.model.TwoModels
 import dev.toli.core.model.isLoopback
 import dev.toli.core.model.parseMeminfo
 import dev.toli.core.model.pickLocalModel
@@ -26,16 +29,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
 import java.net.URI
 
-/** The one model this phone thinks with: a cloud endpoint, the model on the phone, or none. */
+/** What all cloud models of this phone have spent, shared by every guard. */
+fun spendFile(context: Context) = File(context.filesDir, "spend.json")
+
+/** The cloud client: [main] alone, or with [cheap] for checks and first versions. [guard] wraps each one. */
+internal fun cloudModels(main: OpenAiClient, cheap: OpenAiClient?, guard: (OpenAiClient) -> ModelClient): ModelClient =
+    if (cheap == null) guard(main) else TwoModels.forCrew(cheap = guard(cheap), main = guard(main))
+
+/** The one model this phone thinks with: a cloud endpoint (maybe with a cheaper second model), the model on the phone, or none. */
 class Brains(
     private val context: Context, private val scope: CoroutineScope,
     /** True while a job is running; the one-time speed test of the phone's model never starts then. */
     private val busy: () -> Boolean = { false },
+    /** The job a cloud call that starts now works for, so its tokens and cost count for that app. */
+    private val job: () -> String? = { null },
     private val onSpendWarning: (SpendStatus) -> Unit,
 ) {
     private val store = BrainStore(context)
+    private val spend = JobSpend(File(context.filesDir, "app-costs.json"))
+    /** Tokens and cost of the cloud calls this phone made, by job. */
+    val costs: StateFlow<Map<String, AppCost>> = spend.costs
     private val dir = LocalModel.modelDir(context)
     private val mem = parseMeminfo(File("/proc/meminfo").readText())
     @Volatile private var pick = pickLocalModel(mem, LocalModel.storedTps(context, LocalModels.E4B))
@@ -71,6 +87,12 @@ class Brains(
         connect()
     }
 
+    /** Fixes stay with the main model; checks and first versions go to [model]. Empty goes back to one model. */
+    fun setCheap(model: String) {
+        store.cheapModel = model
+        if (store.brain == Brain.CLOUD && store.baseUrl.isNotEmpty()) connect()
+    }
+
     private fun connect() {
         loading?.cancel()
         val cloud = try {
@@ -80,7 +102,10 @@ class Brains(
             ui.value = BrainUi.Failed(e.message.orEmpty())
             return
         }
-        client = if (isLoopback(store.baseUrl)) cloud else SpendGuard(cloud, store.spendCapUsd, File(context.filesDir, "spend.json"), { prices }, onSpendWarning)
+        // Each model has its own guard, which prices calls by its model's name; all of them add to one total.
+        fun guarded(c: OpenAiClient) = if (isLoopback(store.baseUrl)) c else SpendGuard(c, store.spendCapUsd, spendFile(context), { prices }, onSpendWarning)
+        val cheap = store.cheapModel.takeIf { it.isNotEmpty() && it != store.modelName }?.let { OpenAiClient(store.baseUrl, it, store::key, BuildConfig.DEBUG) }
+        client = spend.meter(cloudModels(cloud, cheap, ::guarded), job)
         ui.value = BrainUi.Ready(cloud.name, local = false)
         loading = scope.launch {
             try {
@@ -143,6 +168,24 @@ class Brains(
                 fail("The download stopped: ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 download = null
+            }
+        }
+    }
+
+    /** A model file the person picked, for a phone that cannot download it: copied in and checked like a download, then used. A wrong file changes nothing. */
+    fun import(open: () -> InputStream) {
+        val spec = pick.spec ?: return fail(pick.why)
+        if (loading?.isActive == true && download != null) return
+        loading = scope.launch {
+            ui.value = BrainUi.Loading(spec.id)
+            try {
+                withContext(Dispatchers.IO) { open().use { ModelDownload(spec, dir).import(it) } }
+                useLocal()
+            } catch (e: ModelError) {
+                fail(e.message.orEmpty())
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                fail("The import stopped: ${e.message ?: e.javaClass.simpleName}")
             }
         }
     }

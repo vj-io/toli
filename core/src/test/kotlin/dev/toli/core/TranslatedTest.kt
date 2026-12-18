@@ -5,7 +5,10 @@ import dev.toli.core.github.GitHubError
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.MAX_BUNDLE_BYTES
 import dev.toli.core.job.problem
+import dev.toli.core.link.HelloRefused
+import dev.toli.core.link.whyNotJoined
 import java.io.File
+import java.io.IOException
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,6 +23,7 @@ class TranslatedTest {
     /** Files whose sentences no person reads on a screen of Toli. */
     private val notForPeople = setOf(
         "agent/Prompts.kt", "agent/CheckParser.kt", "prove/CheckRules.kt", "agent/ReplyReader.kt", // read by the model; the few that are shown have their own test below
+        "agent/PhotoRequest.kt", // the prompt for reading a photo: only the model reads it
         "runtime/WebAppDriver.kt", "prove/Prover.kt", // what a check measured: stays English for now, the model reads it too
         "link/Lanes.kt", "link/Session.kt", "link/Link.kt", "link/Pairing.kt", "link/LinkBench.kt", "store/FileLogStore.kt", "link/LinkStore.kt", // only in the system log
         "github/GitHub.kt", // the sign-in sheet shows GitHubError messages, so the ones it can reach are kept by hand in said.xml
@@ -31,7 +35,7 @@ class TranslatedTest {
         // Doing.text: the screens have their own words for each
         "Writing the checks", "Writing the app", "Showing the app", "Testing the app", "Trying a fix", "Not reachable",
         // why another phone leads: in the log, on no screen
-        "◌ left", "◌ stopped answering", "◌ is not here", "◌ has a model", "◌ is hot or low on battery", "A phone",
+        "◌ left", "◌ stopped answering", "◌ is not here", "◌ has a model", "◌ is hot", "◌ is low on battery", "◌ has a cloud model", "A phone",
         // a mistake in our own code, or text for a model or another computer
         "The request is empty", "only the Lead appends", "Message text of ◌ bytes is over the limit", "Blob of ◌ bytes is over the limit", "Hello without a session", "No answer from ◌ within ◌ ms",
         "Bearer ◌", "text/event-stream, application/json", "model address must be https", "cannot move the model into place", "cannot save spend total",
@@ -86,6 +90,18 @@ class TranslatedTest {
         val page = "index.html" to ""
         for (app in listOf(emptyMap(), List(99) { "f$it.js" to "" }.toMap() + page, mapOf(page, "No.js" to ""), mapOf("index.html" to "x".repeat(MAX_BUNDLE_BYTES + 1))))
             AppBundle(app).problem()!!.let { assertTrue(translated("The app cannot be run: $it.", hindi).none { c -> c in 'a'..'z' && "index.html" !in it }, it) }
+    }
+
+    /** The test above passes a sentence once any part of it is Hindi; this join failure must be Hindi all through. */
+    @Test fun aRefusalThatMayMeanAnotherVersionIsHindiAllThrough() {
+        val refused = HelloRefused("The other phone refused the connection. If it has another version of Toli, install the same version on both phones.")
+        // Alone, and beside the reason of another path, joined as Connector joins them.
+        for (why in listOf(listOf(refused), listOf(refused, IOException("The other phone did not answer in time")))) {
+            val said = "Could not join Pixel 8a. ${whyNotJoined(why)}"
+            val t = translated(said, hindi)
+            assertTrue(t.replace("Pixel 8a", "").replace("Toli", "").none { it in 'a'..'z' || it in 'A'..'Z' }, t)
+            for (s in listOf(said, t)) assertTrue(listOf("..", "।.").none { it in s }, "a doubled stop: $s")
+        }
     }
 
     @Test fun everyLineIsStillSaidAndKeepsItsParts() {

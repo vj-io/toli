@@ -77,8 +77,8 @@ class Agent(private val model: ModelClient, private val io: CoroutineContext, pr
 
     suspend fun fix(
         requests: List<String>, lang: String, ui: List<UiId>, app: AppBundle,
-        failed: List<Pair<Check, CheckResult>>, consoleErrors: List<String>, strategy: String, rules: String = "", onReply: (ReplyReader) -> Unit = {},
-    ): AppDraft = write(Prompts.FIX, Prompts.fix(requests, lang, ui, app, failed, consoleErrors, strategy, rules), app, 0.4, onReply)
+        failed: List<Pair<Check, CheckResult>>, consoleErrors: List<String>, strategy: String, rules: String = "", missing: List<UiId> = emptyList(), onReply: (ReplyReader) -> Unit = {},
+    ): AppDraft = write(Prompts.FIX, Prompts.fix(requests, lang, ui, app, failed, consoleErrors, strategy, rules, missing), app, 0.4, onReply)
 
     private suspend fun write(system: String, question: String, base: AppBundle?, temperature: Double, onReply: (ReplyReader) -> Unit): AppDraft {
         val user = ModelMessage("user", question)

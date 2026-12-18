@@ -50,10 +50,11 @@ fun baseCss(theme: Theme): String {
 fun styled(bundle: AppBundle, theme: Theme): AppBundle {
     val link = """<link rel="stylesheet" href="$BASE_CSS_NAME">"""
     val html = bundle.files["index.html"] ?: return bundle
-    val head = Regex("<head(\\s[^>]*)?>", RegexOption.IGNORE_CASE).find(html)
+    // Without a head, after <html> or the doctype: before the doctype the page would be drawn in quirks mode.
+    val after = listOf("<head(\\s[^>]*)?>", "<html(\\s[^>]*)?>", "<!doctype[^>]*>").firstNotNullOfOrNull { Regex(it, RegexOption.IGNORE_CASE).find(html) }
     val withLink = when {
         html.contains(link) -> html
-        head != null -> html.replaceRange(head.range.last + 1, head.range.last + 1, link)
+        after != null -> html.replaceRange(after.range.last + 1, after.range.last + 1, link)
         else -> link + html
     }
     return AppBundle(bundle.files + ("index.html" to withLink) + (BASE_CSS_NAME to baseCss(theme)))

@@ -859,7 +859,7 @@ class GitHubSyncTest {
     }
 
     @Test fun publishIsOfferedOnlyOnThePhoneThatLinkedTheJob() {
-        fun offered(view: JobView) = crewUi(Crew(view).state.value, Local(open = J), BrainUi.None, VoiceUi(), { "" }).job?.canPublish
+        fun offered(view: JobView) = crewUi(Crew(view).state.value, Local(open = J), BrainUi.None, VoiceUi()) { "" }.job?.canPublish
         assertEquals(true, offered(onGitHub(repo.root)))
         assertEquals(false, offered(onGitHub(repo.root, by = "other")))
     }

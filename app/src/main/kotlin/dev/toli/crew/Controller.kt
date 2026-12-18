@@ -8,6 +8,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.net.Uri
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
@@ -26,11 +28,14 @@ import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.Inbound
 import dev.toli.core.link.LinkEngine
 import dev.toli.core.agent.CheckEdit
+import dev.toli.core.agent.PhotoRequest
 import dev.toli.core.job.AppBundle
+import dev.toli.core.job.TraceRole
 import dev.toli.core.job.checksJson
 import dev.toli.core.job.editProblem
 import dev.toli.core.github.GitHub
 import dev.toli.core.github.GitHubError
+import dev.toli.core.job.trace
 import dev.toli.core.link.PairRequest
 import dev.toli.core.store.FileLogStore
 import dev.toli.crew.github.GitHubStore
@@ -43,20 +48,31 @@ import dev.toli.crew.link.LinkFailed
 import dev.toli.crew.link.LinkService
 import dev.toli.crew.link.LinkStore
 import dev.toli.crew.model.Brains
+import dev.toli.crew.model.LocalModel
+import dev.toli.crew.model.photoJpeg
+import dev.toli.crew.model.photoRefusal
+import dev.toli.crew.runtime.PhoneBridge
 import dev.toli.crew.runtime.RunActivity
+import dev.toli.crew.runtime.TraceWords
 import dev.toli.crew.runtime.WebAppDriver
 import dev.toli.crew.runtime.exportHtml
 import dev.toli.crew.runtime.exportZip as zipOf
 import dev.toli.crew.runtime.picture
+import dev.toli.crew.runtime.traceHtml
+import dev.toli.crew.runtime.traceText
 import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.CrewUiState
 import dev.toli.crew.ui.GitHubUi
 import dev.toli.crew.ui.Ink
+import dev.toli.crew.ui.MeterUi
+import dev.toli.crew.ui.meterOf
 import dev.toli.crew.ui.PairingUi
+import dev.toli.crew.ui.PhotoUi
 import dev.toli.crew.ui.addCheckRequest
 import dev.toli.crew.ui.cleanRules
 import dev.toli.crew.ui.editChecks
 import dev.toli.crew.ui.isDevanagari
+import dev.toli.crew.ui.phoneName
 import dev.toli.crew.ui.said
 import dev.toli.crew.voice.Voice
 import kotlinx.coroutines.CancellationException
@@ -66,6 +82,7 @@ import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -75,6 +92,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -83,18 +101,29 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.InputStream
 
 /** A new phone starts with finished jobs from real runs, so that its owner can replay and test one before Toli has a model. */
-private fun jobsFolder(app: Application) = File(app.filesDir, "crew").also { jobs ->
-    if (jobs.exists()) return@also
-    val new = File(app.cacheDir, "examples").apply { deleteRecursively() }
-    for (kind in listOf("jobs", "blobs")) for (name in app.assets.list("examples/$kind").orEmpty())
-        app.assets.open("examples/$kind/$name").use { from -> File(new, kind).apply { mkdirs() }.resolve(name).outputStream().use(from::copyTo) }
-    new.renameTo(jobs) // all or nothing: half a job would look like one to go on with
+private fun jobsFolder(app: Application) = File(app.filesDir, "crew").also {
+    seedExamples(it, File(app.cacheDir, "examples"), { dir -> app.assets.list(dir).orEmpty().toList() }, app.assets::open)
 }
 
+/** Puts the examples in [jobs] unless it already exists. [list] names the files of an assets folder, [open] reads one; [work] is where they are gathered first. */
+internal fun seedExamples(jobs: File, work: File, list: (String) -> List<String>, open: (String) -> InputStream) {
+    if (jobs.exists()) return
+    work.deleteRecursively()
+    for (kind in listOf("jobs", "blobs")) for (name in list("examples/$kind"))
+        open("examples/$kind/$name").use { from -> File(work, kind).apply { mkdirs() }.resolve(name).outputStream().use(from::copyTo) }
+    work.renameTo(jobs) // all or nothing: half a job would look like one to go on with
+}
+
+/** The proof screenshots named in example logs ([texts]). */
+internal fun shippedShots(texts: List<String>): Set<String> =
+    Regex("\"shot\":\"([0-9a-f]{64})\"").findAll(texts.joinToString("\n")).mapTo(HashSet()) { it.groupValues[1] }
+
 /** What only this phone's screen knows. */
-data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "", val github: GitHubUi = GitHubUi())
+data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "", val github: GitHubUi = GitHubUi(), val photo: PhotoUi = PhotoUi(),
+    val webView: String? = null)
 
 /** Joins the link, the crew engine, the sandbox and the models, and turns their state into what the screens draw. Use it from the main thread. */
 class Controller(private val app: Application, private val foreground: () -> Boolean) : CrewActions {
@@ -105,11 +134,16 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val connector = Connector(app, link, links)
     private val voice = Voice(app)
     val driver = WebAppDriver(app)
-    val brains: Brains = Brains(app, scope, busy = { jobRunning() }) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
+    val brains: Brains = Brains(app, scope, busy = { jobRunning() }, job = { engine.state.value.working() }) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
     private val started = System.currentTimeMillis() - SystemClock.elapsedRealtime() // A correction of the phone's clock must not make other phones look gone.
+    private val store = FileLogStore(jobsFolder(app))
+    /** Debug builds: a long press on the meter makes this phone say it is hot, so the Lead role can be filmed moving without heating a phone. */
+    @Volatile private var hotByHand = false
+    fun toggleHot() { hotByHand = BuildConfig.DEBUG && !hotByHand }
+    private fun status() = device.status(link.self, null, false, foreground()).let { if (hotByHand) it.copy(thermal = maxOf(it.thermal, PowerManager.THERMAL_STATUS_SEVERE)) else it }
     private val engine = CrewEngine(
-        link.self, if (BuildConfig.DEBUG) Traced(link) else link, FileLogStore(jobsFolder(app)), driver, { brains.client },
-        { device.status(link.self, null, false, foreground()) }, { started + SystemClock.elapsedRealtime() }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        link.self, if (BuildConfig.DEBUG) Traced(link) else link, store, driver, { brains.client },
+        ::status, { started + SystemClock.elapsedRealtime() }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
         reach = { node -> connector.members().firstOrNull { it.node == node } },
     )
 
@@ -129,13 +163,25 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private var publishing: Job? = null
     private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules, github = GitHubUi(login = github.login(), deviceFlow = BuildConfig.GITHUB_CLIENT_ID.isNotEmpty())))
     private val words = Words(app)
-    val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state) { e, l, b, v -> crewUi(e, l, b, v, words) }
+    val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state, brains.costs) { e, l, b, v, c -> crewUi(e, l, b, v, c, words) }
+        .combine(PhoneBridge.answers(app)) { s, p -> s.copy(job = s.job?.let { it.copy(phone = p[RunActivity.key(it.id)]) }) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, CrewUiState(link.self, device.name))
+
+    /** For the phone meter: one sample a second, off the main thread, only while a screen collects it. Battery and heat are what this phone last told the crew. */
+    val meter: Flow<MeterUi> = flow {
+        while (true) {
+            val model = brains.client
+            emit(meterOf(engine.state.value.phones.firstOrNull()?.status, device.batteryTempC(), device.rssKb(), model, (model as? LocalModel)?.stats?.value))
+            delay(1_000)
+        }
+    }.flowOn(Dispatchers.Default)
 
     private var asked: PairRequest? = null
     private var pairing: Job? = null
 
     init {
+        val wasWorking = prefs.getBoolean("working", false) // before the service collector below writes this start's value
+        scope.launch { lastExitWords(app, wasWorking)?.let { notice(app.getString(it)) } } // the job itself goes on through engine.start()
         engine.start() // before the first socket: messages that nobody listens to are lost
         scope.launch { link.pairRequests.collect { asked = it; show(PairingUi.Confirm(it.friend.name, it.code)) } }
         scope.launch { connector.invite.collect { if (local.value.pairing is PairingUi.Starting || local.value.pairing is PairingUi.Showing) showInvite() } }
@@ -151,6 +197,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
             val rule = ServiceRule()
             engine.state.map { e -> e.phones.drop(1).joinToString { it.name } to e.jobs.values.any { !it.over && it.id !in e.waiting } }
                 .distinctUntilChanged().collect { (names, working) ->
+                    prefs.edit().putBoolean("working", working).apply() // read at the next start, to tell an end during a job
                     when (rule.next(names, working)) {
                         true -> runCatching { LinkService.show(app, names, working) }
                         false -> endService()
@@ -161,6 +208,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         scope.launch { sync.notes.collect { notes -> githubUi { it.copy(notes = notes) } } }
         startSync()
         resumeCrew()
+        // Photos of registers are not kept. One younger than half an hour may still be read: Android can close Toli while the camera is open.
+        scope.launch(Dispatchers.IO) { File(app.cacheDir, "photo").listFiles()?.forEach { if (it.lastModified() < System.currentTimeMillis() - 30 * 60_000) it.delete() } }
     }
 
     // ---- Jobs ----
@@ -311,7 +360,10 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private fun onJob(act: (String) -> Unit) { local.value.open?.let { local.update { l -> l.copy(replay = null) }; act(it) } }
     private fun languageOf(text: String) = if (isDevanagari(text)) "hi" else "en"
 
-    suspend fun shot(hash: Hash): ImageBitmap? = engine.blob(hash)?.let { withContext(Dispatchers.Default) { picture(it)?.asImageBitmap() } }
+    /** The screenshots that the example logs name. They were never shipped, so no phone has them: asking each peer would wait 20 s per picture. */
+    private val shipped: Set<Hash> by lazy { shippedShots(app.assets.list("examples/jobs").orEmpty().map { app.assets.open("examples/jobs/$it").bufferedReader().use { r -> r.readText() } }) }
+
+    suspend fun shot(hash: Hash): ImageBitmap? = (if (hash in shipped) store.blob(hash) else engine.blob(hash))?.let { withContext(Dispatchers.Default) { picture(it)?.asImageBitmap() } }
 
     // ---- Finished apps ----
 
@@ -341,6 +393,39 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         }
     }
 
+    /** The open job's agent steps, from its log, as `<title>.html` or `<title>.txt`. */
+    override fun exportSteps(html: Boolean) {
+        val id = local.value.open ?: return
+        val view = engine.state.value.jobs[id] ?: return
+        // A phone that never tested has no name in the log; the crew knows the names of the phones that are here.
+        val names = engine.state.value.names()
+        scope.launch {
+            try {
+                val title = view.title.ifBlank { app.getString(R.string.app_untitled) }
+                send(withContext(Dispatchers.IO) {
+                    val words = traceWords(); val trace = view.trace(names)
+                    shareFile(title, if (html) "html" else "txt").apply { writeText(if (html) traceHtml(trace, words) else traceText(trace, words)) }
+                }, if (html) "text/html" else "text/plain", title)
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { notice(app.getString(R.string.app_failed, app.resources.said(e.message.orEmpty()))) }
+        }
+    }
+
+    private fun traceWords(): TraceWords {
+        val r = app.resources
+        fun time(ms: Long) = (ms / 1000).toInt().let { if (it < 60) r.getString(R.string.seconds, it) else r.getString(R.string.minutes_seconds, it / 60, it % 60) }
+        return TraceWords(
+            r.configuration.locales[0].language, r.getString(R.string.trace_title), r.getString(R.string.trace_intact), { r.getString(R.string.trace_broken, it) },
+            r.getString(R.string.trace_total), r.getString(R.string.trace_model_time), r.getString(R.string.trace_test_time), r.getString(R.string.trace_rounds),
+            r.getString(R.string.trace_versions), r.getString(R.string.trace_proved), { a, b -> r.getString(R.string.trace_proved_of, a, b) },
+            { role, lane -> when (role) {
+                TraceRole.LEAD -> r.getString(R.string.trace_lead); TraceRole.PROVER -> r.getString(R.string.trace_prover)
+                TraceRole.LANE -> r.getString(R.string.trace_lane, lane); TraceRole.PERSON -> r.getString(R.string.trace_person)
+            } },
+            { hash, n -> r.getString(R.string.version, hash) + (n?.let { " ($it)" } ?: "") },
+            r::said, ::time, ::phoneName,
+        )
+    }
+
     /** An empty file in the folder that is cleared before each share. */
     private fun shareFile(title: String, extension: String): File {
         val name = title.replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), "-").trim('-').take(40).ifEmpty { "app" }
@@ -361,6 +446,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
             app, ShortcutInfoCompat.Builder(app, id).setShortLabel(title).setIcon(IconCompat.createWithAdaptiveBitmap(tile(title))).setIntent(intent).build(), null,
         )
     }
+
+    override fun allowPhone(id: String, allow: Boolean) = PhoneBridge.allow(app, RunActivity.key(id), allow)
 
     /** The app's first letter on lime. */
     private fun tile(title: String): Bitmap = createBitmap(432, 432).apply {
@@ -427,14 +514,60 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     // ---- Model, voice, the rest ----
 
     override fun setCloudModel(baseUrl: String, model: String, key: String) = brains.setCloud(baseUrl, model, key)
+    override fun setCheapModel(model: String) = brains.setCheap(model)
     override fun downloadLocalModel() = brains.download()
     override fun pauseDownload() = brains.pause()
     override fun useLocalModel() = brains.useLocal()
+    override fun importLocalModel() {} // MainActivity opens the file picker, then calls importModel.
+    fun importModel(file: android.net.Uri) = brains.import { app.contentResolver.openInputStream(file)!! }
     override fun listen(lang: String) = voice.start(lang)
     override fun stopListening() = voice.stop()
+
+    /** Where the system camera writes the photo. A fixed name, so a photo taken while Android had closed Toli is still found. */
+    private val photoFile get() = File(app.cacheDir, "photo/photo.jpg")
+    fun photoUri(): Uri = FileProvider.getUriForFile(app, "${app.packageName}.files", photoFile.apply { parentFile!!.mkdirs(); delete() })
+    /** A register holds other people's names: the photo goes as soon as it was read, or not taken. */
+    fun dropPhoto() { scope.launch(Dispatchers.IO) { photoFile.delete() } }
+    /** Whether each model file takes images, read once from its header. */
+    private val seesImages = mutableMapOf<String, Boolean?>()
+
+    /** Null when this phone can read a photo now, otherwise why not, in one line. Asked before the camera opens. */
+    suspend fun photoRefusal(): String? {
+        val model = brains.client as? LocalModel
+        val sees = model?.let { m ->
+            seesImages.getOrPut(m.file.path) {
+                withContext(Dispatchers.IO) { runCatching { com.google.ai.edge.litertlm.ModelInfo.from(m.file.path).use { it.inputModalities().vision } }.getOrNull() }
+            }
+        }
+        return photoRefusal(model != null, jobRunning(), sees)?.let(app::getString)
+    }
+
+    /** Reads the photo the camera just wrote to [photoFile] into a request for the field; MainActivity takes the photo first. Never starts a job. */
+    override fun readPhoto(lang: String) {
+        val model = brains.client as? LocalModel
+        photoRefusal(model != null, jobRunning(), null)?.let { dropPhoto(); return notice(app.getString(it)) } // a job may have started while the camera was open
+        if (model == null || local.value.photo.reading) return
+        local.update { it.copy(photo = it.photo.copy(reading = true)) }
+        scope.launch {
+            try {
+                val jpeg = withContext(Dispatchers.IO) { try { photoJpeg(photoFile) } finally { photoFile.delete() } } ?: return@launch notice(app.getString(R.string.photo_unreadable))
+                val text = PhotoRequest.clean(model.readImage(jpeg, PhotoRequest.prompt(hindi = lang == "hi"), PhotoRequest.MAX_TOKENS))
+                if (text == null) notice(app.getString(R.string.photo_nothing)) else local.update { it.copy(photo = PhotoUi(text = text, n = it.photo.n + 1)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice(app.resources.said(e.message.orEmpty()))
+            } finally {
+                local.update { it.copy(photo = it.photo.copy(reading = false)) }
+            }
+        }
+    }
     override fun answerPermission(allow: Boolean) {} // RunActivity asks for itself.
     override fun dismissNotice() = local.update { it.copy(notice = null) }
     fun notice(text: String) = local.update { it.copy(notice = text) }
+
+    /** Home says before the first job when this phone's WebView would refuse every job; MainActivity asks again on each return, as from the Play Store. */
+    fun checkWebView() = local.update { it.copy(webView = dev.toli.crew.runtime.Sandbox.problem(app)) }
 }
 
 /** Debug builds write every crew message to the system log: its kind and who it is for, never what it says. */

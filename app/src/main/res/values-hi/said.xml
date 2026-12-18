@@ -187,6 +187,10 @@
         <item>इस फ़ोन पर मॉडल चालू नहीं हो पाया।</item>
         <item>Not enough free memory to load the model. Close some apps and try again.</item>
         <item>मॉडल चलाने के लिए मेमोरी कम है। कुछ ऐप बंद करके फिर कोशिश करें।</item>
+        <item>The model on this phone cannot read photos.</item>
+        <item>इस फ़ोन का मॉडल फ़ोटो नहीं पढ़ सकता।</item>
+        <item>The model on this phone could not read the photo.</item>
+        <item>इस फ़ोन का मॉडल यह फ़ोटो नहीं पढ़ पाया।</item>
         <item>This phone has too little memory to run a model on it. Use a cloud model instead.</item>
         <item>इस फ़ोन की मेमोरी मॉडल चलाने के लिए कम है। इसकी जगह क्लाउड मॉडल चलाएँ।</item>
         <item>This phone has enough memory for the larger model.</item>
@@ -263,6 +267,8 @@
         <item>यह न्योता किसी और फ़ोन का है</item>
         <item>The other phone said no</item>
         <item>दूसरे फ़ोन ने मना कर दिया</item>
+        <item>The other phone refused the connection. If it has another version of Toli, install the same version on both phones.</item>
+        <item>दूसरे फ़ोन ने कनेक्शन नहीं माना। अगर उस पर Toli का दूसरा वर्शन है, तो दोनों फ़ोन पर एक ही वर्शन इंस्टॉल कीजिए।</item>
         <item>The other phone refused the connection</item>
         <item>दूसरे फ़ोन ने कनेक्शन नहीं माना</item>
         <item>The other phone did not answer in time</item>
@@ -309,8 +315,12 @@
         <item>एक ही Wi-Fi से जुड़े हैं</item>
 
         <!-- What a finished app was refused -->
-        <item>Android System WebView on this phone is too old. Update it in the Play Store.</item>
-        <item>इस फ़ोन का Android System WebView बहुत पुराना है। उसे Play Store से अपडेट करें।</item>
+        <item>Android System WebView is missing or turned off on this phone. Toli needs version %1$s or newer from the Play Store.</item>
+        <item>इस फ़ोन पर Android System WebView नहीं है या बंद है। टोली को Play Store से उसका वर्शन %1$s या नया चाहिए।</item>
+        <item>Android System WebView on this phone is version %1$s, and Toli needs %2$s or newer. Update it in the Play Store.</item>
+        <item>इस फ़ोन का Android System WebView वर्शन %1$s है, और टोली को %2$s या नया चाहिए। उसे Play Store से अपडेट करें।</item>
+        <item>Android System WebView %1$s on this phone lacks a part Toli needs. Update it in the Play Store.</item>
+        <item>इस फ़ोन के Android System WebView %1$s में टोली का एक ज़रूरी हिस्सा नहीं है। उसे Play Store से अपडेट करें।</item>
         <item>The app tried to reach %1$s. Apps have no network.</item>
         <item>ऐप ने %1$s तक पहुँचना चाहा। ऐप को इंटरनेट नहीं मिलता।</item>
         <item>The app tried to open %1$s. Links out of the app are refused.</item>
@@ -377,5 +387,80 @@
         <item>GitHub को यह रिपॉज़िटरी नहीं मिल रही। अगर वह हटा दी गई है, तो ऐप को GitHub से अलग करके फिर से जोड़ें।</item>
         <item>GitHub refused this token for the repository. It needs the Contents, Commit statuses and Pages permissions; sign in again with them.</item>
         <item>GitHub ने इस रिपॉज़िटरी के लिए यह टोकन नहीं माना। इसे Contents, Commit statuses और Pages की अनुमति चाहिए; उनके साथ फिर से साइन इन करें।</item>
+
+        <item>Tap Try again so the crew finishes your last request, then change the code.</item>
+        <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर कोड बदलिए।</item>
+        <item>Tap Try again so the crew finishes your last request, then change the checks.</item>
+        <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर जाँचें बदलिए।</item>
+
+        <!-- Agent steps -->
+        <item>Request received</item>
+        <item>माँग मिली</item>
+        <item>Request tried again</item>
+        <item>माँग फिर से आज़माई गई</item>
+        <item>Follow-up request received</item>
+        <item>आगे की माँग मिली</item>
+        <item>House rules sent with the request</item>
+        <item>माँग के साथ आपके नियम भेजे गए</item>
+        <item>Wrote %1$s checks</item>
+        <item>%1$s जाँचें लिखीं</item>
+        <item>Planned the app</item>
+        <item>ऐप की योजना बनी</item>
+        <item>Repaired the first version after a start-up error</item>
+        <item>शुरू होने की गड़बड़ी के बाद पहला वर्शन सुधारा गया</item>
+        <item>Repaired the first version</item>
+        <item>पहला वर्शन सुधारा गया</item>
+        <item>Built the first version</item>
+        <item>पहला वर्शन बना</item>
+        <item>Wrote a fix in lane %1$s of round %2$s</item>
+        <item>दौर %2$s की लेन %1$s में सुधार लिखा गया</item>
+        <item>Tested the app: %1$s of %2$s checks passed</item>
+        <item>ऐप की जाँच हुई: %2$s में से %1$s जाँचें पास हुईं</item>
+        <item>Fix race %1$s started, number of lanes: %2$s</item>
+        <item>सुधार की दौड़ %1$s शुरू हुई, लेन: %2$s</item>
+        <item>Fix race %1$s kept the old version</item>
+        <item>सुधार की दौड़ %1$s में पुराना वर्शन ही रखा गया</item>
+        <item>Fix race %1$s was won by lane %2$s</item>
+        <item>सुधार की दौड़ %1$s लेन %2$s ने जीती</item>
+        <item>Check %1$s taken out</item>
+        <item>जाँच %1$s हटाई गई</item>
+        <item>The Lead moved to another phone</item>
+        <item>काम संभालने का ज़िम्मा दूसरे फ़ोन पर गया</item>
+        <item>Finished with every check passed</item>
+        <item>सारी जाँचें पास होकर काम पूरा हुआ</item>
+        <item>Stopped</item>
+        <item>रुका</item>
+        <item>The look of the app was changed</item>
+        <item>ऐप का रूप बदला गया</item>
+        <item>Restored version %1$s</item>
+        <item>वर्शन %1$s वापस लाया गया</item>
+        <item>The code was changed by hand</item>
+        <item>कोड हाथ से बदला गया</item>
+        <item>The checks were replaced by hand</item>
+        <item>जाँचें हाथ से बदली गईं</item>
+        <item>Linked to GitHub</item>
+        <item>GitHub से जोड़ा</item>
+        <item>Unlinked from GitHub</item>
+        <item>GitHub से हटाया</item>
+        <item>On GitHub: version %1$s</item>
+        <item>GitHub पर: वर्शन %1$s</item>
+        <item>Published</item>
+        <item>प्रकाशित</item>
+        <item>Event of an unknown type: %1$s</item>
+        <item>अनजाने प्रकार की घटना: %1$s</item>
+
+        <!-- iqoo: the first hour on a new phone -->
+        <item>This is not the file %1$s: its size or checksum differs. Nothing was changed.</item>
+        <item>यह फ़ाइल %1$s नहीं है: उसका आकार या checksum अलग है। कुछ नहीं बदला।</item>
+        <item>The import stopped: %1$s</item>
+        <item>इम्पोर्ट रुक गया: %1$s</item>
+
+        <!-- A check that fails the same way, and the test ids the checks look for -->
+        <item>Every fix in two rounds failed the check “%1$s” the same way. Expected: %2$s. Measured: %3$s. If the check is wrong, change it on the Checks screen. If not, tap Try again.</item>
+        <item>सुधार के दो राउंड में हर सुधार जाँच “%1$s” में एक ही तरह फ़ेल हुआ। उम्मीद: %2$s। मिला: %3$s। अगर जाँच ग़लत है, तो उसे \"जाँचें\" स्क्रीन पर बदलिए। नहीं तो \"फिर कोशिश करें\" दबाइए।</item>
+        <item>Added the names the checks look for.</item>
+        <item>जाँचें जिन नामों को ढूँढती हैं, वे जोड़े।</item>
+        <item>Added the names the checks look for</item>
+        <item>जाँचें जिन नामों को ढूँढती हैं, वे जोड़े</item>
     </string-array>
 </resources>

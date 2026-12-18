@@ -1,8 +1,11 @@
 package dev.toli.crew
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -10,10 +13,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
@@ -22,14 +29,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toli.crew.link.Invite
 import dev.toli.crew.link.KeepScreenOn
 import dev.toli.crew.link.QrScanner
+import dev.toli.crew.link.oemHints
 import dev.toli.crew.link.rememberLinkPermission
+import dev.toli.crew.link.rememberNotificationAsk
 import dev.toli.crew.ui.CrewActions
+import dev.toli.crew.ui.PhoneMeter
 import dev.toli.crew.ui.Question
 import dev.toli.crew.ui.ToliApp
 import dev.toli.crew.ui.ended
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var invite by mutableStateOf<String?>(null)
+
+    override fun onResume() {
+        super.onResume()
+        (application as Toli).controller.checkWebView()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -43,11 +59,34 @@ class MainActivity : ComponentActivity() {
             var next by remember { mutableStateOf({}) }
             val link = rememberUpdatedState(rememberLinkPermission { if (it) next() else toli.notice(getString(R.string.need_nearby)) })
             val mic = rememberLauncherForActivityResult(RequestPermission()) { if (it) next() else toli.notice(getString(R.string.need_microphone)) }
+            // Toli declares the camera permission, so the system camera refuses to start until it is given.
+            var photoLang by rememberSaveable { mutableStateOf("en") }
+            val camera = rememberLauncherForActivityResult(TakePicture()) { taken -> if (taken) toli.readPhoto(photoLang) else toli.dropPhoto() }
+            val cam = rememberLauncherForActivityResult(RequestPermission()) { if (it) next() else toli.notice(getString(R.string.need_camera)) }
+            val ui = rememberCoroutineScope()
+            val modelFile = rememberLauncherForActivityResult(OpenDocument()) { it?.let(toli::importModel) }
+            val notify = rememberUpdatedState(rememberNotificationAsk { next() }) // once, at the first job: the job starts whatever the answer
+            val notifyForApp = rememberLauncherForActivityResult(RequestPermission()) {} // without it an app's reminder hears false
             val actions = remember {
                 object : CrewActions by toli {
                     override fun hostCrew() { next = toli::hostCrew; link.value() }
                     override fun scanToJoin() { next = toli::scanToJoin; link.value() }
                     override fun listen(lang: String) { next = { toli.listen(lang) }; mic.launch(Manifest.permission.RECORD_AUDIO) }
+                    override fun readPhoto(lang: String) {
+                        ui.launch {
+                            toli.photoRefusal()?.let { toli.notice(it); return@launch }
+                            photoLang = lang
+                            next = { try { camera.launch(toli.photoUri()) } catch (e: ActivityNotFoundException) { toli.notice(getString(R.string.photo_no_camera)) } }
+                            cam.launch(Manifest.permission.CAMERA)
+                        }
+                    }
+                    override fun importLocalModel() = modelFile.launch(arrayOf("*/*")) // a .litertlm file has no type of its own
+                    override fun ask(request: String) { next = { toli.ask(request) }; notify.value() }
+                    override fun allowPhone(id: String, allow: Boolean) {
+                        toli.allowPhone(id, allow)
+                        if (allow && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                            notifyForApp.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
             }
             KeepScreenOn(state.job?.phase?.ended == false)
@@ -55,6 +94,8 @@ class MainActivity : ComponentActivity() {
                 state, actions,
                 stage = { m -> AndroidView({ toli.driver.view.apply { (parent as? ViewGroup)?.removeView(this) } }, m) },
                 shot = toli::shot, scanner = { m -> QrScanner(m, toli::joinWith) }, localModelMb = toli.brains.localMb,
+                hints = remember { oemHints(this) },
+                meter = { m -> val now by toli.meter.collectAsStateWithLifecycle(null); PhoneMeter(now, m, toli::toggleHot.takeIf { BuildConfig.DEBUG }) },
             )
             // The link may come from any web page or message, so the owner decides.
             invite?.let { text ->

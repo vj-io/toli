@@ -21,14 +21,18 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- For built apps that the owner allowed to vibrate. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- To set the reminders of built apps again after the phone restarts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.wifi.direct" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
-        <!-- Battery pages of phone makers that oemHints() may open. -->
-        <package android:name="com.vivo.permissionmanager" />
-        <package android:name="com.iqoo.secure" />
+        <!-- Battery pages that oemHints() may open: Android's own, then the phone makers'. -->
+        <intent><action android:name="android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS" /></intent>
+        <intent><action android:name="android.intent.action.POWER_USAGE_SUMMARY" /></intent>
         <package android:name="com.oplus.battery" />
         <package android:name="com.oplus.safecenter" />
         <package android:name="com.oneplus.security" />
@@ -39,7 +43,7 @@
 
     <application
         android:name=".Toli"
-        android:label="Toli"
+        android:label="${label}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:largeHeap="true"
@@ -71,6 +75,12 @@
             android:name=".runtime.RunActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale" />
+        <!-- Shows the reminders of built apps that the owner allowed, and sets them again after a restart. Not exported: the system still brings it BOOT_COMPLETED. -->
+        <receiver android:name=".runtime.Reminder" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <service
             android:name=".link.LinkService"
             android:exported="false"

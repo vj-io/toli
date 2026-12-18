@@ -1,0 +1,8 @@
+before battery 261 thermal 0 2026-12-18 18:09:57
+Error in e4bSpeedIsMeasuredInTheSpeedTestProcessAndDecidesTheModel(dev.toli.crew.model.LocalModelTest):
+java.lang.AssertionError: expected:<false> but was:<true>
+java.lang.AssertionError: expected:<false> but was:<true>
+Tests run: 1,  Failures: 1
+after battery 262 thermal 0 2026-12-18 18:10:28
+12-18 18:10:27.682 I/TOLI_MODEL(18112): E4B measured 5.319047568350447 tokens/s in the speed-test process
+12-18 18:10:27.692 I/TOLI_MODEL(18112): pick with that speed: gemma-4-E2B

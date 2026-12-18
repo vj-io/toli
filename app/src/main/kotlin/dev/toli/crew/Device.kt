@@ -2,12 +2,15 @@ package dev.toli.crew
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import dev.toli.core.NodeId
 import dev.toli.core.crew.NodeStatus
+import java.io.File
 
 /** What this phone can say about itself. Values it does not report stay null. */
 class Device(private val context: Context) {
@@ -33,13 +36,20 @@ class Device(private val context: Context) {
         return headroom
     }
 
+    /** From the last battery broadcast; null when the phone gives none. */
+    fun batteryTempC(): Float? = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)?.takeIf { it != Int.MIN_VALUE }?.let { it / 10f }
+
+    /** Memory this app holds now (VmRSS), in kB. Read every second, so not PSS, which walks every page of a model of several GB. */
+    fun rssKb(): Long? = runCatching { File("/proc/self/status").useLines { l -> l.first { it.startsWith("VmRSS:") } }.filter(Char::isDigit).toLong() }.getOrNull()
+
     fun status(node: NodeId, brain: String?, brainIsLocal: Boolean, foreground: Boolean): NodeStatus {
         val mem = ActivityManager.MemoryInfo().also(activity::getMemoryInfo)
         val screen = context.resources.displayMetrics
         return NodeStatus(
             node = node, name = name, model = "${Build.MANUFACTURER} ${Build.MODEL}",
             ramMb = (mem.totalMem shr 20).toInt(), freeMb = (mem.availMem shr 20).toInt(),
-            batteryPct = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100),
+            batteryPct = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 } ?: -1, // Integer.MIN_VALUE: no reading
             charging = battery.isCharging, thermal = power.currentThermalStatus, headroom = headroom(),
             brain = brain, brainIsLocal = brainIsLocal,
             widthPx = screen.widthPixels, heightPx = screen.heightPixels, density = screen.density, foreground = foreground,

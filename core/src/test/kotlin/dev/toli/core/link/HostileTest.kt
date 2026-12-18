@@ -1,18 +1,22 @@
 package dev.toli.core.link
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
+import kotlin.concurrent.thread
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -43,6 +47,128 @@ class HostileTest {
         }
 
         override fun close() = raw.close()
+    }
+
+    /** A hello in another version: the first byte is not [PROTOCOL], the rest is right. 1 is the hello of Toli 0.1.0. */
+    private fun ByteBuffer.otherHello(version: Int = 1) {
+        put(version.toByte()); put(PathKind.LAN.ordinal.toByte()); putLong(77); putLong(0); putLong(0); putLong(0); putText("raw")
+    }
+
+    /** An owner that speaks the protocol by hand: it says yes to a JOIN, reads the hello, does [then] and closes like the engine. */
+    private fun rawOwner(id: Identity, then: Wire.() -> Unit): ServerSocket = ServerSocket(0, 50, LOCAL).also { server ->
+        thread(isDaemon = true) {
+            runCatching {
+                val w = Tls(id).open(server.accept(), null)
+                val b = ByteBuffer.allocate(MAX_FRAME)
+                if (w.read(b) == Frame.JOIN) { w.send(Frame.JOINED) { put(1) }; w.read(b) }
+                w.then()
+                w.free()
+            }
+        }
+    }
+
+    /** A joiner that dials [owner] by hand with [ticket], expects [answer], then sends [hello] (none: closes instead) and waits for the end. */
+    private fun rawJoin(
+        joiner: Phone, owner: Phone, ticket: PairTicket = owner.ticket().also(owner.engine::offer), answer: Int = 1, hello: (ByteBuffer.() -> Unit)?,
+    ) = Raw(joiner, owner).use {
+        it.send(Frame.JOIN) { put(pairProof(ticket.token, owner.id.certHash, joiner.id.certHash)); putText(joiner.id.name) }
+        val b = ByteBuffer.allocate(MAX_FRAME)
+        assertEquals(Frame.JOINED, it.wire.read(b))
+        assertEquals(answer, b.get().toInt())
+        if (answer == 1 && hello != null) { it.send(Frame.HELLO, hello); assertTrue(it.refused()) }
+    }
+
+    @Test fun `an owner answers a hello of another version in its own, then closes`() = pair(silenceMs = 30_000) { a, b ->
+        Raw(a, b).use {
+            it.send(Frame.HELLO) { otherHello() }
+            val reply = ByteBuffer.allocate(MAX_FRAME)
+            assertEquals(Frame.HELLO, it.wire.read(reply))
+            assertEquals(PROTOCOL, reply.get().toInt())
+            reply.get() // path kind
+            assertEquals(0L, reply.getLong(), "the answer names no session")
+            assertTrue(it.refused())
+        }
+        assertNull(b.link(a))
+    }
+
+    @Test fun `a joiner says when the owner runs another version or closes after its hello`() {
+        Phone("New").use { joiner ->
+            val owner = newIdentity("Owner")
+            fun join(then: Wire.() -> Unit) = rawOwner(owner, then).use { s ->
+                val ticket = PairTicket(name = "Owner", cert = owner.certHash, token = newToken(), port = s.localPort)
+                assertFailsWith<IOException> { runBlocking { withTimeout(30_000) { joiner.engine.connected(Socket(LOCAL, s.localPort), PathKind.LAN, owner.certHash, ticket) } } }
+            }
+            // A pin, green on 2f4e4c2 too: the joiner had this check before owners answered in their own version.
+            assertContains(join { send(Frame.HELLO) { otherHello(PROTOCOL + 1) } }.message.orEmpty(), "another version of Toli")
+            assertEquals(
+                "The other phone refused the connection. If it has another version of Toli, install the same version on both phones.",
+                join {}.message,
+            )
+        }
+    }
+
+    @Test fun `a join whose hello fails leaves the owner no stray friend`() {
+        Phone("Owner").use { owner ->
+            Phone("Old").use { old ->
+                owner.scope.launch(start = CoroutineStart.UNDISPATCHED) { owner.engine.pairRequests.collect { it.answer(true) } }
+                rawJoin(old, owner) { otherHello() }
+                runBlocking { waitUntil { owner.friends.all().isEmpty() } } // another version; the close can come first
+                rawJoin(old, owner, hello = null)
+                runBlocking { waitUntil { owner.friends.all().isEmpty() } } // closed without a hello
+                // A hello that fails for another reason keeps the friend: another path of the same JOIN may carry the link.
+                rawJoin(old, owner) { Hello(PathKind.LAN, 0, 0, longArrayOf(0, 0), "raw").put(this) }
+                assertEquals(listOf(old.node), owner.friends.all().map { it.node }, "a hello without a session")
+                // A phone that was a friend before stays one when a new JOIN or a quiet return fails.
+                befriend(owner, old)
+                rawJoin(old, owner) { otherHello() }
+                Raw(old, owner).use { it.send(Frame.HELLO) { otherHello() }; assertTrue(it.refused()) }
+                assertEquals(listOf(old.node), owner.friends.all().map { it.node })
+            }
+        }
+    }
+
+    @Test fun `a second path of a failed JOIN never removes a friend from before`() {
+        Phone("Owner").use { owner ->
+            Phone("Old").use { old ->
+                owner.scope.launch(start = CoroutineStart.UNDISPATCHED) { owner.engine.pairRequests.collect { it.answer(true) } }
+                befriend(owner, old)
+                val ticket = owner.ticket().also(owner.engine::offer)
+                rawJoin(old, owner, ticket) { otherHello() } // the first path: another version
+                rawJoin(old, owner, ticket) { otherHello() } // the second path of the same JOIN, after the first failed
+                assertEquals(listOf(old.node), owner.friends.all().map { it.node })
+                // Without a friend from before, the first path takes its friend back and the second path is told no.
+                owner.friends.remove(old.node)
+                val next = owner.ticket().also(owner.engine::offer)
+                rawJoin(old, owner, next) { otherHello() }
+                runBlocking { waitUntil { owner.friends.all().isEmpty() } } // the close can come before the friend is gone
+                rawJoin(old, owner, next, answer = 0, hello = null)
+                assertEquals(emptyList(), owner.friends.all())
+            }
+        }
+    }
+
+    @Test fun `a join whose hello fails leaves the joiner no stray friend`() {
+        Phone("New").use { joiner ->
+            val owner = newIdentity("Owner")
+            fun dial(ticket: Boolean, then: Wire.() -> Unit) = rawOwner(owner, then).use { s ->
+                val t = PairTicket(name = "Owner", cert = owner.certHash, token = newToken(), port = s.localPort).takeIf { ticket }
+                assertFailsWith<IOException> { runBlocking { withTimeout(30_000) { joiner.engine.connected(Socket(LOCAL, s.localPort), PathKind.LAN, owner.certHash, t) } } }
+            }
+            dial(ticket = true) { send(Frame.HELLO) { otherHello(PROTOCOL + 1) } }
+            assertEquals(emptyList(), joiner.friends.all(), "another version")
+            dial(ticket = true) {}
+            assertEquals(emptyList(), joiner.friends.all(), "closed after the hello")
+            // A hello that fails for another reason keeps the friend: another path of the same JOIN may carry the link.
+            val known = Friend(owner.node, "Owner", owner.certHash)
+            dial(ticket = true) { send(Frame.PING) {} }
+            assertEquals(listOf(known), joiner.friends.all(), "no hello in the answer")
+            // An owner that was a friend before stays one when a new JOIN or a quiet return fails.
+            dial(ticket = true) { send(Frame.HELLO) { otherHello(PROTOCOL + 1) } }
+            dial(ticket = true) {}
+            dial(ticket = false) { send(Frame.HELLO) { otherHello(PROTOCOL + 1) } }
+            dial(ticket = false) {}
+            assertEquals(listOf(known), joiner.friends.all())
+        }
     }
 
     @Test fun `bad frames close the path and nothing else`() = pair(silenceMs = 30_000) { a, b ->
@@ -121,7 +247,9 @@ class HostileTest {
             assertTrue(it.refused())
         }
         Raw(a, b).use { it.send(Frame.HELLO) { put(99); put(ByteArray(40)) }; assertTrue(it.refused()) }
-        Raw(a, b).use { it.send(Frame.HELLO) { put(1) }; assertTrue(it.refused()) }
+        // The hello of Toli 0.1.0: right in every other way.
+        Raw(a, b).use { it.send(Frame.HELLO) { put(1); put(PathKind.LAN.ordinal.toByte()); putLong(77); putLong(0); putLong(0); putLong(0); putText("raw") }; assertTrue(it.refused()) }
+        Raw(a, b).use { it.send(Frame.HELLO) { put(PROTOCOL.toByte()) }; assertTrue(it.refused()) }
         assertNull(b.link(a))
     }
 

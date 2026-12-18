@@ -40,6 +40,7 @@ import dev.toli.core.job.CHECKS_WHILE_RUNNING
 import dev.toli.core.job.LAST_CHECK
 import dev.toli.core.job.EDIT_NOT_TAKEN
 import dev.toli.core.job.EDIT_WHILE_RUNNING
+import dev.toli.core.job.IDS_ADDED
 import dev.toli.core.job.styled
 import dev.toli.core.job.problem
 import dev.toli.core.job.refuses
@@ -55,6 +56,7 @@ import dev.toli.core.model.ModelClient
 import dev.toli.core.model.ModelDelta
 import dev.toli.core.model.ModelError
 import dev.toli.core.model.ModelRequest
+import dev.toli.core.model.OneTask
 import dev.toli.core.prove.AppDriver
 import dev.toli.core.prove.NoScreen
 import dev.toli.core.prove.prove
@@ -103,7 +105,7 @@ class CrewEngine(
     private val link: CrewLink,
     private val store: LogStore,
     private val driver: AppDriver,
-    private val myModel: () -> ModelClient?,
+    private val models: () -> ModelClient?,
     private val myStatus: () -> NodeStatus,
     private val clock: () -> Long,
     scope: CoroutineScope,
@@ -137,7 +139,10 @@ class CrewEngine(
     // Crew
     private var term = 0
     private var lead: NodeId = self
+    /** Phones that lost a role while tired, see [assignRoles]. Every phone follows it from the rosters, so a new Lead knows it too. */
+    private var resting: Set<NodeId> = emptySet()
     private var roles: Map<NodeId, List<Role>> = emptyMap()
+        set(value) { resting = restingAfter(resting, statuses, field, value); field = value }
     private var members: List<Member> = emptyList()
     private val statuses = HashMap<NodeId, NodeStatus>()
     private val heard = HashMap<NodeId, Long>()
@@ -165,11 +170,17 @@ class CrewEngine(
     private var lent = 0
     /** Open requests from this Lead that another phone may answer with the Lead's model, per phone. Only these phones may borrow it. */
     private val lending = HashMap<NodeId, Int>()
+    /** Questions for this phone's model, per phone that asked, since this engine started. A phone that asked any while it wrote the checks borrowed them. */
+    private val lentTo = HashMap<NodeId, Int>()
     private val screen = Mutex()
     private var showJob: Job? = null
     private var showing: Shown? = null
+    /** The code on screen. Set to null when the step ends, which also drops a late [codeLater]. */
     private var code: LiveCode? = null
+        set(value) { field = value; if (value == null) codeLater = codeLater?.let { it.cancel(); null } }
     private var codeAt = 0L
+    private var codeNext: LiveCode? = null
+    private var codeLater: Job? = null
     private val partial = HashMap<Hash, Pair<NodeId, List<CheckResult>>>()
     /** Versions this phone is testing or has sent out for testing. */
     private val proving = HashSet<Hash>()
@@ -274,6 +285,7 @@ class CrewEngine(
      * `prev` is the last entry this phone knows, empty for a new job. A wish for `Done` asks for a new test run; it is never appended as it is.
      */
     private fun want(job: String, event: JobEvent) {
+        if (unstored.remove(job) != null) publish() // A new wish replaces the old refusal.
         val wish = LogEntry(job, -1, term, clock(), self, views[job]?.log?.last()?.hash.orEmpty(), event)
         if (lead == self) return grant(self, wish)
         if (event !is JobEvent.Stopped || views[job]?.over != true) pending += wish // Stopping a new test run leaves no trace in the log, so it is said once.
@@ -434,6 +446,7 @@ class CrewEngine(
             throw e
         }
         views[job] = view
+        unstored -= job // Only the Lead appends, so on the other phones a refusal goes when the job moves on.
         pending.removeAll { it.job == job && granted(it, view) }
         fresh.forEach { (it.event as? JobEvent.Proved)?.let { p -> partial -= p.proof.version } }
         publish()
@@ -603,7 +616,7 @@ class CrewEngine(
         claims.clear(); shunned.clear(); tries.clear()
         statuses[self] = status()
         roles = roles.mapValues { it.value - Role.LEAD }.let { it + (self to it[self].orEmpty() + Role.LEAD) }
-        roles = assignRoles(here().values, roles).takeIf { Role.LEAD in it[self].orEmpty() } ?: roles
+        roles = assignRoles(here().values, roles, resting).takeIf { Role.LEAD in it[self].orEmpty() } ?: roles
         driving = scope.launch {
             if (sync) { // The phone that handed over may still be sending its last entries.
                 views.values.filter { it.shared() }.forEach { v -> sessions().forEach { post(it, CrewMsg.LogWant(v.id, v.log.size)) } }
@@ -622,11 +635,17 @@ class CrewEngine(
     /** Assigns roles again and hands the lead over when another phone should have it. Not while a step is running. */
     private fun rebalance() {
         statuses[self] = status()
-        val next = assignRoles(here().values, roles)
+        val next = assignRoles(here().values, roles, resting)
         members = here().keys.mapNotNull(reach)
         val to = next.entries.first { Role.LEAD in it.value }.key
         if (to == self) { roles = next; return }
-        val why = if (myModel() == null) "${nameOf(to)} has a model" else "${nameOf(self)} is hot or low on battery"
+        val me = statuses.getValue(self)
+        val why = when { // Board.kt reads the two endings that mean this phone was tired.
+            myModel() == null -> "${nameOf(to)} has a model"
+            me.hot -> "${nameOf(self)} is hot"
+            me.lowBattery -> "${nameOf(self)} is low on battery"
+            else -> "${nameOf(to)} has a cloud model"
+        }
         for (v in views.values.filterNot { it.over }) attempt { append(v.id, JobEvent.LeadChanged(self, to, why)) }
         val handover = CrewMsg.Roster(term + 1, to, members, next)
         sessions().forEach { post(it, handover) }
@@ -637,7 +656,7 @@ class CrewEngine(
     private fun giveWay() {
         val job = busy?.job ?: return
         if (lead != self || myModel()?.local != true) return
-        val next = assignRoles(here().values, roles).entries.first { Role.LEAD in it.value }.key
+        val next = assignRoles(here().values, roles, resting).entries.first { Role.LEAD in it.value }.key
         if (next != self && statuses[next]?.brainIsLocal == false) interrupt(job)
     }
 
@@ -702,9 +721,14 @@ class CrewEngine(
     }
 
     private suspend fun writeChecks(view: JobView, by: NodeId) {
-        val reply = call(by, CrewMsg.WriteChecks(newId(), view.id, view.request, view.lang), THINK_MS).first as? CrewMsg.ChecksWritten
+        val asked = lentTo[by] ?: 0
+        val ms = if (ownChecks(statuses[by], statuses[lead])) OWN_CHECKS_MS else THINK_MS
+        val reply = call(by, CrewMsg.WriteChecks(newId(), view.id, view.request, view.lang), ms).first as? CrewMsg.ChecksWritten
         if (reply == null || reply.error != null) throw WorkerFailed(by, reply?.error ?: "no checks")
-        chargeFor(view, by, false, 2, tokensIn(reply.checks.toString()))
+        // Borrowed checks were counted as each question was answered, so a phone that asked any during this call borrowed them.
+        // This reads what was lent, not statuses: the phone's model can come up or go away while it writes.
+        // Own-model checks count as 2 calls plus their tokens, an estimate: per-app cost counts only cloud calls, so the miss is 1 to 2 local calls against the call budget, never money; exact counts need a schema change.
+        if (by != self && (lentTo[by] ?: 0) == asked) charge(view.id, 2, tokensIn(reply.checks.toString()))
         // Old checks are taken from our own log, new ones only when they are complete.
         val ui = (view.ui + reply.ui).distinctBy { it.id }
         val kept = view.live.filter { old -> reply.checks.any { it.id == old.id } }
@@ -749,7 +773,9 @@ class CrewEngine(
     private suspend fun prove(view: JobView, next: Next.Prove, crew: Crew) {
         if (next.smokeOn != null) {
             val errors = proof(next.smokeOn, view, next.version, emptyList()).consoleErrors
-            if (errors.isNotEmpty() && repair(view, next.version, errors)) return
+            // Only code no test has seen: a retry tests the kept version as it is, and a repair would put a rewrite in its place.
+            val missing = if (view.proofs.any { it.version == next.version }) emptyList() else Prompts.missingIds(view.ui, view.live, view.versions.getValue(next.version))
+            if ((errors.isNotEmpty() || missing.isNotEmpty()) && repair(view, next.version, errors, missing)) return
         } else present(view.id, next.version)
         append(view.id, JobEvent.Proved(proof(next.by, view, next.version, view.live)))
         if (again.remove(view.id) && views.getValue(view.id).let { it.done == null && it.isProven(next.version) }) finish(view.id, next.version)
@@ -761,14 +787,19 @@ class CrewEngine(
         present(job, version)
     }
 
-    /** The one self-repair. False when the model has no answer; then the proof shows the error and the fix rounds get it. */
-    private suspend fun repair(view: JobView, version: Hash, errors: List<String>): Boolean {
+    /**
+     * The one self-repair, of errors at the start and of every test id the checks need that the app lacks, in one call.
+     * False when the model has no answer; then the proof shows the problem and the fix rounds get it.
+     */
+    private suspend fun repair(view: JobView, version: Hash, errors: List<String>, missing: List<UiId>): Boolean {
         val model = myModel() ?: return false
         val from = clock()
+        val strategy = listOfNotNull(Prompts.REPAIR_STRATEGY.takeIf { errors.isNotEmpty() }, Prompts.IDS_STRATEGY.takeIf { missing.isNotEmpty() }).joinToString(" ")
         val draft = try {
-            agent(model, view.id).fix(view.requests.map { it.request }, view.lang, view.ui, view.versions.getValue(version), emptyList(), errors, Prompts.REPAIR_STRATEGY, view.rules) { writing(view.id, it) }
+            agent(model, view.id).fix(view.requests.map { it.request }, view.lang, view.ui, view.versions.getValue(version), emptyList(), errors, strategy, view.rules, missing) { writing(view.id, it) }
         } catch (_: AgentFailure) { return false }
-        append(view.id, JobEvent.Built(draft.bundle.hash, draft.bundle, self, "Repaired an error at the start. ${draft.note}".trim(), model.name, clock() - from))
+        val note = if (errors.isEmpty()) IDS_ADDED else "Repaired an error at the start."
+        append(view.id, JobEvent.Built(draft.bundle.hash, draft.bundle, self, "$note ${draft.note}".trim(), model.name, clock() - from))
         return true
     }
 
@@ -849,18 +880,24 @@ class CrewEngine(
     private fun charge(job: String, calls: Int, tokens: Int) { views[job]?.let { spent[budget(it)] = spentOn(it).add(calls, tokens) } }
 
     /**
-     * True when [node] works with the Lead's model: it has none, or only one of its own that runs on the phone.
-     * The Lead leads because its model is the better one. It has nothing to do while checks are written, but in a [race]
-     * it uses its own model too, so there only a cloud model is shared.
+     * True when [node] works with the Lead's model: it has none, or it has one on the phone and the Lead's is the one to use.
+     * In a [race] the Lead uses its own model too, so there only a cloud model is shared.
+     * Checks (not a [race]) are written with the phone's own model under a cloud Lead ([ownChecks]): they are independent of the code,
+     * and the phone's own model works. Under a Lead whose model is on its phone too, the Lead's model writes them, as the stronger one.
+     * Both phones decide this from models and who leads, never from heat or battery, so in a race the Lead counts what the other phone used.
+     * For checks the Lead counts from what it lent during the call, because the other phone's model can change while it writes.
      */
     private fun borrows(node: NodeId, race: Boolean): Boolean {
         val own = statuses[node]
         val lender = statuses[lead]
-        return node != lead && lender?.brain != null && (own?.brain == null || own.brainIsLocal && !(race && lender.brainIsLocal))
+        return node != lead && lender?.brain != null && (own?.brain == null || own.brainIsLocal && !(race && lender.brainIsLocal) && (race || !ownChecks(own, lender)))
     }
 
     /** Work another phone did with its own model. Borrowed thinking was counted when it was lent. */
     private fun chargeFor(view: JobView, node: NodeId, race: Boolean, calls: Int, tokens: Int) { if (node != self && !borrows(node, race)) charge(view.id, calls, tokens) }
+
+    /** A fresh view of this phone's model for each piece of work, so the model name in its events is the one that did that work. */
+    private fun myModel(): ModelClient? = models()?.let(::OneTask)
 
     private fun agent(model: ModelClient, job: String) = Agent(model, io) { calls, tokens -> if (lead == self) charge(job, calls, tokens) }
 
@@ -878,10 +915,18 @@ class CrewEngine(
         }
     }
 
+    /** Every change of the code redraws the screens, so it changes at most every [CODE_MS]; a pause in the writing still shows the newest piece. */
     private fun writing(job: String, reply: ReplyReader) {
-        if (reply.file == null || clock() - codeAt < 60) return
+        if (reply.file == null) return
+        codeNext = LiveCode(job, reply.file.orEmpty(), reply.tail())
+        if (codeLater != null) return
+        val wait = codeAt + CODE_MS - clock()
+        if (wait <= 0) showCode() else codeLater = scope.launch { delay(wait); codeLater = null; showCode() }
+    }
+
+    private fun showCode() {
         codeAt = clock()
-        code = LiveCode(job, reply.file.orEmpty(), reply.tail())
+        code = codeNext
         publish()
     }
 
@@ -913,10 +958,11 @@ class CrewEngine(
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val (reply, blob) = if (allowed) attempt { serve(from, req) }.getOrElse { refusal(req, plain(it)) to null } else refusal(req, "This phone follows another Lead.") to null
+                if (req is CrewMsg.Think) lentTo[from] = (lentTo[from] ?: 0) + 1 // before the answer is sent, so before any checks built on it arrive
                 post(from, reply, blob)
             } finally {
                 running -= req.id
-                if (code != null && busy == null) { code = null; publish() }
+                if (busy == null) { val shown = code != null; code = null; if (shown) publish() } // Setting it also drops a late update.
             }
         }
         running[req.id] = from to job
@@ -946,7 +992,7 @@ class CrewEngine(
                 val proof = testing(req.version, self, req.checks) {
                     screen.withLock {
                         showing = Shown(req.job, req.version, false)
-                        driver.prove(styled(req.bundle, req.theme.safe()), req.checks, self, "${me.name} (${me.model})", req.version, store::putBlob) { result, shot ->
+                        driver.prove(styled(req.bundle, req.theme.safe()), req.checks, self, me.device, req.version, store::putBlob) { result, shot ->
                             val news = CrewMsg.Checked(req.job, req.version, result)
                             checked(self, news, null)
                             sessions().forEach { post(it, news, shot.takeIf { _ -> it == lead }) }
@@ -962,7 +1008,8 @@ class CrewEngine(
                 val model = model(race = true)
                 val failed = req.failure.results.mapNotNull { r -> req.checks.firstOrNull { it.id == r.checkId }?.let { it to r } }
                 try {
-                    val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy, bound(req.rules)) { writing(req.job, it) }
+                    val missing = Prompts.missingIds(req.ui, req.checks, req.bundle)
+                    val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy, bound(req.rules), missing) { writing(req.job, it) }
                     CrewMsg.FixTried(req.id, draft.bundle, draft.note, model.name, clock() - since) to null
                 } catch (e: AgentFailure) { // The unchanged app says: tried, and nothing useful came out.
                     CrewMsg.FixTried(req.id, req.bundle, e.message.orEmpty(), model.name, clock() - since) to null
@@ -975,7 +1022,7 @@ class CrewEngine(
                 val model = myModel() ?: throw AgentFailure(NO_MODEL)
                 lent++
                 try {
-                    val answer = agent(model, busy?.job.orEmpty()).ask(ModelRequest(req.system, req.messages, req.temperature, req.maxTokens.coerceIn(1, 16_000), req.json))
+                    val answer = agent(model, busy?.job.orEmpty()).ask(ModelRequest(req.system, req.messages, req.temperature, req.maxTokens.coerceIn(1, 16_000), req.json, borrowed = true))
                     if (answer.cutOff) throw AgentFailure("The answer is too long for this model.")
                     CrewMsg.Thought(req.id, answer.text, model.name) to null
                 } finally { lent-- }
@@ -1071,10 +1118,18 @@ class CrewEngine(
     private companion object {
         const val ELECTION_MS = 400L
         const val THINK_MS = 15 * 60_000L
+        /**
+         * How long the Lead waits for checks another phone writes with its own model ([ownChecks]); then it writes them itself.
+         * The slowest seen took 148 s: Gemma E2B on the OnePlus CPU (bench/results/2026-12-18-mtp-gpu-32791ac, cpu-on-kharcha-11-1).
+         * E4B runs at about half that speed, so about 300 s; 8 minutes leaves about 1.6 times that. Revisit after the two-phone run.
+         */
+        const val OWN_CHECKS_MS = 8 * 60_000L
         const val PROVE_MS = 3 * 60_000L
         const val WISH_MS = 60_000L
         const val MAX_TRIES = 3
         const val MAX_LENT = 2
+        /** At most 4 changes of the code on screen a second. 60 ms (16 a second) made the screens redraw the whole crew that often. */
+        const val CODE_MS = 250L
         /** Characters in one borrowed question. The largest app, a reply about as long and the instructions fit with room to spare. */
         const val MAX_THINK = 4 * MAX_BUNDLE_BYTES
         const val MAX_BLOB = 4_000_000

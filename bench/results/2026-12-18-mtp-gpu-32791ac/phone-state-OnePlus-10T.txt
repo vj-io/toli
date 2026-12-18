@@ -1,0 +1,114 @@
+# OnePlus 10T: Toli app state read over adb (run-as dev.toli.crew) on 18 December 2026. Raw script output; the adb serial is replaced by the phone name. The GitHub token file was never read.
+
+## 18:09, before installing build 32791ac (brain settings copied on the phone, then install)
+== OnePlus 10T battery 261 thermal 0
+    <string name="baseUrl">http://localhost:8791/v1</string>
+    <string name="cap">10.0</string>
+    <string name="model">codex</string>
+    <string name="brain">LOCAL</string>
+-rw-rw---- 1 u0_a39 u0_a39 368 2026-12-18 18:09 files/mtp-brain-backup.xml
+
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+    versionCode=2 minSdk=29 targetSdk=36
+    lastUpdateTime=2026-12-18 18:09:23
+
+## 19:36, end of round 0 (brain settings compared with the 18:09 copy; this build's speed files removed)
+OnePlus 10T brain settings unchanged
+    <string name="baseUrl">http://localhost:8791/v1</string>
+    <string name="cap">10.0</string>
+    <string name="model">codex</string>
+    <string name="brain">LOCAL</string>
+
+verdict gemma-4-E2B-2: gpu
+verdict gemma-4-E4B-tps-2: 5.319047568350447
+removed gemma-4-E2B-2
+removed gemma-4-E4B-tps-2
+Starting: Intent { cmp=dev.toli.crew/.MainActivity }
+    topResumedActivity=ActivityRecord{2444993 u0 dev.toli.crew/.MainActivity t4500}
+    versionCode=2 minSdk=29 targetSdk=36
+    lastUpdateTime=2026-12-18 18:09:23
+    lastUpdateTime=2026-12-18 18:09:24
+battery 350 thermal 1
+
+## 19:49, start of round 1 (speed files with their times, brain settings, job count, app version)
+== 2026-12-18 19:49:26 battery 303 thermal 0
+total 12
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 04:25 gemma-4-E4B-1
+-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1
+-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2
+gemma-4-E4B-1: untrusted
+gemma-4-E4B-tps-1: 7.1779378260552935
+gemma-4-E4B-tps-2: 5.898882367170842
+    <string name="baseUrl">http://localhost:8791/v1</string>
+    <string name="cap">10.0</string>
+    <string name="model">codex</string>
+    <string name="brain">LOCAL</string>
+-rw-rw---- 1 u0_a39 u0_a39 368 2026-12-18 19:49 files/mtp-brain-backup-r1.xml
+      96
+blobs
+jobs
+    versionCode=2 minSdk=29 targetSdk=36
+    lastUpdateTime=2026-12-18 18:09:23
+    topResumedActivity=ActivityRecord{2444993 u0 dev.toli.crew/.MainActivity t4500}
+21300
+
+## 22:28, before the round-1 seed self-test
+call state: mCallState=0
+== 2026-12-18 22:28:20 battery 254 thermal 0
+total 12
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 04:25 gemma-4-E4B-1
+-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1
+-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2
+gemma-4-E4B-1: untrusted
+gemma-4-E4B-tps-1: 7.1779378260552935
+gemma-4-E4B-tps-2: 5.898882367170842
+    <string name="baseUrl">http://localhost:8791/v1</string>
+    <string name="cap">10.0</string>
+    <string name="model">codex</string>
+    <string name="brain">LOCAL</string>
+-rw-rw---- 1 u0_a39 u0_a39 368 2026-12-18 22:28 files/mtp-brain-backup-r1.xml
+      96
+blobs
+jobs
+    versionCode=2 minSdk=29 targetSdk=36
+    lastUpdateTime=2026-12-18 18:09:23
+    topResumedActivity=ActivityRecord{2fcf58a u0 com.oplus.wirelesssettings/com.android.settings.SettingsActivity t4502}
+21300
+
+## 22:28 to 22:29, seed self-test (LocalBenchTest#bench, E2B, app default gpuSpec)
+before battery 254 thermal 0 2026-12-18 22:28:22
+
+dev.toli.crew.model.LocalBenchTest:.
+
+Time: 43.297
+
+OK (1 test)
+
+
+after battery 257 thermal 0 2026-12-18 22:29:07
+--------- beginning of main
+12-18 22:29:06.947 I/TOLI_MODEL( 7917): selftest gemma-4-E2B: copy same, typical call cpu 162.3 s, gpu 83.2 s (gpuSpec=false)
+12-18 22:29:06.964 I/TOLI_BENCH( 7917): E2B selftest gpu_ok=true took 43210 ms temp=25.7
+verdict gemma-4-E2B-2: gpu
+verdict gemma-4-E4B-1: untrusted
+verdict gemma-4-E4B-tps-1: 7.1779378260552935
+verdict gemma-4-E4B-tps-2: 5.898882367170842
+
+## 22:35, end of round 1 (seed verdict removed, brain settings compared with the 22:28 copy)
+call state: mCallState=0
+== 2026-12-18 22:34:58 battery 287 thermal 0
+removed gemma-4-E2B-2 (written by my seed at 22:29)
+total 12
+-rw------- 1 u0_a39 u0_a39  9 2026-12-18 04:25 gemma-4-E4B-1
+-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1
+-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2
+gemma-4-E4B-1: untrusted
+gemma-4-E4B-tps-1: 7.1779378260552935
+gemma-4-E4B-tps-2: 5.898882367170842
+brain settings unchanged since 22:28
+copy removed
+Starting: Intent { cmp=dev.toli.crew/.MainActivity }
+    topResumedActivity=ActivityRecord{63e49df u0 dev.toli.crew/.MainActivity t4505}

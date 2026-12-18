@@ -1,0 +1,21 @@
+ARM cpu-on task gst-04 model E2B gpu no gpuSpec no run 2 phone OnePlus 10T base 258
+before battery 258 thermal 0 2026-12-18 22:29:10
+speed files before: gemma-4-E2B-2 gemma-4-E4B-1 gemma-4-E4B-tps-1 gemma-4-E4B-tps-2 
+OK (1 test)
+after battery 280 thermal 0 2026-12-18 22:32:20
+speed files after: gemma-4-E2B-2 gemma-4-E4B-1 gemma-4-E4B-tps-1 gemma-4-E4B-tps-2 
+12-18 22:29:13.246 I/ToliTest( 9579): arm cpu-on model gemma-4-E2B forceGpu false gpuSpec false verdict true specMode ON
+12-18 22:29:14.909 I/ToliTest( 9579): job 8d4bcb39-6622-4098-97c4-2f0092fd1cfc
+12-18 22:29:14.915 I/ToliTest( 9579): 0 s CHECKS round 0 proofs 0 
+12-18 22:30:26.892 I/ToliTest( 9579): 71 s PLAN round 0 proofs 0 
+12-18 22:30:39.164 I/ToliTest( 9579): 84 s BUILD round 0 proofs 0 
+12-18 22:32:15.381 I/ToliTest( 9579): 180 s PROVE round 0 proofs 0 
+12-18 22:32:17.746 I/ToliTest( 9579): 182 s DONE round 0 proofs 1 
+12-18 22:32:19.129 I/ToliTest( 9579): log 0 s Pinned 
+12-18 22:32:19.130 I/ToliTest( 9579): log 72 s ChecksReady 72052 ms Calculates tax amount for 5% rate | Calculates tax amount for 12% rate | Calculates tax amount for 18% rate | Calculates tax amount for 28% rate
+12-18 22:32:19.130 I/ToliTest( 9579): log 84 s Planned GST Calculator App: [Allows the user to enter a base price., Allows the user to select a GST rate (5%, 12%, 18%, or 28%)., Calculates and displays the GST amount and the total price instantly., Saves the current calculation to local storage.]
+12-18 22:32:19.130 I/ToliTest( 9579): log 180 s Built round 0 lane 0 108295 ms {index.html=1393, style.css=925, app.js=3465} First version
+12-18 22:32:19.130 I/ToliTest( 9579): log 182 s Proved 4/4 [] [] Metrics(loadMs=32, jsHeapKb=null, appPssKb=2720326, slowFrames=13, frames=116, thermalStatus=0, batteryTempC=28.0, widthPx=1080, heightPx=1186, density=2.55)
+12-18 22:32:19.130 I/ToliTest( 9579): log 182 s Done 
+12-18 22:32:19.283 I/ToliTest( 9579): model at the end: LocalStats(loaded=true, backend=cpu, loadMs=669, prefillTps=75.52486049000568, decodeTps=17.262331279580593, peakMemMb=1992)
+12-18 22:32:19.284 I/ToliTest( 9579): network during the job: 1140 bytes sent, 760 received

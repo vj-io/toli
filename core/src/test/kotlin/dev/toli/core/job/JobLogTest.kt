@@ -439,6 +439,42 @@ class JobLogTest {
         assertIs<Next.Prove>(nextStep(v, solo))
     }
 
+    @Test fun `two rounds that fail one check the same way stop the job and name it, other failures go on`() {
+        fun tested(b: AppBundle, got: String) =
+            JobEvent.Proved(Proof(b.hash, "a", "X", listOf(CheckResult("c1", true), CheckResult("c2", false, 0, "“b” is visible", got)), Metrics(1)))
+        fun twoRounds(got: (Int) -> String): JobView {
+            var v = ready.add(built(v0), tested(v0, got(0)))
+            for (round in 1..2) {
+                val b = app("try $round")
+                val race = assertIs<Next.StartRace>(nextStep(v, solo))
+                v = v.add(JobEvent.RaceStarted(round, v.current!!, race.lanes.take(1)), built(b, round, 0), tested(b, got(round)))
+                v = v.add(assertIs<Next.Keep>(nextStep(v, solo)).kept)
+            }
+            return v
+        }
+        val same = twoRounds { "It is hidden" }
+        val stop = assertIs<Next.Stop>(nextStep(same, solo))
+        assertTrue("“two”" in stop.why && "Expected: “b” is visible. Measured: It is hidden." in stop.why, stop.why)
+        assertIs<Next.StartRace>(nextStep(twoRounds { "It is hidden $it" }, solo), "the measured value changes")
+        var idle = ready.add(built(v0), tested(v0, "It is hidden"))
+        for (round in 1..2) idle = idle.add(JobEvent.RaceStarted(round, v0.hash, listOf(Lane(0, "a", "s"))), JobEvent.FixKept(round, v0.hash, -1, "a"))
+        assertIs<Next.StartRace>(nextStep(idle, solo), "rounds in which no fix was tested say nothing")
+        // Each fix also broke c1 the same way and was thrown away: the kept version still passes c1, so only c2 is named.
+        var worse = ready.add(built(v0), tested(v0, "It is hidden"))
+        for (round in 1..2) {
+            val b = app("worse $round")
+            val broke = JobEvent.Proved(Proof(b.hash, "a", "X", listOf(CheckResult("c1", false, 0, "“a” is visible", "It is hidden"), CheckResult("c2", false, 0, "“b” is visible", "It is hidden")), Metrics(1)))
+            worse = worse.add(JobEvent.RaceStarted(round, v0.hash, listOf(Lane(0, "a", "s"))), built(b, round, 0), broke)
+            worse = worse.add(assertIs<Next.Keep>(nextStep(worse, solo)).kept)
+        }
+        assertEquals(v0.hash, worse.current)
+        assertTrue("“two”" in assertIs<Next.Stop>(nextStep(worse, solo)).why)
+        // The person takes the check out: the rest is tested again, and c1 never failed the same way twice.
+        val disputed = same.add(JobEvent.Stopped(stop.why), JobEvent.Disputed("c2", "wrong", "a"))
+        val retested = disputed.add(JobEvent.Proved(Proof(disputed.current!!, "a", "X", listOf(CheckResult("c1", false, 0, "“a” is visible", "It is hidden")), Metrics(1))))
+        assertIs<Next.StartRace>(nextStep(retested, solo), "a removed check stops nothing")
+    }
+
     @Test fun `budget and missing models`() {
         assertIs<Next.Stop>(nextStep(ready, solo, Limits(calls = 2)))
         assertIs<Next.Stop>(nextStep(ready, solo, Limits(), Spent(1, 200_000)))
@@ -450,9 +486,28 @@ class JobLogTest {
         assertEquals(Next.Wait(NO_MODEL), nextStep(code.add(proof(v0, "c1" to false, "c2" to true)), dull))
     }
 
+    @Test fun `a tired Prover writes the checks only when it would not run its own model on the phone`() {
+        val roles = mapOf("a" to listOf(Role.LEAD), "b" to listOf(Role.STAGE, Role.PROVER))
+        fun by(lead: NodeStatus, prover: NodeStatus) = assertIs<Next.WriteChecks>(nextStep(start.add(pinned()), Crew("a", roles, mapOf("a" to lead, "b" to prover)))).by
+        val cloud = status("a")
+        val hot = status("b").copy(brainIsLocal = true, thermal = 3)
+        assertEquals("a", by(cloud, hot), "a hot phone does not run its model for a minute or more: the cloud Lead writes them")
+        assertEquals("a", by(cloud, hot.copy(thermal = 0, batteryPct = 10)), "nor one low on battery")
+        assertEquals("b", by(cloud, hot.copy(thermal = 0)), "a rested one writes them with its own model")
+        assertEquals("b", by(cloud, hot.copy(brain = null, brainIsLocal = false)), "without a model it borrows the Lead's, as before")
+        assertEquals("b", by(cloud.copy(brainIsLocal = true), hot), "under a Lead with a model on its phone too it borrows the Lead's, as before")
+        assertEquals("b", by(cloud, hot.copy(brainIsLocal = false)), "a cloud model does not heat the phone")
+        assertEquals("b", by(status("a", null), hot), "a Lead without a model cannot write them")
+    }
+
     @Test fun `lanes go to the phones that can think, three at most`() {
         assertEquals(listOf("a", "b"), lanes(crew(status("a"), status("b", null)), 1).map { it.node }, "b borrows the Lead's model")
         assertEquals(3, lanes(crew(status("a"), status("b"), status("c"), status("d")), 1).size)
         assertEquals(listOf("b", "b"), lanes(crew(status("a").copy(thermal = 3), status("b")), 1).map { it.node }.let { l -> if (l.size == 1) l + l else l }, "a hot phone rests")
+    }
+
+    @Test fun `a phone that will soon be hot gets no fix lane, unless every phone will`() {
+        assertEquals(listOf("b", "b"), lanes(crew(status("a").copy(headroom = 0.95f), status("b")), 1).map { it.node })
+        assertEquals(setOf("a", "b"), lanes(crew(status("a").copy(headroom = 0.95f), status("b").copy(headroom = 0.95f)), 1).map { it.node }.toSet(), "with every phone tired, all of them work")
     }
 }

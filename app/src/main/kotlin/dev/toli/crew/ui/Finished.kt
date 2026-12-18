@@ -154,9 +154,14 @@ private fun CardFace(job: JobUi, good: Boolean, celebrate: Boolean, shot: suspen
         job.version?.let { stringResource(R.string.version, short(it)) },
         job.endedAt?.takeIf { job.startedAt > 0 }?.let { stringResource(R.string.took, lasted(it - job.startedAt)) },
         job.endedAt?.let { day(it) },
+        job.cost?.let { c -> c.inr?.let { stringResource(R.string.app_cost, rupees(it)) } ?: stringResource(R.string.app_tokens, (c.inTokens + c.outTokens).toString()) },
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.l), verticalArrangement = Arrangement.spacedBy(Space.xs)) { facts.forEach { Say(it, Type.label) } }
 }
+
+/** Rounded to the paisa below 100 rupees, to the rupee above. */
+fun rupees(inr: Double): String = number(if (inr < 100) cents(inr) else Math.round(inr).toDouble())
+fun cents(v: Double): Double = Math.round(v * 100) / 100.0
 
 /** One phone stands beside its facts; several stand in a row, joined by the wire. */
 @Composable
@@ -209,6 +214,9 @@ private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChang
         DeskButton(stringResource(R.string.checks_title), onChecks, wide, icon = R.drawable.ic_check)
         DeskButton(stringResource(R.string.github_title), onGitHub, wide, icon = R.drawable.ic_share)
     }
+    DeskButton(stringResource(R.string.trace_title), { actions.exportSteps(true) }, wide, icon = R.drawable.ic_share)
+    DeskButton(stringResource(R.string.trace_text_button), { actions.exportSteps(false) }, wide, icon = R.drawable.ic_share)
+    job.phone?.let { on -> DeskButton(stringResource(if (on) R.string.bridge_stop else R.string.bridge_start), { actions.allowPhone(job.id, !on) }, wide, icon = if (on) R.drawable.ic_stop else R.drawable.ic_check) }
 }
 
 /** A bug that was caught and fixed. With both pictures, a handle wipes from the broken app to the working one. */

@@ -4,6 +4,7 @@ import dev.toli.core.Hash
 import dev.toli.core.sha256
 import java.io.BufferedInputStream
 import java.io.DataInputStream
+import java.io.IOException
 import java.net.ProtocolException
 import java.net.Socket
 import java.nio.ByteBuffer
@@ -19,7 +20,8 @@ import javax.net.ssl.X509ExtendedTrustManager
 
 /** Largest frame, length field included. It equals the largest TLS record, so one write is one record. */
 internal const val MAX_FRAME = 16_384
-private const val PROTOCOL = 1
+/** The first byte of every hello. Phones whose numbers differ do not link. 2 since Toli 0.2.0, whose log has events 0.1.0 does not know. */
+internal const val PROTOCOL = 2
 private const val MAX_NAME = 40
 
 /** What a frame holds. On the wire: length of the rest (4 bytes), kind (1 byte), body. */
@@ -74,6 +76,15 @@ internal class Wire(val raw: Socket, private val tls: SSLSocket) {
     fun free() { raw.close(); runCatching { tls.close() } }
 }
 
+/** The other phone answered a hello in another version of Toli, or closed instead of answering it. A JOIN that ends so keeps no friend. */
+internal class HelloRefused(why: String = "The other phone runs another version of Toli", cause: Throwable? = null) : IOException(why, cause)
+
+/** Why no path of a join came up, for the screen. A refused hello names the cause, so it stands alone: a later path only hides it. */
+fun whyNotJoined(errors: List<Throwable>): String {
+    val why = (errors.firstOrNull { it is HelloRefused }?.let(::listOf) ?: errors).map { it.message ?: it.javaClass.simpleName }.distinct()
+    return why.mapIndexed { i, s -> if (i < why.lastIndex) s.removeSuffix(".") else s }.joinToString(". ") // one stop between two reasons
+}
+
 /** First frame on every path, from both sides. Tells which session the path belongs to and where each lane stands. */
 internal class Hello(
     val kind: PathKind,
@@ -92,7 +103,7 @@ internal class Hello(
 
     companion object {
         fun from(b: ByteBuffer): Hello {
-            if (b.get().toInt() != PROTOCOL) throw ProtocolException("The other phone runs another version of Toli")
+            if (b.get().toInt() != PROTOCOL) throw HelloRefused()
             val kind = PathKind.entries.getOrNull(b.get().toInt()) ?: throw ProtocolException("Path kind")
             return Hello(kind, b.getLong(), b.getLong(), longArrayOf(b.getLong(), b.getLong()), b.restAsText())
         }

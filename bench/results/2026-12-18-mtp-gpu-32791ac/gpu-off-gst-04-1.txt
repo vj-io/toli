@@ -1,0 +1,23 @@
+ARM gpu-off task gst-04 model E2B gpu yes gpuSpec no run 1 phone OnePlus 10T base 281
+before battery 300 thermal 0 2026-12-18 18:22:35
+speed files before: gemma-4-E2B-2 gemma-4-E4B-tps-2 
+Error in aRequestBecomesAProvenApp(dev.toli.crew.JobTest):
+java.lang.AssertionError: The model on this phone stopped with an error. expected:<DONE> but was:<STOPPED>
+java.lang.AssertionError: The model on this phone stopped with an error. expected:<DONE> but was:<STOPPED>
+Tests run: 1,  Failures: 1
+after battery 333 thermal 2 2026-12-18 18:29:35
+speed files after: gemma-4-E2B-2 gemma-4-E4B-tps-2 
+12-18 18:22:38.726 I/ToliTest(23302): arm gpu-off model gemma-4-E2B forceGpu true gpuSpec false verdict true specMode ON
+12-18 18:22:39.926 I/ToliTest(23302): job fe54c2ee-09c4-4f1d-a672-b7e0fc8b87ab
+12-18 18:22:39.928 I/ToliTest(23302): 0 s CHECKS round 0 proofs 0 
+12-18 18:23:43.858 I/ToliTest(23302): 63 s PLAN round 0 proofs 0 
+12-18 18:23:48.715 I/ToliTest(23302): 68 s BUILD round 0 proofs 0 
+12-18 18:29:27.864 I/ToliTest(23302): 407 s PROVE round 0 proofs 0 
+12-18 18:29:32.394 I/ToliTest(23302): 412 s STOPPED round 0 proofs 0 The model on this phone stopped with an error.
+12-18 18:29:33.840 I/ToliTest(23302): log 0 s Pinned 
+12-18 18:29:33.840 I/ToliTest(23302): log 63 s ChecksReady 63850 ms Calculates tax amount for a 5% rate | Calculates tax amount for a 12% rate | Calculates tax amount for a 18% rate | Calculates tax amount for a 28% rate | Calculates the total amount including tax for a 5% rate
+12-18 18:29:33.840 I/ToliTest(23302): log 68 s Planned GST Calculator App: [The app will allow users to input a price., Users will select a tax rate from 5%, 12%, 18%, or 28%., It will instantly calculate and display the tax amount and the total amount., All data will be saved to and loaded from localStorage.]
+12-18 18:29:33.840 I/ToliTest(23302): log 408 s Built round 0 lane 0 344129 ms {index.html=1607, style.css=15182} First version
+12-18 18:29:33.840 I/ToliTest(23302): log 412 s Stopped The model on this phone stopped with an error.
+12-18 18:29:34.068 I/ToliTest(23302): model at the end: LocalStats(loaded=true, backend=gpu, loadMs=6769, prefillTps=1007.5993628265915, decodeTps=21.758682097165774, peakMemMb=864)
+12-18 18:29:34.069 I/ToliTest(23302): network during the job: 480 bytes sent, 320 received

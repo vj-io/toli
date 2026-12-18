@@ -43,6 +43,7 @@ import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.job.JobEvent
 import dev.toli.crew.R
+import dev.toli.crew.link.Hint
 import kotlinx.coroutines.delay
 
 /** What is open on top of the main screen. */
@@ -56,12 +57,14 @@ val LocalOpening = staticCompositionLocalOf { Opening() }
  * Every screen of Toli. [stage] shows the app being built and is placed at most once at a time.
  * [scanner] is the camera preview for joining. [shot] loads a screenshot by its blob hash, or null when it is missing.
  * [localModelMb] is the size of this phone's model download, when known. [runningStep] is the step of the running check, when the driver reports it.
+ * [hints] are the phone maker's battery settings that Home offers before a long job.
+ * [meter] is this phone's meter, drawn on the screens a job is watched from.
  */
 @Composable
 fun ToliApp(
     state: CrewUiState, actions: CrewActions, stage: @Composable (Modifier) -> Unit,
     shot: suspend (Hash) -> ImageBitmap? = { null }, scanner: @Composable (Modifier) -> Unit = {},
-    localModelMb: Int? = null, runningStep: Int? = null,
+    localModelMb: Int? = null, runningStep: Int? = null, hints: List<Hint> = emptyList(), meter: @Composable (Modifier) -> Unit = {},
 ) = ToliTheme {
     val latest = rememberUpdatedState(state)
     // The code arrives many times a second. Everything except the code itself reads this copy, which stays equal between pieces.
@@ -71,7 +74,7 @@ fun ToliApp(
     val oneStage = remember { movableContentOf<Modifier> { stageNow.value(it) } } // the live page survives a change of screen
     val ring = remember { Ring() }
     Box(Modifier.fillMaxSize().desk().drawWithContent { drawContent(); drawRing(ring) }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
-        Screens(s, writing, actions, ring, oneStage, scanner, shot, localModelMb, runningStep)
+        Screens(s, writing, actions, ring, oneStage, scanner, shot, localModelMb, runningStep, hints, meter)
         s.notice?.let { Notice(it, actions::dismissNotice, Modifier.align(Alignment.BottomCenter).clearOfBar()) }
         // Three navigation buttons stand on plain paper. The gesture line has no such inset, so there the screen runs to the edge.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.tappableElement).background(Ink.paper))
@@ -85,13 +88,16 @@ fun ToliApp(
 @Composable
 private fun Screens(
     s: CrewUiState, writing: () -> String, actions: CrewActions, ring: Ring, stage: @Composable (Modifier) -> Unit, scanner: @Composable (Modifier) -> Unit,
-    shot: suspend (Hash) -> ImageBitmap?, localModelMb: Int?, runningStep: Int?,
+    shot: suspend (Hash) -> ImageBitmap?, localModelMb: Int?, runningStep: Int?, hints: List<Hint>, meter: @Composable (Modifier) -> Unit,
 ) {
     val opening = LocalOpening.current
     var over by rememberSaveable { mutableStateOf(opening.over) }
     val close = { over = Over.NONE }
     val draft = rememberSaveable { mutableStateOf(opening.text) }
     var waiting by rememberSaveable { mutableStateOf(opening.waiting) } // a request was sent while no model was set
+    // A photo read into a request joins the draft once, also when it was read while another screen was open.
+    var photoSeen by rememberSaveable { mutableStateOf(s.photo.n) }
+    LaunchedEffect(s.photo.n) { if (s.photo.n != photoSeen) { photoSeen = s.photo.n; draft.value = "${draft.value} ${s.photo.text}".trim().take(MAX_REQUEST) } }
     var change by rememberSaveable { mutableStateOf("") }
     var tapped by remember { mutableStateOf<NodeId?>(null) }
     val job = s.job
@@ -157,12 +163,12 @@ private fun Screens(
         over == Over.CODE && job != null -> { BackHandler(onBack = close); CodeScreen(job, actions, close) }
         over == Over.CHECKS && job != null -> { BackHandler(onBack = close); ChecksScreen(job, actions, close) }
         over == Over.PAIR -> { BackHandler(onBack = closePair); PairScreen(s.pairing, linked, linking, joiner, scanner, actions, { linking = it }, addPhone, closePair) }
-        job == null -> HomeScreen(crew, s.history, s.voice, draft, ring, actions, build, openModel, { over = Over.RULES }, { over = Over.GITHUB }, openPhone, addPhone)
+        job == null -> HomeScreen(crew, s.history, s.voice, draft, ring, actions, build, openModel, { over = Over.RULES }, { over = Over.GITHUB }, openPhone, addPhone, s.photo, webView = s.webView, hints = hints)
         else -> when (screenFor(s)) {
             Screen.STAGE -> StageScreen(job, crew, stage, leave)
-            Screen.PROVER -> ProverScreen(job, crew, stage, actions, openLog, leave, stop)
+            Screen.PROVER -> ProverScreen(job, crew, stage, actions, openLog, leave, stop, meter)
             Screen.FINISHED -> FinishedScreen(job, crew, stage, name, celebrate, shot, actions, { change = ""; over = Over.CHANGE }, { over = Over.THEME }, { over = Over.VERSIONS }, { over = Over.CODE }, { over = Over.CHECKS }, { over = Over.GITHUB }, openPhone, openModel, openLog)
-            Screen.HOME, Screen.BOARD -> BoardScreen(job, writing, crew, shot, actions, openPhone, openModel, openLog, leave, stop)
+            Screen.HOME, Screen.BOARD -> BoardScreen(job, writing, crew, shot, actions, openPhone, openModel, openLog, leave, stop, meter)
         }
     }
 

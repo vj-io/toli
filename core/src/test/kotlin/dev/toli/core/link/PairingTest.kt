@@ -149,6 +149,20 @@ class PairingTest {
         }
     }
 
+    @Test fun `no reason on the screen doubles a stop`() {
+        assertEquals("Wi-Fi Direct is off. Bela does not answer", whyNotJoined(listOf(IOException("Wi-Fi Direct is off."), IOException("Bela does not answer"))))
+        assertEquals("Bela does not answer. Wi-Fi Direct is off.", whyNotJoined(listOf(IOException("Bela does not answer"), IOException("Wi-Fi Direct is off."))))
+    }
+
+    @Test fun `a refused hello is the only reason on the screen`() {
+        val other = HelloRefused()
+        val silent = HelloRefused("The other phone refused the connection. If it has another version of Toli, install the same version on both phones.")
+        val no = IOException("The other phone said no") // a second path that came after the first took its friend back
+        assertEquals(other.message, whyNotJoined(listOf(other, no)))
+        assertEquals(other.message, whyNotJoined(listOf(no, other)))
+        assertEquals(silent.message, whyNotJoined(listOf(IOException("The other phone did not answer in time"), silent, other)))
+    }
+
     @Test fun `proof and code depend on the token and both certificates`() {
         val (h, j) = newIdentity("h").certHash to newIdentity("j").certHash
         val token = newToken()

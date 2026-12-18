@@ -36,6 +36,14 @@
     <string name="example_fees_full">A fee tracker for my home tuition. I add students with their monthly fee and mark who has paid. Show the total received and the total still pending this month. Keep everything saved.</string>
     <string name="example_water">Remind me to drink water</string>
     <string name="example_water_full">A water reminder. One big button adds a glass. Show how many glasses I have had today and how many are left out of 8. Start again from zero each day.</string>
+    <string name="example_udhaar">Udhaar book for my kirana shop</string>
+    <string name="example_udhaar_full">An udhaar book for my kirana shop. I add a customer with the amount the customer took on credit, and later write what the customer paid back. Show how much each customer still owes and the total of all. Keep everything saved.</string>
+    <string name="example_tuition">Tuition fees and attendance</string>
+    <string name="example_tuition_full">A tuition register. I add students with their monthly fee. Each day I mark who came. Show for each student the days present this month and whether the fee is paid. Keep everything saved.</string>
+    <string name="example_doodh">Daily milk account</string>
+    <string name="example_doodh_full">A milk account. Each day I write how many litres came, with the price per litre. Show the cost of each day and the bill for the month. Keep everything saved.</string>
+    <string name="example_daybook">Day-book of sales and expenses</string>
+    <string name="example_daybook_full">A day-book for my shop. I add each sale and each expense with its amount. Show today\'s total sales, total expenses and what is left. Keep everything saved.</string>
 
     <!-- Voice -->
     <string name="voice_start">Speak your request</string>
@@ -362,6 +370,9 @@
     <string name="version_open">Open</string>
     <string name="version_compare">Compare</string>
     <string name="version_restore">Restore</string>
+    <string name="version_open_named">Open version %1$d</string>
+    <string name="version_compare_named">Compare version %1$d with the one before</string>
+    <string name="version_restore_named">Restore version %1$d</string>
     <string name="compare_same">No line changed since the version before.</string>
     <string name="diff_counts">+%1$d −%2$d</string>
     <string name="diff_more">%1$d more lines not shown</string>
@@ -425,4 +436,67 @@
     <string name="version_commit">GitHub %1$s</string>
     <string name="version_not_sent">Not sent to GitHub</string>
     <string name="version_not_yet">Not on GitHub yet</string>
+
+    <!-- Agent steps: the readable record of a job -->
+    <string name="trace_title">Agent steps</string>
+    <string name="trace_text_button">Agent steps as text</string>
+    <string name="trace_intact">The log\'s hash chain is intact.</string>
+    <string name="trace_broken">The log\'s hash chain is broken at line %1$d.</string>
+    <string name="trace_total">Total time</string>
+    <string name="trace_model_time">Model time, all phones added up</string>
+    <string name="trace_test_time">Phone-test time</string>
+    <string name="trace_rounds">Fix rounds</string>
+    <string name="trace_versions">Versions</string>
+    <string name="trace_proved">Checks proved</string>
+    <string name="trace_proved_of">%1$d of %2$d</string>
+    <string name="trace_lead">Lead</string>
+    <string name="trace_prover">Prover</string>
+    <string name="trace_lane">Fix lane %1$d</string>
+    <string name="trace_person">Person</string>
+
+    <!-- A photo of a register or sketch becomes a request -->
+    <string name="photo_start">Photo of a register or sketch</string>
+    <string name="photo_reading">Reading the photo…</string>
+    <string name="photo_no_model">Reading a photo needs the model on this phone. Download it or choose it first.</string>
+    <string name="photo_nothing">No register or sketch could be read in this photo. Try again with more light.</string>
+    <string name="photo_unreadable">The photo could not be opened. Take it again.</string>
+    <string name="photo_no_camera">This phone has no camera app.</string>
+    <string name="need_camera">Allow the camera to photograph a register or sketch.</string>
+    <string name="photo_busy">Toli is building on this phone. Take the photo when it finishes.</string>
+    <string name="photo_cannot">The model on this phone cannot read photos.</string>
+
+    <!-- iqoo: the first hour on a new phone -->
+    <string name="model_import">Import model file</string>
+    <string name="exit_memory">Android closed Toli during a job because memory ran low. The job is kept and goes on by itself.</string>
+    <string name="exit_limit">Android closed Toli during a job because Toli used more memory than Android allows it. The job is kept and goes on by itself.</string>
+    <string name="exit_crash">Toli stopped by mistake during a job. The job is kept and goes on by itself.</string>
+    <string name="hints_title">Before a long job</string>
+    <string name="hint_vivo">Let Toli use power in the background</string>
+    <string name="hint_vivo_why">Open Battery, then High background power consumption, and switch Toli on. If you see Autostart, switch Toli on there too.</string>
+
+    <!-- Phone meter and why the Lead role moved (builder meter) -->
+    <string name="meter_memory">Memory %1$d\u00A0MB</string>
+    <string name="meter_cpu">Model on the CPU</string>
+    <string name="meter_gpu">Model on the GPU</string>
+    <string name="meter_cloud">Model in the cloud</string>
+    <string name="meter_speed">%1$s tokens a second</string>
+    <string name="lead_hot">%1$s is hot, so %2$s writes the code now.</string>
+    <string name="lead_low">%1$s is low on battery, so %2$s writes the code now.</string>
+
+    <!-- Built apps that ask to remind and vibrate -->
+    <string name="bridge_ask">“%1$s” wants to remind you and vibrate. Allow?</string>
+    <string name="bridge_about">It can set reminders on this phone and make it vibrate, nothing else. Change this any time on the app\'s card in Toli.</string>
+    <string name="bridge_allow">Allow</string>
+    <string name="bridge_channel">Reminders from your apps</string>
+    <string name="bridge_stop">Stop reminders and vibration</string>
+    <string name="bridge_start">Allow reminders and vibration</string>
+
+    <!-- What the cloud costs: spent of the limit, a cheaper second model, and what one app cost -->
+    <string name="spent_so_far">Spent so far: $%1$s of $%2$s, about ₹%3$s.</string>
+    <string name="spent_guessed">Part of it is estimated from tokens, because the service did not report what it cost.</string>
+    <string name="cheap_model">Cheaper model for checks and first versions (optional)</string>
+    <string name="cheap_model_about">Everything else uses the model above. Same address and key. Leave it empty to use one model.</string>
+    <string name="cheap_model_save">Save cheaper model</string>
+    <string name="app_cost">This app cost about ₹%1$s</string>
+    <string name="app_tokens">This app used about %1$s cloud tokens</string>
 </resources>

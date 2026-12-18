@@ -57,8 +57,12 @@ fun StageScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, o
 
 /** The app under test on top, the check in plain words below. */
 @Composable
-fun ProverScreen(job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, actions: CrewActions, onLog: () -> Unit, onLeave: () -> Unit, onStop: () -> Unit) = Column(Modifier.fillMaxSize()) {
+fun ProverScreen(
+    job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, actions: CrewActions, onLog: () -> Unit, onLeave: () -> Unit, onStop: () -> Unit,
+    meter: @Composable (Modifier) -> Unit = {},
+) = Column(Modifier.fillMaxSize()) {
     TopRow(actions::closeJob, label = stringResource(R.string.back), title = job.title.ifEmpty { stringResource(R.string.untitled) }) { Overflow(onLog) }
+    meter(Modifier.padding(horizontal = Space.l))
     BoxWithConstraints(Modifier.weight(1f)) {
         if (maxWidth < 600.dp) Column {
             // The part below has to show a title of two lines with expected and got, also above a bar with three buttons.
