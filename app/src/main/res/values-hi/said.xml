@@ -362,6 +362,8 @@
         <item>GitHub का जवाब बहुत बड़ा था।</item>
         <item>GitHub answered %1$s.</item>
         <item>GitHub ने %1$s जवाब दिया।</item>
+        <item>GitHub could not find it.</item>
+        <item>GitHub को यह नहीं मिला।</item>
         <!-- GitHub mirror -->
         <item>GitHub has changes Toli does not take yet</item>
         <item>GitHub पर ऐसे बदलाव हैं जिन्हें Toli अभी नहीं लेता</item>

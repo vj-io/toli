@@ -6,6 +6,7 @@ import dev.toli.core.crew.LaneState
 import dev.toli.core.crew.PhoneState
 import dev.toli.core.job.JobView
 import dev.toli.core.job.history
+import dev.toli.crew.github.publishable
 import dev.toli.crew.ui.BrainUi
 import dev.toli.crew.ui.CheckRow
 import dev.toli.crew.ui.CrewUiState
@@ -81,6 +82,6 @@ private fun JobView.ui(now: EngineState, replay: Int?, words: LaneWords): JobUi 
         lanes = e.lanes(id).map { LaneUi(it.lane, names[it.lane.node].orEmpty(), words.of(it.state), it.passed, it.of, it.kept) },
         proofs = view.proofs, log = log, why = view.stopped ?: e.waiting[id], startedAt = since, endedAt = view.endedAt?.let { firstEndAfter(view.log, since) ?: it }, replay = step, theme = view.theme,
         history = view.history().map { VersionUi(it.n, it.version, it.note, it.model, it.at, it.passed, it.of, view.versions[it.version]?.files.orEmpty()) }, files = view.bundle?.files.orEmpty(), freshFrom = view.freshFrom, ui = view.ui,
-        repo = view.repo, commits = view.commits,
+        repo = view.repo, commits = view.commits, pageUrl = view.pageUrl, canPublish = publishable(view),
     )
 }

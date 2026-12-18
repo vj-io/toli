@@ -41,6 +41,9 @@ private const val REFUSED = "GitHub refused this token for the repository. It ne
 private const val HEAD_TRIES = 3
 private const val HEAD_RETRY_MS = 2_000L
 private const val LINKED_WAIT_MS = 30_000L
+private const val PAGE_STEP_MS = 10_000L
+/** At 0, 10, ..., 180 s: GitHub gets three minutes to build a page. */
+private const val PAGE_READS = 19
 
 /** The note for a refusal that will not pass by itself: a repository GitHub cannot find, or a token without a permission. */
 private fun noteOf(e: Exception) = when {
@@ -109,6 +112,55 @@ class Linker(
             wait(HEAD_RETRY_MS)
         }
         error("not reached")
+    }
+}
+
+/** What a tap on Publish came to. The address itself reaches the screen as the job's Published entry. */
+sealed interface Publish {
+    data object Done : Publish
+    /** GitHub serves no page from this private repository: making it public needs the person's yes. */
+    data object Private : Publish
+    /** GitHub did not finish building the page within three minutes; a later tap finds it. */
+    data object NotBuilt : Publish
+    /** The job is not one to publish, or was unlinked meanwhile: nothing more was sent. */
+    data object Stopped : Publish
+}
+
+/** A linked job, not published yet, whose newest version is proved and on GitHub: Pages serves main's head, so that is what the page shows. */
+fun publishable(view: JobView): Boolean =
+    view.repo.isNotEmpty() && view.pageUrl.isEmpty() && view.history().lastOrNull()?.let { it.version == view.done && it.n in view.commits } == true
+
+/**
+ * Puts a job's app on GitHub Pages. Pages is asked for on the private repository first (Ruling G5); only when GitHub refuses that and the
+ * person says yes ([makePublic]) is the repository made public. The address is recorded once GitHub has built the page.
+ */
+class Publisher(
+    private val state: StateFlow<EngineState>,
+    private val published: (job: String, url: String) -> Unit,
+    private val wait: suspend (Long) -> Unit = { delay(it) },
+) {
+    suspend fun publish(api: GitHubApi, job: String, makePublic: Boolean = false): Publish {
+        val full = state.value.jobs[job]?.takeIf(::publishable)?.repo ?: return Publish.Stopped
+        if (makePublic) api.setPublic(full)
+        try {
+            api.enablePages(full)
+        } catch (e: GitHubError.Conflict) {
+            // Pages is on already: its page is read below.
+        } catch (e: GitHubError.Invalid) {
+            // ponytail: no refusal for a private repository is recorded (the owner's account allows it); a 422 is taken as one. A 403, a token without the Pages permission, is not.
+            if (makePublic) throw e
+            return Publish.Private
+        }
+        repeat(PAGE_READS) { i ->
+            if (i > 0) wait(PAGE_STEP_MS)
+            if (state.value.jobs[job]?.repo != full) return Publish.Stopped // unlinked: nothing more is sent
+            val page = api.pages(full)
+            if (page.status == "built") {
+                published(job, page.url)
+                return Publish.Done
+            }
+        }
+        return Publish.NotBuilt
     }
 }
 

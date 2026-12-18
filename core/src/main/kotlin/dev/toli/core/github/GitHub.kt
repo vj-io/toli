@@ -71,6 +71,9 @@ interface GitHubApi {
     suspend fun files(full: String, treeSha: String): Map<String, String>
     suspend fun write(full: String, branch: String, parent: String, files: Map<String, String>, message: String, newBranch: Boolean = false): String
     suspend fun status(full: String, sha: String, state: String, description: String)
+    suspend fun setPublic(full: String)
+    suspend fun enablePages(full: String): String
+    suspend fun pages(full: String): Pages
 }
 
 class GitHub(private val token: String, val api: String = "https://api.github.com") : GitHubApi {
@@ -218,12 +221,16 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
         call("POST", "/repos/$full/statuses/$sha", buildJsonObject { put("state", state); put("description", description.take(140).dropLastWhile { it.isHighSurrogate() }); put("context", "toli/proved") })
     }
 
-    /** Turns Pages on for main; a 409 means it already is, so the site is read instead. Returns the site address. */
-    suspend fun enablePages(full: String): String = try {
-        call("POST", "/repos/$full/pages", buildJsonObject { putJsonObject("source") { put("branch", "main"); put("path", "/") } }).let { it.must(it.obj["html_url"]) }
-    } catch (e: GitHubError.Conflict) { pages(full).url }
+    /** Makes the repository public. A PATCH sent as POST, which GitHub took for the ref update; for this call that is not recorded yet. */
+    override suspend fun setPublic(full: String) {
+        call("POST", "/repos/$full", buildJsonObject { put("private", false) })
+    }
 
-    suspend fun pages(full: String): Pages {
+    /** Turns Pages on for main and returns the site address. Pages that is on already is [GitHubError.Conflict] (409): read it with [pages]. */
+    override suspend fun enablePages(full: String): String =
+        call("POST", "/repos/$full/pages", buildJsonObject { putJsonObject("source") { put("branch", "main"); put("path", "/") } }).let { it.must(it.obj["html_url"]) }
+
+    override suspend fun pages(full: String): Pages {
         val r = call("GET", "/repos/$full/pages")
         return Pages(r.must(r.obj["html_url"]), (r.obj["status"] as? JsonPrimitive)?.contentOrNull)
     }

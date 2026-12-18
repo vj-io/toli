@@ -36,6 +36,8 @@ import dev.toli.core.store.FileLogStore
 import dev.toli.crew.github.GitHubStore
 import dev.toli.crew.github.GitHubSync
 import dev.toli.crew.github.Linker
+import dev.toli.crew.github.Publish
+import dev.toli.crew.github.Publisher
 import dev.toli.crew.link.Connector
 import dev.toli.crew.link.LinkFailed
 import dev.toli.crew.link.LinkService
@@ -122,6 +124,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private fun client(): GitHub? = api ?: github.token().takeIf { it.isNotEmpty() }?.let(::GitHub)?.also { api = it }
     private val sync = GitHubSync(engine.state, engine::pushed, ::client, foreground)
     private val linker = Linker(engine.state, engine::link)
+    private val publisher = Publisher(engine.state, engine::published)
     private var syncing: Job? = null
     private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules, github = GitHubUi(login = github.login(), deviceFlow = BuildConfig.GITHUB_CLIENT_ID.isNotEmpty())))
     private val words = Words(app)
@@ -280,6 +283,37 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     }
 
     override fun unlinkGitHub() = onJob(engine::unlink)
+
+    /** Called after the person's yes. A private repository GitHub serves no page from is made public only after a second yes (Ruling G5). */
+    override fun publishGitHub() = onJob { publish(it, makePublic = false) }
+
+    override fun answerGitHubPublic(yes: Boolean) {
+        val id = local.value.github.askPublic
+        githubUi { it.copy(askPublic = "") }
+        if (yes && id.isNotEmpty()) publish(id, makePublic = true)
+    }
+
+    /** A tap while GitHub answers does nothing. The address shows once the Lead appends the Published. */
+    private fun publish(id: String, makePublic: Boolean) {
+        if (local.value.github.waiting) return
+        githubUi { it.copy(waiting = true, problem = "") }
+        scope.launch {
+            try {
+                val client = withContext(Dispatchers.IO) { client() } ?: return@launch
+                when (publisher.publish(client, id, makePublic)) {
+                    Publish.Private -> githubUi { it.copy(askPublic = id) }
+                    Publish.NotBuilt -> notice(app.getString(R.string.github_page_building))
+                    Publish.Done, Publish.Stopped -> Unit
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) { // GitHub's own words are not shown, as in githubWords
+                notice(app.getString(R.string.github_publish_failed, app.resources.said(if (e is GitHubError) githubWords(e) else "GitHub's answer was not understood.")))
+            } finally {
+                githubUi { it.copy(waiting = false) }
+            }
+        }
+    }
 
     private fun onJob(act: (String) -> Unit) { local.value.open?.let { local.update { l -> l.copy(replay = null) }; act(it) } }
     private fun languageOf(text: String) = if (isDevanagari(text)) "hi" else "en"
