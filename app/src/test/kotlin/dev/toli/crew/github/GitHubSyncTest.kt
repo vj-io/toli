@@ -839,6 +839,28 @@ class GitHubSyncTest {
         assertEquals("never pending again", listOf("$sha pending $PENDING", "$sha error $UNTESTED"), statusesOf(sha))
     }
 
+    @Test(timeout = 20_000) fun aLaptopRowWhoseRunANewRequestReplacedGetsItsErrorStatusWhenThatRunEnds() {
+        val crew = Crew(five(repo.root))
+        lateinit var sha: String
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            sha = laptop(crew)
+            time.pass(60_000)
+            assertEquals(listOf("$sha pending $PENDING"), statusesOf(sha))
+            // A new request while the crew tests the laptop's commit (CrewEngine.change): the crew writes new code, tests it and finishes.
+            crew.add(JobEvent.Pinned("make it count down", sha256("make it count down")))
+            crew.add(JobEvent.ChecksReady("a", (1..4).map { UiId("a$it", "button", "go") }, checks, "m", 1))
+            crew.add(JobEvent.Built(apps[5].hash, apps[5], "a", "count down", "m1", 1))
+            crew.add(proved(apps[5]))
+            crew.add(JobEvent.Done(apps[5].hash))
+            time.pass(5 * 60_000)
+            job.cancel()
+        }
+        assertEquals(sha, crew.view.commits[6])
+        assertEquals("no Stopped, and never a proof of its own", listOf("$sha pending $PENDING", "$sha error $UNTESTED"), statusesOf(sha))
+    }
+
     @Test(timeout = 20_000) fun aLaptopCommitOnAJobStoppedBeforeItIsPendingWhileTheCrewTestsIt() {
         val crew = Crew(five(repo.root, done = false))
         lateinit var sha: String

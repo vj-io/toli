@@ -365,8 +365,8 @@ class GitHubSync(
             val proofs = if (row.from.isEmpty()) view.proofs else after.mapNotNull { (it.event as? JobEvent.Proved)?.proof }
             val proof = proofs.lastOrNull { it.version == row.version }
             if (proof == null) {
-                // Without its own proof its run can only have ended with a Stopped (a Done needs a proof after the Edited), and then it is never pending again.
-                val ended = after.any { it.event is JobEvent.Stopped }
+                // Its run has ended at a Stopped, or at a Done of a newer request's code; then it is never pending again.
+                val ended = after.any { it.event is JobEvent.Done || it.event is JobEvent.Stopped }
                 if (row.from == commit && !(if (ended) once(commit, "error", UNTESTED) else once(commit, "pending", PENDING))) return
                 continue
             }
