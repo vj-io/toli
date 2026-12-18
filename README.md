@@ -46,6 +46,17 @@ Requests can be typed or spoken, in English or Hindi.
 2. Type or say what you need and tap "Build it". The first time, choose a model: the one on the phone (one download) or a cloud model with an `https://` address and a key.
 3. When the job is done, drag the slider through it, or tap "Test again": your phone runs every check again, without a model.
 4. To add a phone, tap "Add a phone" on the first one and scan its code with the other.
+5. To change how the finished app looks, edit its code, or edit its checks, use the buttons on the job's card (next section). To give every build the same instructions, tap "House rules" on the home screen.
+
+## Make the app yours
+
+Open a job that has an app, finished or stopped. Its card has the buttons "Change something" (describe a change in words), "Theme", "Versions", "Code" and "Checks", one under the other. The last four are the screens below.
+
+- **Theme.** Choose a colour (teal, blue, violet, rose, orange or green), Light, Dark or Auto, Large text, and Square corners. The app shows the new look the next time it opens, on every phone in the crew, without being built again. Every app also gets a built-in stylesheet, `toli.css`, so the model writes less CSS of its own. Exports carry the theme.
+- **Code.** One tab per file of the app, with colouring and Copy. "Edit" turns a tab into a text field with a row of symbols above the keyboard. "Save" makes your change a new version, and the crew tests it with real touches like any other. If it fails a check, the job stops and says so: change it again, or tap "Try again" to let the crew fix it. "Export zip" shares the app and its checks as one file.
+- **Versions.** Every version of the app, with how many checks it passed. "Compare" shows the lines added and removed since the version before. "Restore" makes an earlier version current again, and the crew tests it again.
+- **Checks.** Every check in plain words. "Remove" takes one out, except the last one: a job always keeps at least one check. "Add a check" takes a sentence, sends it as the change "Check that ...", and the testing phone writes the new checks for it. "Edit as JSON" shows the checks as text; "Save" tests the result against the rules of the checks (at most 40 checks, 100 element names and 40 steps in a check, and 128,000 characters) and says why if it refuses (every unusable check is named).
+- **House rules.** Up to 400 characters, kept on the phone, sent with every build, change and retry, for example "All labels in Hindi". They go to the model that writes the app and never to the one that writes the checks.
 
 ## Build it
 
@@ -70,6 +81,7 @@ To try the release build on a phone that already has Toli, build it as `dev.toli
 | [docs/bench/model.md](docs/bench/model.md) | Speed and memory of the models that run on the phone |
 | [bench/README.md](bench/README.md) | 20 app requests, the rules of the benchmark and its results |
 | [bench/results/2026-12-18-codex-oneplus-40b651b](bench/results/2026-12-18-codex-oneplus-40b651b/README.md) | First scored run: 15 of 16 requests finished on a OnePlus 10T with a cloud model, every check read afterwards |
+| [docs/bench/style.md](docs/bench/style.md) | The built-in stylesheet: with it, the first build took 0.51 to 0.52 times as long in three paired runs and `style.css` was 91 to 94 percent shorter. One run per request and arm, cloud model `codex`, so the speed is not a promise; one of the six runs stopped because its checks were wrong |
 | [docs/bench/film-runs.md](docs/bench/film-runs.md) | The five runs in the Round 2 film, with times, including one whole job on the phone's own model in 334 s. One scene is staged and marked as such |
 
 ## Known limits
@@ -78,6 +90,10 @@ To try the release build on a phone that already has Toli, build it as `dev.toli
 - After a takeover the new lead stays lead for later jobs, even when the phone that left comes back with a stronger on-phone model. Leaving the crew and pairing again resets the roles.
 - Checks mostly type, choose and read the screen. They seldom press a button such as "Calculate", so that path is tested less.
 - A phone whose Toli was stopped for more than 15 minutes does not rejoin its crew when it starts again: pair the phones again with a new code. Within 15 minutes it rejoins by itself, as in the takeover run of the film.
+- A wrong check stops the crew, not the app. In [docs/bench/style.md](docs/bench/style.md) one job stopped because two of its checks expected the wrong numbers. The Checks screen is the way out: remove or edit them.
+- A person cannot remove the last check. A new request can still replace all of them.
+- House rules are a request to the model, not a guarantee. "All labels in Hindi" was followed in the one run we made of it; Hindi output quality is not claimed.
+- Every phone in a crew needs the same version of Toli. A phone with an older version is refused when it tries to join. The screen does not say why, so update every phone before linking them.
 - The release build accepts only `https://` model addresses. A model served on the same computer over plain `http://` works only in the debug build.
 
 ## Repository

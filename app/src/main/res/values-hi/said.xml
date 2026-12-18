@@ -53,6 +53,50 @@
         <item>पहले सब साबित हुआ था, पर सबसे नए टेस्ट में नहीं।</item>
         <item>No phone here has a model. Add one, or bring a phone that has one.</item>
         <item>यहाँ किसी फ़ोन पर मॉडल नहीं है। मॉडल चुनें, या ऐसा फ़ोन जोड़ें जिस पर मॉडल हो।</item>
+        <item>Your change did not pass every check. Change it again, or tap Try again to let the crew fix it.</item>
+        <item>आपका बदलाव सारी जाँचों में पास नहीं हुआ। उसे फिर बदलिए, या "फिर कोशिश करें" दबाइए ताकि क्रू उसे ठीक करे।</item>
+        <item>Wait until the crew has finished, then change the code.</item>
+        <item>क्रू का काम पूरा होने तक रुकिए, फिर कोड बदलिए।</item>
+        <item>The crew did not take your change, because the app moved on or could not be reached. Open the code again and save it once more.</item>
+        <item>क्रू ने आपका बदलाव नहीं लिया, क्योंकि ऐप आगे बढ़ चुका था या क्रू तक पहुँचा नहीं जा सका। कोड फिर खोलिए और दोबारा सेव कीजिए।</item>
+        <item>an edit needs a finished app</item>
+        <item>बदलाव के लिए ऐप पूरा बना होना चाहिए</item>
+        <item>This is not JSON: %1$s</item>
+        <item>यह JSON नहीं है: %1$s</item>
+        <item>By hand</item>
+        <item>हाथ से</item>
+        <item>Check \'%1$s\' is number %2$s, and 40 checks are the most.</item>
+        <item>जाँच \'%1$s\' नंबर %2$s है, और ज़्यादा से ज़्यादा 40 जाँचें हो सकती हैं।</item>
+        <item>There are %1$s ui ids, and 100 are the most.</item>
+        <item>%1$s ui आईडी हैं, और ज़्यादा से ज़्यादा 100 हो सकती हैं।</item>
+        <item>Check \'%1$s\' has %2$s steps, and 40 steps are the most.</item>
+        <item>जाँच \'%1$s\' में %2$s कदम हैं, और ज़्यादा से ज़्यादा 40 कदम हो सकते हैं।</item>
+        <item>Wait until the crew has finished, then change the checks.</item>
+        <item>क्रू का काम पूरा होने तक रुकिए, फिर जाँचें बदलिए।</item>
+        <item>The crew did not take your new checks, because the app moved on or could not be reached. Open the checks again and save them once more.</item>
+        <item>क्रू ने आपकी नई जाँचें नहीं लीं, क्योंकि ऐप आगे बढ़ चुका था या क्रू तक पहुँचा नहीं जा सका। जाँचें फिर खोलिए और दोबारा सेव कीजिए।</item>
+        <item>The reply is not a JSON object.</item>
+        <item>जवाब JSON ऑब्जेक्ट नहीं है।</item>
+        <item>Check %1$s is not an object.</item>
+        <item>जाँच %1$s कोई ऑब्जेक्ट नहीं है।</item>
+        <item>Check %1$s, step %2$s: %3$s</item>
+        <item>जाँच %1$s, कदम %2$s: %3$s</item>
+        <item>not an object</item>
+        <item>ऑब्जेक्ट नहीं है</item>
+        <item>unknown step %1$s</item>
+        <item>अनजान कदम %1$s</item>
+        <item>%1$s has no target</item>
+        <item>%1$s में लक्ष्य नहीं है</item>
+        <item>%1$s for \"%2$s\" has no usable value</item>
+        <item>\"%2$s\" के लिए %1$s में काम का मान नहीं है</item>
+        <item>Check %1$s was dropped: one of its actions is not usable.</item>
+        <item>जाँच %1$s हटा दी गई: उसका एक कदम काम का नहीं है।</item>
+        <item>Check %1$s has no expectation.</item>
+        <item>जाँच %1$s में कोई अपेक्षा नहीं है।</item>
+        <item>There are no checks.</item>
+        <item>कोई जाँच नहीं है।</item>
+        <item>Check \'%1$s\': step %2$s uses \'%3$s\', which is not in ui</item>
+        <item>जाँच \'%1$s\': कदम %2$s \'%3$s\' इस्तेमाल करता है, जो ui में नहीं है</item>
         <item>The limit for model use on one request was reached.</item>
         <item>एक माँग पर मॉडल जितना चल सकता है, उतना चल चुका।</item>
         <item>Every check was removed, so nothing can prove this app.</item>
@@ -73,6 +117,16 @@
         <item>एक फ़ाइल का नाम ठीक नहीं है</item>
         <item>the app is larger than %1$s KB</item>
         <item>ऐप %1$s KB से बड़ा है</item>
+
+        <!-- The note beside a version -->
+        <item>First version</item>
+        <item>पहला वर्शन</item>
+        <item>Changed as asked</item>
+        <item>माँग के अनुसार बदला</item>
+        <item>Repaired an error at the start</item>
+        <item>शुरू की एक गड़बड़ी ठीक की</item>
+        <item>Repaired an error at the start.</item>
+        <item>शुरू की एक गड़बड़ी ठीक की।</item>
 
         <!-- How a phone tries to fix an app -->
         <item>Make the smallest change that fixes the cause. Touch nothing else.</item>
@@ -285,5 +339,15 @@
         <item>सुधार के %1$s राउंड के बाद भी सारी जाँचें पास नहीं हुईं।</item>
         <item>%1$s does not answer</item>
         <item>%1$s जवाब नहीं दे रहा</item>
+        <item>This text is over 128,000 characters, and that is the most the crew can take.</item>
+        <item>यह पाठ 128,000 अक्षरों से लंबा है, और क्रू इससे ज़्यादा नहीं ले सकता।</item>
+        <item>Removed by you.</item>
+        <item>आपने हटाई।</item>
+        <item>The app must keep at least one check, so the last one cannot be removed.</item>
+        <item>ऐप के पास कम से कम एक जाँच रहनी चाहिए, इसलिए आख़िरी जाँच हटाई नहीं जा सकती।</item>
+        <item>Tap Try again so the crew finishes your last request, then change the code.</item>
+        <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर कोड बदलिए।</item>
+        <item>Tap Try again so the crew finishes your last request, then change the checks.</item>
+        <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर जाँचें बदलिए।</item>
     </string-array>
 </resources>

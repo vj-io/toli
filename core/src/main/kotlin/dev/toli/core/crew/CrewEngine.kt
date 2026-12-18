@@ -7,6 +7,7 @@ import dev.toli.core.agent.AgentFailure
 import dev.toli.core.agent.Prompts
 import dev.toli.core.agent.ReplyReader
 import dev.toli.core.agent.expects
+import dev.toli.core.agent.keepIds
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
@@ -19,6 +20,7 @@ import dev.toli.core.job.LogStore
 import dev.toli.core.job.MAX_BUNDLE_BYTES
 import dev.toli.core.job.MAX_CHECKS
 import dev.toli.core.job.MAX_REQUEST
+import dev.toli.core.job.MAX_RULES
 import dev.toli.core.job.MAX_TERM
 import dev.toli.core.job.NO_MODEL
 import dev.toli.core.job.NO_SCREEN
@@ -27,11 +29,18 @@ import dev.toli.core.job.Proof
 import dev.toli.core.job.Race
 import dev.toli.core.job.Spent
 import dev.toli.core.job.Step
+import dev.toli.core.job.Theme
 import dev.toli.core.job.UiId
 import dev.toli.core.job.bestOf
 import dev.toli.core.job.extend
 import dev.toli.core.job.genesis
 import dev.toli.core.job.nextStep
+import dev.toli.core.job.CHECKS_NOT_TAKEN
+import dev.toli.core.job.CHECKS_WHILE_RUNNING
+import dev.toli.core.job.LAST_CHECK
+import dev.toli.core.job.EDIT_NOT_TAKEN
+import dev.toli.core.job.EDIT_WHILE_RUNNING
+import dev.toli.core.job.styled
 import dev.toli.core.job.problem
 import dev.toli.core.job.refuses
 import dev.toli.core.job.tokensIn
@@ -176,16 +185,16 @@ class CrewEngine(
     }
 
     /** Pins a request and returns the job's id. The job shows up in [state] once the Lead has it. */
-    fun ask(request: String, lang: String): String = UUID.randomUUID().toString().also { propose(it, pin(request, lang)) }
+    fun ask(request: String, lang: String, rules: String = ""): String = UUID.randomUUID().toString().also { propose(it, pin(request, lang, rules)) }
 
     /** Changes a finished, stopped or running app. Its checks stay unless the new request contradicts them. */
-    fun change(job: String, request: String) { scope.launch { views[job]?.let { want(job, pin(request, it.lang)) } } }
+    fun change(job: String, request: String, rules: String = "") { scope.launch { views[job]?.let { want(job, pin(request, it.lang, rules)) } } }
 
-    /** Goes on with a stopped job: the same checks and code, new rounds, new budget. */
-    fun retry(job: String) {
+    /** Goes on with a stopped job: the same checks and code, new rounds, new budget. [rules] are the house rules as they are now; without them the job's own stay. */
+    fun retry(job: String, rules: String? = null) {
         scope.launch {
             if (paused.remove(job) != null) wake.trySend(Unit)
-            views[job]?.takeIf { it.stopped != null }?.let { want(job, it.requests.last()) }
+            views[job]?.takeIf { it.stopped != null }?.let { want(job, it.requests.last().copy(rules = bound(rules ?: it.rules))) }
         }
     }
 
@@ -193,6 +202,32 @@ class CrewEngine(
 
     /** Takes a check out of the job. The log keeps who said so and why. */
     fun dispute(job: String, checkId: String, reason: String) = propose(job, JobEvent.Disputed(checkId, reason.take(500), self))
+
+    /** Asks for another look. It never interrupts or restarts work; the phone showing the app changes at once. */
+    fun style(job: String, theme: Theme) = propose(job, JobEvent.Styled(theme.safe(), self))
+
+    /** Makes [bundle] the current version of a finished app, for a hand edit or a restore. The crew tests it and leaves it as it is. The current version changes nothing. */
+    fun edit(job: String, bundle: AppBundle, note: String) = change(job) { if (it.current == bundle.hash) null else JobEvent.Edited(bundle.hash, bundle, self, note.take(500)) }
+
+    /** Replaces the checks of a finished app by hand. Checks that did not change keep their ids. The crew tests the app against them and fixes it where it fails. The same checks change nothing. */
+    fun setChecks(job: String, ui: List<UiId>, checks: List<Check>) = change(job) { v ->
+        val kept = keepIds(v.checks, checks, v.highestId)
+        if (v.ui == ui && v.checks == kept && v.disputed.isEmpty()) null else JobEvent.ChecksSet(self, ui, kept, "By hand")
+    }
+
+    /** A wish is final against the version it was made from: while the job runs, nothing is sent and this phone shows why. */
+    private fun change(job: String, wish: (JobView) -> JobEvent?) {
+        scope.launch {
+            val view = views[job] ?: return@launch
+            val event = wish(view) ?: return@launch
+            if (!view.mayChange(event)) { unstored[job] = "This could not be saved: ${whileRunning(event)}"; publish(); return@launch }
+            want(job, event)
+        }
+    }
+
+    private fun JobView.mayChange(event: JobEvent) = if (event is JobEvent.ChecksSet) checksChangeable else changeable
+    private fun whileRunning(event: JobEvent) = if (event is JobEvent.ChecksSet) CHECKS_WHILE_RUNNING else EDIT_WHILE_RUNNING
+    private fun notTaken(event: JobEvent) = if (event is JobEvent.ChecksSet) CHECKS_NOT_TAKEN else EDIT_NOT_TAKEN
 
     /** The job as it was after its first [step] log entries, for dragging back through it. */
     fun viewAt(job: String, step: Int): JobView? = state.value.jobs[job]?.let { it.log.take(step.coerceAtLeast(0)).fold(JobView(job)) { v, e -> v + e } }
@@ -218,10 +253,12 @@ class CrewEngine(
         }
     }
 
-    private fun pin(request: String, lang: String): JobEvent.Pinned {
+    private fun bound(rules: String) = rules.trim().take(MAX_RULES)
+
+    private fun pin(request: String, lang: String, rules: String = ""): JobEvent.Pinned {
         val text = request.trim().take(MAX_REQUEST)
         require(text.isNotEmpty()) { "The request is empty" }
-        return JobEvent.Pinned(text, sha256(text), lang.take(35))
+        return JobEvent.Pinned(text, sha256(text), lang.take(35), bound(rules))
     }
 
     private fun propose(job: String, event: JobEvent) { scope.launch { want(job, event) } }
@@ -231,6 +268,7 @@ class CrewEngine(
      * `prev` is the last entry this phone knows, empty for a new job. A wish for `Done` asks for a new test run; it is never appended as it is.
      */
     private fun want(job: String, event: JobEvent) {
+        if (unstored.remove(job) != null) publish() // A new wish replaces the old refusal.
         val wish = LogEntry(job, -1, term, clock(), self, views[job]?.log?.last()?.hash.orEmpty(), event)
         if (lead == self) return grant(self, wish)
         if (event !is JobEvent.Stopped || views[job]?.over != true) pending += wish // Stopping a new test run leaves no trace in the log, so it is said once.
@@ -250,10 +288,26 @@ class CrewEngine(
             is JobEvent.Done -> { if (view?.over == true && event.version == view.current) again += wish.job; wake.trySend(Unit); return }
             is JobEvent.Stopped -> if (again.remove(wish.job)) return interrupt(wish.job)
             is JobEvent.Pinned -> if (views.values.all { it.over }) raise(term + 1) // Work in progress outranks an idle phone that joins later.
-            is JobEvent.Disputed -> {}
+            is JobEvent.Disputed -> if (view != null && view.live.none { it.id != event.checkId }) { // The app is always tested against something: a person cannot take out the last check, however many taps or phones ask at once.
+                if (from == self) { unstored[wish.job] = "This could not be saved: $LAST_CHECK"; publish() }
+                return
+            }
+            is JobEvent.Edited, is JobEvent.ChecksSet -> {
+                if (event is JobEvent.Edited && event.version == view?.current || event is JobEvent.ChecksSet && event.ui == view?.ui && event.checks == view?.checks && view.disputed.isEmpty()) return // Nothing changes.
+                // The sender saw an older version. A `prev` we do not hold counts as moved.
+                val moved = view != null && (wish.prev.isNotEmpty() && view.log.none { it.hash == wish.prev } ||
+                    (if (wish.prev.isEmpty()) view.log.drop(1) else view.log.dropWhile { it.hash != wish.prev }.drop(1))
+                        .any { it.event is JobEvent.Built || it.event is JobEvent.Edited || it.event is JobEvent.ChecksSet || it.event is JobEvent.Pinned || event is JobEvent.ChecksSet && it.event is JobEvent.Disputed })
+                if (view == null || !view.mayChange(event) || moved) {
+                    if (from == self) { unstored[wish.job] = "This could not be saved: ${if (moved) notTaken(event) else whileRunning(event)}"; publish() }
+                    return
+                }
+            }
+            is JobEvent.Styled -> {} // Only the stage is shown again; no work is interrupted.
             else -> return
         }
-        if (attempt { append(wish.job, event, wish.at) }.onFailure { if (it !is Refused) { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() } }.isFailure) return
+        if (attempt { append(wish.job, event, wish.at) }.onFailure { if (it !is Refused && from == self) { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() } }.isFailure) return
+        if (event is JobEvent.Styled) return views.getValue(wish.job).current?.let { present(wish.job, it) } ?: Unit
         paused -= wish.job
         if (event is JobEvent.Disputed && views.getValue(wish.job).done != null) again += wish.job // The finished app is tested on what is left.
         interrupt(wish.job)
@@ -268,12 +322,18 @@ class CrewEngine(
                 is JobEvent.Stopped -> it is JobEvent.Stopped || it is JobEvent.Done || it is JobEvent.Pinned
                 is JobEvent.Pinned -> it is JobEvent.Pinned && it.hash == w.hash
                 is JobEvent.Disputed -> it is JobEvent.Disputed && it.checkId == w.checkId
+                is JobEvent.Edited -> it is JobEvent.Edited && it.version == w.version
+                is JobEvent.ChecksSet -> it is JobEvent.ChecksSet && it.ui == w.ui && it.checks == w.checks
                 else -> false
             }
         }
     }
 
     private fun remind() {
+        pending.filter { (it.event is JobEvent.Edited || it.event is JobEvent.ChecksSet) && clock() - it.at > WISH_MS }.also { lost ->
+            lost.forEach { unstored[it.job] = "This could not be saved: ${notTaken(it.event)}" }
+            if (lost.isNotEmpty()) publish()
+        }
         pending.removeAll { it.event !is JobEvent.Pinned && clock() - it.at > WISH_MS }
         pending.forEach { post(lead, CrewMsg.Log(listOf(it))) }
     }
@@ -318,9 +378,8 @@ class CrewEngine(
         }
         views[job] = view + entry
         if (event is JobEvent.Proved) partial -= event.proof.version
-        tries -= job
+        if (event !is JobEvent.Styled) { tries -= job; shunned.clear() } // A theme tap is no progress and no reason to forget past failures.
         unstored -= job
-        shunned.clear()
         sessions().forEach { sendLog(it, listOf(entry)) }
         publish()
     }
@@ -364,6 +423,7 @@ class CrewEngine(
             throw e
         }
         views[job] = view
+        unstored -= job // Only the Lead appends, so on the other phones a refusal goes when the job moves on.
         pending.removeAll { it.job == job && granted(it, view) }
         fresh.forEach { (it.event as? JobEvent.Proved)?.let { p -> partial -= p.proof.version } }
         publish()
@@ -384,7 +444,7 @@ class CrewEngine(
         var part = ArrayList<LogEntry>()
         var size = 0
         for (e in entries) {
-            val more = (e.event as? JobEvent.Built)?.bundle?.files?.values?.sumOf { it.length } ?: 10_000
+            val more = ((e.event as? JobEvent.Built)?.bundle ?: (e.event as? JobEvent.Edited)?.bundle)?.files?.values?.sumOf { it.length } ?: 10_000
             if (part.isNotEmpty() && size + more > MAX_PART) { post(to, CrewMsg.Log(part)); part = ArrayList(); size = 0 }
             part += e
             size += more
@@ -638,7 +698,7 @@ class CrewEngine(
         // Old checks are taken from our own log, new ones only when they are complete.
         val ui = (view.ui + reply.ui).distinctBy { it.id }
         val kept = view.live.filter { old -> reply.checks.any { it.id == old.id } }
-        var number = view.log.mapNotNull { it.event as? JobEvent.ChecksReady }.flatMap { it.checks }.maxOfOrNull { it.id.drop(1).toIntOrNull() ?: 0 } ?: 0
+        var number = view.highestId
         val fresh = reply.checks.filter { c -> view.checks.none { it.id == c.id } && usable(c, ui) }.map { it.copy(id = "c${++number}", source = "request") }
         if (fresh.isEmpty()) throw WorkerFailed(by, "The checks cannot be used.")
         val count = kept.size + fresh.size
@@ -663,12 +723,12 @@ class CrewEngine(
             planned = true
             append(view.id, JobEvent.Planned(title.ifBlank { view.title.ifBlank { view.request.take(40) } }, steps, model.name, clock() - from))
         }
-        val draft = agent(model, view.id).build(view.requests.map { it.request }, view.lang, view.ui, base) { reply ->
+        val draft = agent(model, view.id).build(view.requests.map { it.request }, view.lang, view.ui, base, view.rules) { reply ->
             if (reply.file != null) plan(reply.title, reply.plan.toList())
             if (base == null && reply.files.size > shown && "index.html" in reply.files) {
                 shown = reply.files.size
                 val half = AppBundle(reply.files.toMap())
-                if (half.problem() == null) present(CrewMsg.Show(view.id, half.hash, half, partial = true))
+                if (half.problem() == null) present(CrewMsg.Show(view.id, half.hash, half, partial = true, theme = view.theme))
             }
             writing(view.id, reply)
         }
@@ -696,14 +756,14 @@ class CrewEngine(
         val model = myModel() ?: return false
         val from = clock()
         val draft = try {
-            agent(model, view.id).fix(view.requests.map { it.request }, view.lang, view.ui, view.versions.getValue(version), emptyList(), errors, Prompts.REPAIR_STRATEGY) { writing(view.id, it) }
+            agent(model, view.id).fix(view.requests.map { it.request }, view.lang, view.ui, view.versions.getValue(version), emptyList(), errors, Prompts.REPAIR_STRATEGY, view.rules) { writing(view.id, it) }
         } catch (_: AgentFailure) { return false }
         append(view.id, JobEvent.Built(draft.bundle.hash, draft.bundle, self, "Repaired an error at the start. ${draft.note}".trim(), model.name, clock() - from))
         return true
     }
 
     private suspend fun proof(node: NodeId, view: JobView, version: Hash, checks: List<Check>): Proof {
-        val ask = CrewMsg.Prove(newId(), view.id, version, views.getValue(view.id).versions.getValue(version), checks)
+        val ask = CrewMsg.Prove(newId(), view.id, version, views.getValue(view.id).versions.getValue(version), checks, views.getValue(view.id).theme)
         val (reply, shot) = testing(version, node, checks) { call(node, ask, PROVE_MS) }
         if ((reply as? CrewMsg.ProofMade)?.error == NoScreen.WORDS) throw NoScreen(node)
         val proof = (reply as? CrewMsg.ProofMade)?.proof ?: throw WorkerFailed(node, (reply as? CrewMsg.ProofMade)?.error ?: "no proof")
@@ -749,7 +809,7 @@ class CrewEngine(
             val failed = before.results.filter { r -> !r.pass && view.live.any { it.id == r.checkId } }
             val ask = CrewMsg.TryFix(
                 newId(), view.id, race.round, lane.lane, lane.strategy, view.requests.joinToString("\n\nThen: ") { it.request }, view.ui,
-                view.versions.getValue(race.from), before.copy(results = failed), view.live.filter { c -> failed.any { it.checkId == c.id } },
+                view.versions.getValue(race.from), before.copy(results = failed), view.live.filter { c -> failed.any { it.checkId == c.id } }, view.rules,
             )
             val reply = call(node, ask, THINK_MS).first as? CrewMsg.FixTried
             val bundle = reply?.bundle ?: throw WorkerFailed(node, reply?.error ?: "no fix")
@@ -769,12 +829,12 @@ class CrewEngine(
         present(job, kept.version)
     }
 
-    private fun present(job: String, version: Hash) = present(CrewMsg.Show(job, version, views.getValue(job).versions.getValue(version)))
+    private fun present(job: String, version: Hash) = views.getValue(job).let { present(CrewMsg.Show(job, version, it.versions.getValue(version), theme = it.theme)) }
     private fun present(m: CrewMsg.Show) { crew().holder(Role.STAGE).let { if (it == self) show(m) else post(it, m) } }
 
     // ---- Model use ----
 
-    private fun budget(view: JobView) = "${view.id} ${view.log.indexOfLast { it.event is JobEvent.Pinned }}"
+    private fun budget(view: JobView) = "${view.id} ${view.log.indexOfLast { it.event is JobEvent.Pinned || it.event is JobEvent.ChecksSet || it.event is JobEvent.Edited }}" // each of them gives a fresh budget (see JobView)
     private fun spentOn(view: JobView) = spent.getOrPut(budget(view)) { view.spent }
     private fun charge(job: String, calls: Int, tokens: Int) { views[job]?.let { spent[budget(it)] = spentOn(it).add(calls, tokens) } }
 
@@ -876,7 +936,7 @@ class CrewEngine(
                 val proof = testing(req.version, self, req.checks) {
                     screen.withLock {
                         showing = Shown(req.job, req.version, false)
-                        driver.prove(req.bundle, req.checks, self, "${me.name} (${me.model})", store::putBlob) { result, shot ->
+                        driver.prove(styled(req.bundle, req.theme.safe()), req.checks, self, "${me.name} (${me.model})", req.version, store::putBlob) { result, shot ->
                             val news = CrewMsg.Checked(req.job, req.version, result)
                             checked(self, news, null)
                             sessions().forEach { post(it, news, shot.takeIf { _ -> it == lead }) }
@@ -892,7 +952,7 @@ class CrewEngine(
                 val model = model(race = true)
                 val failed = req.failure.results.mapNotNull { r -> req.checks.firstOrNull { it.id == r.checkId }?.let { it to r } }
                 try {
-                    val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy) { writing(req.job, it) }
+                    val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy, bound(req.rules)) { writing(req.job, it) }
                     CrewMsg.FixTried(req.id, draft.bundle, draft.note, model.name, clock() - since) to null
                 } catch (e: AgentFailure) { // The unchanged app says: tried, and nothing useful came out.
                     CrewMsg.FixTried(req.id, req.bundle, e.message.orEmpty(), model.name, clock() - since) to null
@@ -929,7 +989,7 @@ class CrewEngine(
             screen.withLock {
                 showing = Shown(m.job, m.version, m.partial)
                 publish()
-                attempt { driver.load(m.bundle) } // Half-written apps may well fail to load.
+                attempt { driver.load(styled(m.bundle, m.theme.safe())) } // Half-written apps may well fail to load.
             }
         }
     }

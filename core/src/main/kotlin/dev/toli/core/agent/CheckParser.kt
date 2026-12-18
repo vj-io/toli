@@ -63,7 +63,7 @@ private fun balanced(text: String, start: Int): String? {
 data class ReadChecks(val ui: List<UiId>, val checks: List<Check>, val drop: Set<String>, val dropped: List<String>)
 
 /** Never throws. [known] are ids the app already has. Check ids are numbered here; what the model calls them does not matter. */
-fun readChecks(reply: String, known: List<UiId> = emptyList()): ReadChecks {
+fun readChecks(reply: String, known: List<UiId> = emptyList(), maxChecks: Int = 20, maxUi: Int = 60): ReadChecks {
     val root = findJson(reply) ?: return ReadChecks(known, emptyList(), emptySet(), listOf("The reply is not a JSON object."))
     val obj = root as? JsonObject
     val dropped = ArrayList<String>()
@@ -79,10 +79,10 @@ fun readChecks(reply: String, known: List<UiId> = emptyList()): ReadChecks {
         is JsonObject -> raw.map { (id, purpose) -> UiId(kebab(id), "element", purpose.plain().orEmpty().take(300)) }
         else -> emptyList()
     }
-    listed.filter { it.id.isNotEmpty() && it.id.length <= 60 }.take(60).forEach { ui.putIfAbsent(loose(it.id), it) }
+    listed.filter { it.id.isNotEmpty() && it.id.length <= 60 }.take(maxUi).forEach { ui.putIfAbsent(loose(it.id), it) }
     if (ui.isEmpty()) guessUi(rawChecks).forEach { ui.putIfAbsent(loose(it.id), it) }
 
-    val checks = rawChecks.take(20).mapIndexedNotNull { i, raw ->
+    val checks = rawChecks.take(maxChecks).mapIndexedNotNull { i, raw ->
         val name = "Check ${i + 1}"
         if (raw !is JsonObject) { dropped += "$name is not an object."; return@mapIndexedNotNull null }
         val steps = ArrayList<Step>()

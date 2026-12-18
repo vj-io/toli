@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performSemanticsAction
+import dev.toli.core.sha256
 import dev.toli.crew.R
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -12,6 +13,8 @@ import org.junit.runners.Parameterized
 
 /** [steps] ends with the tap that must cause [call], once, also when that tap is a double tap. */
 class Way(val call: String, val screen: String, val steps: OnScreen.(twice: Boolean) -> Unit) { override fun toString() = "$screen $call" }
+
+private const val edited = """{"ui":[{"id":"add","kind":"button","purpose":"adds"}],"checks":[{"title":"Add is there","steps":[{"t":"expectVisible","target":"add"}]}]}"""
 
 private val ways = listOf(
     Way("ask(a tip calculator)", "home") { type("a tip calculator"); press(s(R.string.build_it), it) },
@@ -24,8 +27,17 @@ private val ways = listOf(
     },
     Way("retryJob()", "card_stopped") { press(s(R.string.try_again), it) },
     Way("changeJob(larger text)", "card_proven") { press(s(R.string.change_app)); type("larger text"); press(s(R.string.change_send), it) },
+    Way("setTheme(Theme(accent=blue, mode=auto, large=false, square=false))", "card_proven") { press(s(R.string.theme_title)); press(s(R.string.accent_blue), it) },
+    Way("editApp({index.html=<p>changed</p>, app.js=const owed = new Map();\n// shares\nreturn owed;}, {note})", "card_proven") {
+        press(s(R.string.code_title)); press(s(R.string.code_edit)); type("<p>changed</p>"); press(s(R.string.code_save), it)
+    },
+    Way("restore(${sha256("version 1")}, 1)", "card_proven") { press(s(R.string.versions_title)); press(s(R.string.version_restore), it) },
+    Way("exportZip()", "card_proven") { press(s(R.string.code_title)); press(s(R.string.export_zip), it) },
     Way("replay(5)", "card_proven") { find(hasContentDescription(s(R.string.replay))).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) } },
     Way("dropCheck(c3, the payer counts too)", "job_fixing") { press("Each person owes an equal share"); press(s(R.string.check_wrong)); type("the payer counts too"); press(s(R.string.dispute_send), it) },
+    Way("addCheck(the total shows two decimals)", "card_proven") { press(s(R.string.checks_title)); type("the total shows two decimals", s(R.string.checks_add_label)); press(s(R.string.checks_add_send), it) },
+    Way("setChecksJson($edited)", "card_proven") { press(s(R.string.checks_title)); press(s(R.string.checks_json)); type(edited, s(R.string.checks_json_label)); press(s(R.string.code_save), it) },
+    Way("setRules(All labels in Hindi)", "home_new") { press(s(R.string.rules_title)); type("All labels in Hindi", s(R.string.rules_label)); press(s(R.string.close), it) },
     Way("runApp(j1, null)", "card_proven") { press(s(R.string.open_app), it) },
     Way("proveAgain()", "card_proven") { press(s(R.string.test_again), it) },
     Way("cancelPairing()", "pair_host") { press(s(R.string.back), it) },
@@ -56,8 +68,10 @@ private val ways = listOf(
 
 @RunWith(Parameterized::class)
 class ActionsTest(private val way: Way) : OnScreen() {
-    @Test fun oneTapAsksOnce() { open(way.screen); way.steps(this, false); expect(way.call) }
-    @Test fun aDoubleTapAsksOnce() { open(way.screen); way.steps(this, true); expect(way.call) }
+    @Test fun oneTapAsksOnce() { open(way.screen); way.steps(this, false); expect(call()) }
+    @Test fun aDoubleTapAsksOnce() { open(way.screen); way.steps(this, true); expect(call()) }
+    /** "{note}" stands for the note of a hand edit, in the language of the screen. */
+    private fun call() = way.call.replace("{note}", s(R.string.changed_by_hand))
 
     companion object { @JvmStatic @Parameterized.Parameters(name = "{0}") fun all() = ways }
 }

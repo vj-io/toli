@@ -8,8 +8,10 @@ const val MAX_ROUNDS = 3
 const val MAX_LANES = 3
 const val MAX_TERM = 1_000_000_000
 const val MAX_REQUEST = 4_000
+const val MAX_RULES = 400
 const val MAX_BUNDLE_BYTES = 200_000
 const val MAX_CHECKS = 40
+const val MAX_UI = 100
 private const val MAX_FILES = 20
 private const val MAX_EVENT_CHARS = 128_000
 private val jobId = Regex("[A-Za-z0-9_-]{1,64}")
@@ -26,6 +28,9 @@ fun AppBundle.problem(): String? = when {
     files.values.sumOf { it.encodeToByteArray().size } > MAX_BUNDLE_BYTES -> "the app is larger than ${MAX_BUNDLE_BYTES / 1000} KB"
     else -> null
 }
+
+/** Null when [bundle] may be sent as an edit: at most 200 KB, and it has `index.html`. */
+fun editProblem(bundle: AppBundle): String? = bundle.problem()
 
 /**
  * The only gate into a job log. Entries written here and entries received from other phones both pass it.
@@ -46,11 +51,14 @@ fun JobView.refuses(e: LogEntry): String? {
 
 private fun JobView.refuses(ev: JobEvent, author: String): String? {
     fun unless(ok: Boolean, why: String) = if (ok) null else why
-    if (ev !is JobEvent.Built && ToliJson.encodeToString(JobEvent.serializer(), ev).length > MAX_EVENT_CHARS) return "the entry is too large"
+    if (ev !is JobEvent.Built && ev !is JobEvent.Edited && ToliJson.encodeToString(JobEvent.serializer(), ev).length > MAX_EVENT_CHARS) return "the entry is too large"
     val afterTheEnd = when (ev) {
         is JobEvent.Pinned -> true
         is JobEvent.Disputed -> done == null || live.size > 1 // A finished app keeps one check at least; it is tested again.
         is JobEvent.Done -> done == null
+        is JobEvent.Styled -> true
+        is JobEvent.Edited -> true // Refused below unless the job has ended.
+        is JobEvent.ChecksSet -> true // Refused below unless the job has ended.
         is JobEvent.Proved -> ev.proof.version == current && ev.proof.results.map { it.checkId }.toSet() == live.map { it.id }.toSet() // tested again
         else -> false
     }
@@ -59,9 +67,9 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
         is JobEvent.Pinned -> unless(
             ev.request.isNotBlank() && ev.request.length <= MAX_REQUEST && ev.lang.length <= 35 && ev.hash == sha256(ev.request),
             "the request does not match its hash",
-        )
+        ) ?: unless(ev.rules.length <= MAX_RULES, "the house rules are too long")
         is JobEvent.ChecksReady -> unless(
-            !checksReady && ev.checks.isNotEmpty() && ev.checks.size <= MAX_CHECKS && ev.ui.size <= 100 &&
+            !checksReady && ev.checks.isNotEmpty() && ev.checks.size <= MAX_CHECKS && ev.ui.size <= MAX_UI &&
                 ev.checks.distinctBy { it.id }.size == ev.checks.size && ev.checks.all { it.steps.size in 1..40 },
             "the checks are not usable",
         )
@@ -85,7 +93,20 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
         is JobEvent.Disputed -> unless(live.any { it.id == ev.checkId }, "no such check")
         is JobEvent.LeadChanged -> unless(author == ev.to || author == ev.from, "only a Lead changes the Lead")
         is JobEvent.Done -> unless(isProven(ev.version), "no proof covers this version")
-        is JobEvent.Stopped -> null
+        is JobEvent.Edited -> when {
+            !changeable -> "an edit needs a finished app"
+            ev.version != ev.bundle.hash -> "the version does not match the files"
+            ev.note.length > 2_000 -> "the entry is too large"
+            else -> editProblem(ev.bundle)
+        }
+        is JobEvent.ChecksSet -> when {
+            !checksChangeable -> "an edit needs a finished app"
+            ev.note.length > 2_000 -> "the entry is too large"
+            ev.checks.isEmpty() || ev.checks.size > MAX_CHECKS || ev.ui.size > MAX_UI || ev.checks.distinctBy { it.id }.size != ev.checks.size ||
+                ev.checks.any { c -> c.steps.size !in 1..40 || c.steps.any { it.target()?.substringBefore('#') !in (ev.ui.map { u -> u.id } + null) } } -> "the checks are not usable"
+            else -> null
+        }
+        is JobEvent.Stopped, is JobEvent.Styled -> null
     }
 }
 
@@ -97,4 +118,16 @@ fun JobView.extend(entries: List<LogEntry>): Result<JobView> {
         v += e
     }
     return Result.success(v)
+}
+
+private fun Step.target(): String? = when (this) {
+    is Step.Tap -> target
+    is Step.Type -> target
+    is Step.Select -> target
+    is Step.ExpectText -> target
+    is Step.ExpectNumber -> target
+    is Step.ExpectVisible -> target
+    is Step.ExpectHidden -> target
+    is Step.ExpectCount -> target
+    is Step.Wait, Step.Reload -> null
 }

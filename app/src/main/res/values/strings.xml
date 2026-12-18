@@ -287,6 +287,23 @@
     <string name="log_lead">%1$s took over from %2$s.</string>
     <string name="log_done">Done. Version %1$s is proven.</string>
     <string name="log_stopped">Stopped. %1$s</string>
+    <string name="log_styled">Look changed: %1$s</string>
+    <string name="log_edited">Code changed: %1$s</string>
+    <string name="log_checks_set">Checks changed: %1$s</string>
+    <string name="theme_title">Theme</string>
+    <string name="theme_colour">Colour</string>
+    <string name="theme_mode">Light or dark</string>
+    <string name="theme_large">Large text</string>
+    <string name="theme_square">Square corners</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_rose">Rose</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_green">Green</string>
+    <string name="mode_light">Light</string>
+    <string name="mode_dark">Dark</string>
+    <string name="mode_auto">Auto</string>
 
     <!-- What Android asks and says -->
     <string name="voice_none">This phone has no speech service. Type your request instead.</string>
@@ -332,4 +349,42 @@
     <string name="open_proven">Open the last proved version</string>
     <string name="add_proven">Add the last proved version to home screen</string>
     <string name="share_proven">Share the last proved version</string>
+    <!-- Versions and code -->
+    <string name="versions_title">Versions</string>
+    <string name="version_n">Version %1$d</string>
+    <string name="version_checks">%1$d/%2$d checks</string>
+    <string name="version_untested">not tested</string>
+    <string name="version_current">Current</string>
+    <string name="version_open">Open</string>
+    <string name="version_compare">Compare</string>
+    <string name="version_restore">Restore</string>
+    <string name="version_open_named">Open version %1$d</string>
+    <string name="version_compare_named">Compare version %1$d with the one before</string>
+    <string name="version_restore_named">Restore version %1$d</string>
+    <string name="compare_same">No line changed since the version before.</string>
+    <string name="diff_counts">+%1$d −%2$d</string>
+    <string name="diff_more">%1$d more lines not shown</string>
+    <string name="code_title">Code</string>
+    <string name="code_copy">Copy</string>
+    <string name="code_edit">Edit</string>
+    <string name="code_save">Save</string>
+    <string name="code_discard">Discard changes</string>
+    <string name="code_symbols">Symbols</string>
+    <string name="code_tab">Tab</string>
+    <string name="export_zip">Export zip</string>
+    <string name="changed_by_hand">Changed by hand</string>
+    <string name="checks_title">Checks</string>
+    <string name="checks_about">Your app is tested against these checks. Remove one, add one in plain words, or edit them all as JSON.</string>
+    <string name="checks_remove">Remove</string>
+    <string name="checks_remove_named">Remove the check: %1$s</string>
+    <string name="checks_add_label">Add a check</string>
+    <string name="checks_add_hint">The total always shows two decimals</string>
+    <string name="checks_add_send">Add check</string>
+    <string name="checks_json">Edit as JSON</string>
+    <string name="checks_json_label">Checks as JSON</string>
+    <string name="rules_title">House rules</string>
+    <string name="rules_about">Rules that go with every build, change and retry, for example: All labels in Hindi.</string>
+    <string name="rules_label">Your rules</string>
+    <string name="rules_hint">What every app should follow</string>
+    <string name="rules_count">%1$d/%2$d</string>
 </resources>

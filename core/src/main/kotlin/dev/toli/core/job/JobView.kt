@@ -52,10 +52,24 @@ data class JobView(
     val proven: Hash? = null,
     val stopped: String? = null,
     val spent: Spent = Spent(),
+    val theme: Theme = Theme(),
+    /** The current version is a hand edit that the crew has not changed. A repeated request clears it. */
+    val handmade: Boolean = false,
+    /** The house rules of the newest request. A request sent without rules clears them. */
+    val rules: String = "",
 ) {
     val request: String get() = requests.lastOrNull()?.request.orEmpty()
     val lang: String get() = requests.lastOrNull()?.lang ?: "en"
     val over: Boolean get() = done != null || stopped != null
+    /** The highest check number any check list in this job's log ever used, so that a number is never given twice. */
+    val highestId: Int get() = log.maxOfOrNull { e ->
+        when (val ev = e.event) { is JobEvent.ChecksReady -> ev.checks; is JobEvent.ChecksSet -> ev.checks; else -> emptyList() }
+            .maxOfOrNull { it.id.removePrefix("c").toIntOrNull() ?: 0 } ?: 0
+    } ?: 0
+    /** New checks may be set on any ended job that has code, also when it never had checks ready. */
+    val checksChangeable: Boolean get() = over && built
+    /** A finished app with code, which a person may change by hand: its code, or its checks. */
+    val changeable: Boolean get() = over && built && checksReady
     val live: List<Check> get() = checks.filter { it.id !in disputed }
     val race: Race? get() = races.lastOrNull()?.takeIf { it.kept == null }
     val bundle: AppBundle? get() = current?.let { versions[it] }
@@ -88,7 +102,7 @@ data class JobView(
         val v = copy(log = log + e)
         return when (val ev = e.event) {
             is JobEvent.Pinned -> {
-                val again = v.copy(races = emptyList(), repaired = false, freshFrom = proofs.size, done = null, stopped = null, spent = Spent())
+                val again = v.copy(races = emptyList(), repaired = false, handmade = false, freshFrom = proofs.size, done = null, stopped = null, spent = Spent(), rules = ev.rules)
                 if (stopped != null && ev.hash == requests.last().hash) again.copy(checksReady = checksReady && live.isNotEmpty())
                 else again.copy(requests = requests + ev, checksReady = false, planned = false, built = false)
             }
@@ -119,6 +133,17 @@ data class JobView(
             is JobEvent.LeadChanged -> v
             is JobEvent.Done -> v.copy(done = ev.version, proven = ev.version, stopped = null)
             is JobEvent.Stopped -> v.copy(stopped = ev.why)
+            is JobEvent.Styled -> v.copy(theme = ev.theme.safe())
+            // The edit is the new current version, tested from scratch. No start-up repair of a hand edit.
+            is JobEvent.Edited -> v.copy(
+                versions = versions + (ev.version to ev.bundle), current = ev.version, built = true, handmade = true, repaired = true,
+                races = emptyList(), freshFrom = proofs.size, done = null, stopped = null, spent = Spent(),
+            )
+            // Old proofs never prove the new checks; the crew tests the same code again and fixes it where it fails. No start-up repair of unchanged code.
+            is JobEvent.ChecksSet -> v.copy(
+                ui = ev.ui, checks = ev.checks, checksReady = true, disputed = emptySet(), handmade = false, repaired = true,
+                races = emptyList(), freshFrom = proofs.size, done = null, stopped = null, spent = Spent(),
+            )
         }
     }
 

@@ -28,6 +28,12 @@ sealed interface Next {
 
 const val NO_MODEL = "No phone here has a model. Add one, or bring a phone that has one."
 const val NO_SCREEN = "Open Toli on the phone that tests, so that it can test the app."
+const val EDIT_WHILE_RUNNING = "Wait until the crew has finished, then change the code."
+const val EDIT_NOT_TAKEN = "The crew did not take your change, because the app moved on or could not be reached. Open the code again and save it once more."
+const val CHECKS_WHILE_RUNNING = "Wait until the crew has finished, then change the checks."
+const val CHECKS_NOT_TAKEN = "The crew did not take your new checks, because the app moved on or could not be reached. Open the checks again and save them once more."
+const val LAST_CHECK = "The app must keep at least one check, so the last one cannot be removed."
+const val EDIT_FAILED = "Your change did not pass every check. Change it again, or tap Try again to let the crew fix it."
 const val OUT_OF_BUDGET = "The limit for model use on one request was reached."
 
 /** The Lead's next move. Pure: the same log, crew and spending always give the same answer, on every phone. */
@@ -42,6 +48,8 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
     if (!view.checksReady) return crew.holder(Role.PROVER).let { thinking(it, Next.WriteChecks(it)) }
     if (!view.built) return thinking(crew.lead, Next.Build)
     if (view.live.isEmpty()) return Next.Stop("Every check was removed, so nothing can prove this app.")
+
+    if (view.handmade && view.races.isEmpty() && view.proofOf(view.current!!)?.pass == false) return Next.Stop(EDIT_FAILED) // The crew does not rewrite a hand edit unless asked.
 
     view.race?.let { race ->
         view.winner(race)?.let { return Next.Keep(it) }

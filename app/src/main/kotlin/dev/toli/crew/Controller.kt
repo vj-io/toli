@@ -2,6 +2,7 @@ package dev.toli.crew
 
 import android.app.Application
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -24,6 +25,10 @@ import dev.toli.core.link.CrewLink
 import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.Inbound
 import dev.toli.core.link.LinkEngine
+import dev.toli.core.agent.CheckEdit
+import dev.toli.core.job.AppBundle
+import dev.toli.core.job.checksJson
+import dev.toli.core.job.editProblem
 import dev.toli.core.link.PairRequest
 import dev.toli.core.store.FileLogStore
 import dev.toli.crew.link.Connector
@@ -34,11 +39,15 @@ import dev.toli.crew.model.Brains
 import dev.toli.crew.runtime.RunActivity
 import dev.toli.crew.runtime.WebAppDriver
 import dev.toli.crew.runtime.exportHtml
+import dev.toli.crew.runtime.exportZip as zipOf
 import dev.toli.crew.runtime.picture
 import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.CrewUiState
 import dev.toli.crew.ui.Ink
 import dev.toli.crew.ui.PairingUi
+import dev.toli.crew.ui.addCheckRequest
+import dev.toli.crew.ui.cleanRules
+import dev.toli.crew.ui.editChecks
 import dev.toli.crew.ui.isDevanagari
 import dev.toli.crew.ui.said
 import dev.toli.crew.voice.Voice
@@ -77,7 +86,7 @@ private fun jobsFolder(app: Application) = File(app.filesDir, "crew").also { job
 }
 
 /** What only this phone's screen knows. */
-data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet())
+data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "")
 
 /** Joins the link, the crew engine, the sandbox and the models, and turns their state into what the screens draw. Use it from the main thread. */
 class Controller(private val app: Application, private val foreground: () -> Boolean) : CrewActions {
@@ -99,7 +108,9 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     /** A job that is not over and moved in the last ten minutes. */
     private fun jobRunning(): Boolean = engine.state.value.jobs.values.any { !it.over && (it.log.lastOrNull()?.at ?: 0) > System.currentTimeMillis() - 600_000 }
 
-    private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet()))
+    private val prefs = app.getSharedPreferences("toli_brain", Context.MODE_PRIVATE) // the phone's one settings file; the house rules are the key "rules"
+    private val rules get() = cleanRules(prefs.getString("rules", "").orEmpty())
+    private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules))
     private val words = Words(app)
     val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state) { e, l, b, v -> crewUi(e, l, b, v, words) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, CrewUiState(link.self, device.name))
@@ -137,7 +148,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
 
     override fun ask(request: String) {
         if (request.isBlank()) return
-        val id = engine.ask(request, languageOf(request))
+        val id = engine.ask(request, languageOf(request), rules)
         local.update { it.copy(open = id, replay = null) }
         scope.launch { // A request this phone could not save says so. The draft stays on screen.
             val e = withTimeoutOrNull(60_000) { engine.state.first { id in it.jobs || id in it.waiting } } ?: return@launch
@@ -148,11 +159,32 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     override fun openJob(id: String) = local.update { it.copy(open = id, replay = null) }
     override fun closeJob() = local.update { it.copy(open = null, replay = null) }
     override fun stopJob() = onJob(engine::stop)
-    override fun retryJob() = onJob(engine::retry)
+    override fun retryJob() = onJob { engine.retry(it, rules) }
     override fun proveAgain() = onJob(engine::proveAgain)
-    override fun changeJob(request: String) = onJob { if (request.isNotBlank()) engine.change(it, request) }
+    override fun changeJob(request: String) = onJob { if (request.isNotBlank()) engine.change(it, request, rules) }
     override fun replay(step: Int?) = local.update { it.copy(replay = step) }
+    override fun setTheme(theme: dev.toli.core.job.Theme) = onJob { engine.style(it, theme) }
+    override fun editApp(files: Map<String, String>, note: String) = onJob { id ->
+        val bundle = AppBundle(files)
+        editProblem(bundle)?.let { return@onJob notice(app.getString(R.string.app_failed, app.resources.said(it))) }
+        engine.edit(id, bundle, note)
+    }
+    override fun restore(version: Hash, n: Int) = onJob { id ->
+        engine.state.value.jobs[id]?.versions?.get(version)?.let { engine.edit(id, it, app.getString(R.string.restored_version, n)) }
+    }
     override fun dropCheck(checkId: String, reason: String) = onJob { engine.dispute(it, checkId, reason) }
+    override fun addCheck(text: String) { addCheckRequest(text)?.let(::changeJob) }
+    override fun setChecksJson(text: String) = onJob { id ->
+        when (val edit = editChecks(text)) {
+            is CheckEdit.Ok -> engine.setChecks(id, edit.ui, edit.checks)
+            is CheckEdit.Refused -> notice(edit.reasons.joinToString(" ") { app.resources.said(it) })
+        }
+    }
+    override fun setRules(text: String) {
+        val clean = cleanRules(text)
+        prefs.edit().putString("rules", clean).apply()
+        local.update { it.copy(rules = clean) }
+    }
     private fun onJob(act: (String) -> Unit) { local.value.open?.let { local.update { l -> l.copy(replay = null) }; act(it) } }
     private fun languageOf(text: String) = if (isDevanagari(text)) "hi" else "en"
 
@@ -163,7 +195,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     /** [version] null is the current version; the card passes the last proven one while a newer change is not proven. */
     private fun withApp(id: String, version: Hash?, act: suspend (title: String, bundle: dev.toli.core.job.AppBundle) -> Unit) {
         val view = engine.state.value.jobs[id] ?: return
-        val bundle = (if (version == null) view.bundle else view.versions[version]) ?: return
+        val bundle = (if (version == null) view.bundle else view.versions[version])?.let { dev.toli.core.job.styled(it, view.theme) } ?: return
         scope.launch {
             try { act(view.title.ifBlank { app.getString(R.string.app_untitled) }, bundle) } catch (e: CancellationException) { throw e } catch (e: Exception) { notice(app.getString(R.string.app_failed, app.resources.said(e.message.orEmpty()))) }
         }
@@ -174,12 +206,27 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     }
 
     override fun shareApp(id: String, version: Hash?) = withApp(id, version) { title, bundle ->
-        val file = withContext(Dispatchers.IO) {
-            val name = title.replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), "-").trim('-').take(40).ifEmpty { "app" }
-            File(app.cacheDir, "share").run { deleteRecursively(); mkdirs(); File(this, "$name.html") }.apply { writeText(exportHtml(bundle)) }
+        send(withContext(Dispatchers.IO) { shareFile(title, "html").apply { writeText(exportHtml(bundle)) } }, "text/html", title)
+    }
+
+    /** The open job's current version with its checks, as `<title>.zip`. */
+    override fun exportZip() {
+        val id = local.value.open ?: return
+        val view = engine.state.value.jobs[id] ?: return
+        withApp(id, null) { title, bundle ->
+            send(withContext(Dispatchers.IO) { shareFile(title, "zip").apply { writeBytes(zipOf(bundle, checksJson(view.ui, view.live))) } }, "application/zip", title)
         }
+    }
+
+    /** An empty file in the folder that is cleared before each share. */
+    private fun shareFile(title: String, extension: String): File {
+        val name = title.replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), "-").trim('-').take(40).ifEmpty { "app" }
+        return File(app.cacheDir, "share").run { deleteRecursively(); mkdirs(); File(this, "$name.$extension") }
+    }
+
+    private fun send(file: File, type: String, title: String) {
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
-        val send = Intent(Intent.ACTION_SEND).setType("text/html").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, title)
+        val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, title)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(title, uri) }
         app.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

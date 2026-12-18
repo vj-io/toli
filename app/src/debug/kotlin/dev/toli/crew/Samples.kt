@@ -28,6 +28,7 @@ import dev.toli.crew.ui.PairingUi
 import dev.toli.crew.ui.PermissionAsk
 import dev.toli.crew.ui.Phase
 import dev.toli.crew.ui.PhoneUi
+import dev.toli.crew.ui.VersionUi
 import dev.toli.crew.ui.VoiceUi
 import dev.toli.crew.ui.phoneName
 
@@ -150,7 +151,15 @@ object Samples {
     private val failed = rows(6, fail = "c3")
     private val bad = proof(v1, O, "OnePlus 10T", true)
     private val lanes2 = listOf(LaneUi(lane1, "Galaxy A17", "Writing app.js"), LaneUi(lane2, "OnePlus 10T", "Tested", 5, 6))
-    private val soloDone = job(Phase.DONE, rows(6, by = "Galaxy A17"), v3, proofs = listOf(proof(v1, A, "Galaxy A17", true), proof(v3, A, "Galaxy A17")))
+    private val html1 = "<h1>Hostel splitter</h1>\n<ul id=\"owes\"></ul>"
+    private val html3 = "<h1>Hostel splitter</h1>\n<ul id=\"owes\" class=\"big\"></ul>\n<!-- total -->"
+    private val soloDone = job(Phase.DONE, rows(6, by = "Galaxy A17"), v3, proofs = listOf(proof(v1, A, "Galaxy A17", true), proof(v3, A, "Galaxy A17"))).copy(
+        history = listOf(
+            VersionUi(1, v1, "First build", "gemini-2.5-flash", ago(10), 4, 6, mapOf("index.html" to html1)),
+            VersionUi(2, v3, "Fix the shares", "", ago(8), 6, 6, mapOf("index.html" to html3, "app.js" to "const owed = new Map();\n// shares\nreturn owed;")),
+        ),
+        files = mapOf("index.html" to html1, "app.js" to "const owed = new Map();\n// shares\nreturn owed;"),
+    )
     private val pair = Opening(Over.PAIR)
     private const val QR = "toli://join?v=1&n=10t10t10t10t10t1&c=5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d&a=172.20.10.4:41873&t=Q2hhbmdlTWVQbGVhc2VPbmNl"
 
@@ -205,6 +214,8 @@ object Samples {
         "prover_paused" to Sample(of(solo, job = job(Phase.PROVE, rows(4, 4, "c3", "Galaxy A17"), v1, why = "This phone cannot store the next step: No space left on device")), step = 1),
 
         "card_proven" to Sample(of(solo, job = soloDone)),
+        "card_versions" to Sample(of(solo, job = soloDone), Opening(Over.VERSIONS)),
+        "card_code" to Sample(of(solo, job = soloDone), Opening(Over.CODE)),
         "card_two" to Sample(of(leadOf2, job = soloDone.copy(proofs = listOf(bad, proof(v3, O, "OnePlus 10T"), proof(v3, A, "Galaxy A17"))))),
         "card_stopped" to Sample(of(leadOf2, job = job(Phase.STOPPED, failed, v1, proofs = listOf(bad), why = "3 rounds of fixes did not pass every check."))),
         "card_change_failed" to Sample(of(leadOf2, job = job(Phase.STOPPED, failed, v3, proofs = listOf(bad), why = "3 rounds of fixes did not pass every check.").copy(proven = v1))),

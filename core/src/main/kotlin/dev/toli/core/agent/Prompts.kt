@@ -112,7 +112,7 @@ Rules for the app:
 - Never use alert, confirm or prompt. Show messages on the page.
 - Put user text on the page with textContent, never with innerHTML.
 - Wrong input shows a short message and changes nothing. A field that the user may leave out, like a discount or a note, counts as zero or as not given while it is empty: the result still appears.
-- One column that fits a screen 360 px wide with no sideways scrolling. Buttons and fields at least 44 px high. Field text at least 16 px. Clear contrast, system font, one accent colour, generous spacing.
+- One column that fits a screen 360 px wide with no sideways scrolling. Buttons and fields at least 44 px high. toli.css is already loaded before style.css. It styles the page, headings, labels, fields, buttons and lists, and gives the classes card, row, muted, error and result. style.css holds only what toli.css lacks, usually under 15 lines. Do not set colours or fonts unless the user asks for them.
 - All text the user sees is in the language and script of the request.
 """.trim()
 
@@ -162,13 +162,13 @@ Then the changes. $PATCH_FORM
 $APP_RULES
 """.trim()
 
-    fun build(requests: List<String>, lang: String, ui: List<UiId>, base: AppBundle?): String = """
+    fun build(requests: List<String>, lang: String, ui: List<UiId>, base: AppBundle?, rules: String = ""): String = """
 The request (language: $lang):
 ${asked(requests)}
 
 Elements the app must have (data-testid, kind, purpose):
 ${elements(ui)}
-${if (base == null) "" else "\nThe app as it is now:\n${files(base)}\n\nMake the change from the last request."}
+${if (base == null) "" else "\nThe app as it is now:\n${files(base)}\n\nMake the change from the last request."}${houseRules(rules)}
 """.trim()
 
     // ---- 3. Fix: every lane, and the one self-repair after a start-up error ----
@@ -195,7 +195,7 @@ $APP_RULES
 
     fun fix(
         requests: List<String>, lang: String, ui: List<UiId>, app: AppBundle,
-        failed: List<Pair<Check, CheckResult>>, consoleErrors: List<String>, strategy: String,
+        failed: List<Pair<Check, CheckResult>>, consoleErrors: List<String>, strategy: String, rules: String = "",
     ): String = """
 What the user asked for (language: $lang):
 ${asked(requests)}
@@ -209,7 +209,7 @@ ${files(app)}
 What went wrong on the phone:
 ${(failed.map { (check, result) -> failure(check, result, ui, app) } + consoleErrors.take(8).map { "- Error in the console: ${it.take(400)}${lineOf(it, app)}" }).joinToString("\n")}
 
-How to work: $strategy
+How to work: $strategy${houseRules(rules)}
 """.trim()
 
     fun wholeFiles(names: List<String>) =
@@ -218,6 +218,10 @@ How to work: $strategy
     const val CONTINUE = "You were cut off. Go on from exactly where you stopped. Do not repeat anything and do not add any comment."
 
     // ---- Shared wording ----
+
+    /** The user's own rules for every app they ask for. Only the prompts that write code carry them, never the checks. */
+    private fun houseRules(rules: String) =
+        if (rules.isBlank()) "" else "\n\nThe user's house rules. Follow them unless they break a rule above:\n${rules.trim()}"
 
     private fun asked(requests: List<String>) =
         if (requests.size == 1) "\"\"\"${requests[0]}\"\"\""

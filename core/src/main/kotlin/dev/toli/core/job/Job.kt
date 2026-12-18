@@ -4,6 +4,8 @@ import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.ToliJson
 import dev.toli.core.sha256
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -11,6 +13,15 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class AppBundle(val files: Map<String, String>) {
     val hash: Hash by lazy { sha256(ToliJson.encodeToString(serializer(), AppBundle(files.toSortedMap()))) }
+}
+
+/** How a shown app looks. Unknown [accent] or [mode] values mean the defaults, see [safe]. */
+@Serializable
+data class Theme(val accent: String = "teal", val mode: String = "auto", val large: Boolean = false, val square: Boolean = false) {
+    fun safe() = copy(
+        accent = if (accent in ACCENTS) accent else "teal",
+        mode = if (mode in MODES) mode else "auto",
+    )
 }
 
 /** An element the app must expose as data-testid="[id]". The Lead sees these, never the expected values. */
@@ -88,7 +99,11 @@ data class Proof(
 @Serializable
 sealed interface JobEvent {
     /** The original words, hashed. Every phone can show that the checks came from this text. */
-    @Serializable @SerialName("pinned") data class Pinned(val request: String, val hash: Hash, val lang: String = "en") : JobEvent
+    @Serializable @SerialName("pinned") data class Pinned(
+        val request: String, val hash: Hash, val lang: String = "en",
+        /** The user's house rules. Left out of the stored entry when empty, so entries written before this field keep their hash. */
+        @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val rules: String = "",
+    ) : JobEvent
     @Serializable @SerialName("checks") data class ChecksReady(val by: NodeId, val ui: List<UiId>, val checks: List<Check>, val model: String, val ms: Long) : JobEvent
     @Serializable @SerialName("planned") data class Planned(val title: String, val steps: List<String>, val model: String, val ms: Long) : JobEvent
     /** [bundle] travels inside the log so that any phone can take over. Apps are small (under 200 KB). */
@@ -100,6 +115,12 @@ sealed interface JobEvent {
     @Serializable @SerialName("lead") data class LeadChanged(val from: NodeId, val to: NodeId, val why: String) : JobEvent
     @Serializable @SerialName("done") data class Done(val version: Hash) : JobEvent
     @Serializable @SerialName("stopped") data class Stopped(val why: String) : JobEvent
+    /** A wish for how the app looks. It touches no code, proof or phase, so it may come at any time, also after the end. */
+    @Serializable @SerialName("styled") data class Styled(val theme: Theme, val by: NodeId) : JobEvent
+    /** A hand edit, or a restore of an older version, as a new current version. The crew tests it and never rewrites it. [version] is [bundle]'s hash. */
+    @Serializable @SerialName("edited") data class Edited(val version: Hash, val bundle: AppBundle, val by: NodeId, val note: String) : JobEvent
+    /** A person replaced the checks of a finished job by hand. The old proofs no longer count; the crew fixes the app to meet the new checks. */
+    @Serializable @SerialName("checksSet") data class ChecksSet(val by: NodeId, val ui: List<UiId>, val checks: List<Check>, val note: String) : JobEvent
 }
 
 @Serializable

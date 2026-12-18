@@ -287,6 +287,23 @@
     <string name="log_lead">%2$s की जगह %1$s ने काम संभाला।</string>
     <string name="log_done">पूरा हुआ। वर्शन %1$s साबित हुआ।</string>
     <string name="log_stopped">काम रुका। %1$s</string>
+    <string name="log_styled">रूप बदला: %1$s</string>
+    <string name="log_edited">कोड बदला: %1$s</string>
+    <string name="log_checks_set">जाँचें बदलीं: %1$s</string>
+    <string name="theme_title">थीम</string>
+    <string name="theme_colour">रंग</string>
+    <string name="theme_mode">हल्का या गहरा</string>
+    <string name="theme_large">बड़े अक्षर</string>
+    <string name="theme_square">चौकोर कोने</string>
+    <string name="accent_teal">फ़िरोज़ी</string>
+    <string name="accent_blue">नीला</string>
+    <string name="accent_violet">बैंगनी</string>
+    <string name="accent_rose">गुलाबी</string>
+    <string name="accent_orange">नारंगी</string>
+    <string name="accent_green">हरा</string>
+    <string name="mode_light">हल्का</string>
+    <string name="mode_dark">गहरा</string>
+    <string name="mode_auto">अपने-आप</string>
 
     <!-- What Android asks and says -->
     <string name="voice_none">इस फ़ोन पर बोलकर लिखने की सुविधा नहीं है। अपनी माँग टाइप करें।</string>
@@ -332,4 +349,42 @@
     <string name="open_proven">पिछला साबित वर्शन खोलें</string>
     <string name="add_proven">पिछला साबित वर्शन होम स्क्रीन पर जोड़ें</string>
     <string name="share_proven">पिछला साबित वर्शन शेयर करें</string>
+    <!-- Versions and code -->
+    <string name="versions_title">वर्शन</string>
+    <string name="version_n">वर्शन %1$d</string>
+    <string name="version_checks">%1$d/%2$d जाँचें</string>
+    <string name="version_untested">जाँचा नहीं गया</string>
+    <string name="version_current">अभी का</string>
+    <string name="version_open">खोलें</string>
+    <string name="version_compare">तुलना करें</string>
+    <string name="version_restore">वापस लाएँ</string>
+    <string name="version_open_named">वर्शन %1$d खोलें</string>
+    <string name="version_compare_named">वर्शन %1$d की तुलना पिछले वर्शन से करें</string>
+    <string name="version_restore_named">वर्शन %1$d वापस लाएँ</string>
+    <string name="compare_same">पिछले वर्शन से कोई पंक्ति नहीं बदली।</string>
+    <string name="diff_counts">+%1$d −%2$d</string>
+    <string name="diff_more">%1$d और पंक्तियाँ दिखाई नहीं गईं</string>
+    <string name="code_title">कोड</string>
+    <string name="code_copy">कॉपी करें</string>
+    <string name="code_edit">बदलें</string>
+    <string name="code_save">सेव करें</string>
+    <string name="code_discard">बदलाव छोड़ें</string>
+    <string name="code_symbols">चिह्न</string>
+    <string name="code_tab">टैब</string>
+    <string name="export_zip">ज़िप भेजें</string>
+    <string name="changed_by_hand">हाथ से बदला</string>
+    <string name="checks_title">जाँचें</string>
+    <string name="checks_about">आपका ऐप इन जाँचों पर परखा जाता है। एक हटाइए, सीधे शब्दों में एक जोड़िए, या सबको JSON की तरह बदलिए।</string>
+    <string name="checks_remove">हटाएँ</string>
+    <string name="checks_remove_named">यह जाँच हटाएँ: %1$s</string>
+    <string name="checks_add_label">एक जाँच जोड़ें</string>
+    <string name="checks_add_hint">कुल हमेशा दो दशमलव के साथ दिखे</string>
+    <string name="checks_add_send">जाँच जोड़ें</string>
+    <string name="checks_json">JSON की तरह बदलें</string>
+    <string name="checks_json_label">JSON में जाँचें</string>
+    <string name="rules_title">घर के नियम</string>
+    <string name="rules_about">ऐसे नियम जो हर बनावट, बदलाव और फिर कोशिश के साथ जाते हैं, जैसे: सारे लेबल हिंदी में।</string>
+    <string name="rules_label">आपके नियम</string>
+    <string name="rules_hint">हर ऐप को क्या मानना चाहिए</string>
+    <string name="rules_count">%1$d/%2$d</string>
 </resources>

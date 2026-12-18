@@ -1,6 +1,7 @@
 package dev.toli.core.crew
 
 import dev.toli.core.job.JobEvent
+import dev.toli.core.job.LAST_CHECK
 import dev.toli.core.job.JobPhase
 import dev.toli.core.job.Limits
 import dev.toli.core.job.LogEntry
@@ -8,6 +9,7 @@ import dev.toli.core.job.MAX_CHECKS
 import dev.toli.core.job.NO_MODEL
 import dev.toli.core.job.NO_SCREEN
 import dev.toli.core.job.OUT_OF_BUDGET
+import dev.toli.core.job.styled
 import dev.toli.core.model.ModelClient
 import dev.toli.core.model.ModelDelta
 import dev.toli.core.model.ModelError
@@ -16,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -38,7 +41,7 @@ class OnePhoneTest {
         assertEquals(listOf("Add expenses", "Split them"), view.plan)
         assertEquals(listOf(true, true, true, true), a.state.checks(job).map { it.result?.pass })
         assertEquals("Phone a (X1)", view.proofs.single().device)
-        assertEquals(view.bundle, a.driver.loaded.last(), "the finished app is on the screen")
+        assertEquals(styled(view.bundle!!, view.theme), a.driver.loaded.last(), "the finished app is on the screen, with the built-in stylesheet")
         assertNotNull(a.engine.blob(view.proofs.single().results[0].shot!!))
         rig.checkLogs("a")
     }
@@ -80,6 +83,25 @@ class OnePhoneTest {
         code.forEach { req -> assertFalse(SECRET in req.all || "Splits it" in req.all || "8643" in req.all, "${req.kind} saw a hidden check") }
         assertFalse("900.0" in code.first { it.kind == Ask.BUILD }.all)
         assertTrue(other.isNotEmpty())
+    }
+
+    @Test fun `house rules go to every model that writes code and to none that writes checks, cut to 400`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total"))
+        val a = rig.phone("a", model)
+        val line = "The user's house rules. Follow them unless they break a rule above:"
+        val job = a.engine.ask(REQUEST, "en", "H".repeat(300) + "T".repeat(300))
+        rig.ended(a, job)
+        assertEquals("H".repeat(300) + "T".repeat(100), a.view(job).rules)
+        a.engine.change(job, "Make it blue", "Metric units.")
+        rig.until("changed") { a.view(job).requests.size == 2 && a.view(job).over }
+        assertEquals("Metric units.", a.view(job).rules)
+        val (code, other) = model.asked.partition { it.kind in writesCode }
+        assertEquals(setOf(Ask.BUILD, Ask.FIX, Ask.CHANGE), code.map { it.kind }.toSet())
+        assertContains(code.first { it.kind == Ask.BUILD }.all, line + "\n" + "H".repeat(300) + "T".repeat(100))
+        code.forEach { assertContains(it.all, line) }
+        assertContains(code.first { it.kind == Ask.CHANGE }.all, "$line\nMetric units.")
+        assertTrue(other.isNotEmpty())
+        other.forEach { assertFalse("house rules" in it.all, "${it.kind} saw the house rules") }
     }
 
     @Test fun `never passes, three rounds, then it says so`() = runTest {
@@ -150,6 +172,34 @@ class OnePhoneTest {
         assertEquals(listOf("Pinned", "ChecksReady", "Planned", "Built", "Built", "Proved", "Done"), a.events(job).names())
         assertTrue("TypeError: x is undefined" in model.asked.single { it.kind == Ask.FIX }.all)
         assertEquals(4, a.driver.ran)
+    }
+
+    @Test fun `the repair of an error at the start carries the house rules`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("crash") { req -> if (req.strategy == -1) patch("crash", "good()") else "" })
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en", "Labels in Hindi.")
+        rig.ended(a, job)
+        assertContains(model.asked.single { it.kind == Ask.FIX }.all, "The user's house rules. Follow them unless they break a rule above:\nLabels in Hindi.")
+    }
+
+    @Test fun `a retry keeps the newest house rules, also the second time`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", msPerPiece = 500, answer = script())
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en", "Rules A.")
+        for ((n, rules) in listOf("Rules B.", null).withIndex()) {
+            rig.until("building") { a.state.code != null }
+            a.engine.stop(job)
+            rig.until("stopped", 1_000) { a.view(job).phase == JobPhase.STOPPED }
+            if (rules == null) a.engine.retry(job) else a.engine.retry(job, rules)
+            rig.until("retried") { a.events(job).all<JobEvent.Pinned>().size == n + 2 }
+            delay(1_000)
+        }
+        rig.until("done") { a.view(job).phase == JobPhase.DONE }
+        assertEquals(listOf("Rules A.", "Rules B.", "Rules B."), a.events(job).all<JobEvent.Pinned>().map { it.rules })
+        assertEquals(1, a.view(job).requests.size)
+        val build = model.asked.last { it.kind == Ask.BUILD }.all
+        assertContains(build, "Rules B.")
+        assertFalse("Rules A." in build)
     }
 
     @Test fun `a repair that does not help is not tried twice`() = runTest {
@@ -279,18 +329,35 @@ class OnePhoneTest {
         assertEquals(1, a.events(job).all<JobEvent.ChecksReady>().size, "the checks were kept")
     }
 
-    @Test fun `after every check was taken out, try again writes new ones`() = runTest {
+    @Test fun `two quick removals of the last two checks of an unproven job leave one check and say why`() = runTest {
         val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total") { "nothing" }); val a = rig.phone("a", model)
         val job = a.engine.ask(REQUEST, "en")
         rig.ended(a, job)
-        for (c in listOf("c1", "c2", "c3", "c4")) { a.engine.dispute(job, c, "wrong"); delay(20) } // before a test run of what is left can pass
-        rig.until("every check dropped") { a.view(job).live.isEmpty() && a.view(job).over }
-        assertEquals("Every check was removed, so nothing can prove this app.", a.view(job).stopped)
-        a.engine.retry(job)
-        rig.until("checks again") { a.events(job).all<JobEvent.ChecksReady>().size == 2 }
-        assertTrue(a.view(job).live.isNotEmpty())
+        assertEquals(null, a.view(job).done, "control: the job is stopped with nothing proven")
+        for (c in listOf("c1", "c2")) { a.engine.dispute(job, c, "wrong"); delay(20) }
+        rig.until("two left") { a.view(job).live.size == 2 && a.view(job).over }
+        a.engine.dispute(job, "c3", "wrong"); a.engine.dispute(job, "c4", "wrong") // no pause between
+        var said: String? = null // the screen's line goes away with the next entry of the log
+        rig.until("the refusal is shown") { said = a.state.waiting[job]; said != null }
+        assertEquals("This could not be saved: $LAST_CHECK", said)
+        delay(5_000)
+        assertEquals(1, a.view(job).live.size)
+        assertEquals(3, a.events(job).count { it is JobEvent.Disputed })
+    }
+
+    @Test fun `a request that replaces every old check still disputes each of them`() = runTest {
+        val rig = Rig(this); val base = script()
+        val replaced = """{"ui":[],"drop":["c1","c2","c3","c4"],"checks":[{"title":"Is blue","why":"blue","steps":[{"t":"tap","target":"add"},{"t":"expectVisible","target":"row"}]}]}"""
+        val model = ScriptModel("m", answer = { req -> if (req.kind == Ask.CHECKS && "Replace everything" in req.all) replaced else base(req) })
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
         rig.ended(a, job)
-        assertTrue("Every check" !in a.view(job).stopped.orEmpty(), "${a.events(job).names()}")
+        a.engine.change(job, "Replace everything")
+        rig.until("changed") { a.view(job).requests.size == 2 && a.view(job).over }
+        val disputes = a.events(job).all<JobEvent.Disputed>()
+        assertEquals(listOf("c1", "c2", "c3", "c4"), disputes.map { it.checkId })
+        assertTrue(disputes.all { it.reason == "The new request replaces it." })
+        assertEquals(listOf("Is blue"), a.view(job).live.map { it.title })
     }
 
     @Test fun `the budget ends a job`() = runTest {
@@ -362,11 +429,11 @@ class OnePhoneTest {
         delay(60_000)
         assertEquals(listOf("c4"), a.view(job).live.map { it.id }, "the last check of a finished app stays")
         assertEquals(entries, a.log(job).size)
-        assertEquals(null, a.state.waiting[job], "a wish the log refuses leaves no reason behind")
+        assertEquals("This could not be saved: $LAST_CHECK", a.state.waiting[job], "the person is told why the last check stays")
         a.engine.stop(job)
         delay(60_000)
         assertEquals(JobPhase.DONE, a.view(job).phase)
-        assertEquals(null, a.state.waiting[job], "nor does a stop that came after the end")
+        assertEquals(null, a.state.waiting[job], "a stop that came after the end adds no reason of its own, and as a new wish it clears the old one")
         rig.checkLogs("a")
     }
 

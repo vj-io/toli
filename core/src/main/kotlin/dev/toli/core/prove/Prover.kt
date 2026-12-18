@@ -1,5 +1,6 @@
 package dev.toli.core.prove
 
+import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
@@ -12,10 +13,11 @@ import kotlinx.coroutines.TimeoutCancellationException
 /**
  * Runs [checks] on this phone and returns what happened. Never throws for anything the app does.
  * Without checks it only opens the app; such a proof can never pass, but it carries the start-up errors.
+ * [version] is what the proof names; [bundle] may carry the built-in stylesheet and so hash differently.
  * [keep] stores a screenshot and returns its hash. [onResult] hears of each finished check.
  */
 suspend fun AppDriver.prove(
-    bundle: AppBundle, checks: List<Check>, by: NodeId, device: String,
+    bundle: AppBundle, checks: List<Check>, by: NodeId, device: String, version: Hash,
     keep: (ByteArray) -> String, onResult: suspend (CheckResult, ByteArray?) -> Unit,
 ): Proof {
     val errors = LinkedHashSet<String>()
@@ -23,7 +25,7 @@ suspend fun AppDriver.prove(
         val why = e.message?.take(200) ?: "The app did not open."
         val results = checks.map { CheckResult(it.id, false, 0, "the app opens", why) }
         results.forEach { onResult(it, null) }
-        return Proof(bundle.hash, by, device, results, attempt { metrics() }.getOrElse { Metrics(0) }, listOf(why))
+        return Proof(version, by, device, results, attempt { metrics() }.getOrElse { Metrics(0) }, listOf(why))
     }
     errors += load.consoleErrors
     val results = checks.map { check ->
@@ -37,7 +39,7 @@ suspend fun AppDriver.prove(
     }
     val shot = if (checks.isEmpty()) null else attempt { keep(screenshot()) }.getOrNull()
     val metrics = attempt { metrics() }.getOrElse { Metrics(load.loadMs) }
-    return Proof(bundle.hash, by, device, results, metrics, errors.map { it.take(500) }.take(20), shot)
+    return Proof(version, by, device, results, metrics, errors.map { it.take(500) }.take(20), shot)
 }
 
 /** A driver's own time limit is a failure of the app. Every other cancellation is ours and goes on, and so does a missing screen. */

@@ -7,6 +7,7 @@ import dev.toli.core.crew.assignRoles
 import dev.toli.core.sha256
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -73,6 +74,234 @@ class JobLogTest {
         assertNotNull(start.add(pinned()).let { it.refuses(it.next(built(v0))) }, "code before checks")
         val ended = ready.add(JobEvent.Stopped("x"))
         assertNotNull(ended.refuses(ended.next(built(v0))))
+    }
+
+    @Test fun `styled changes only the theme`() {
+        val both = arrayOf("c1" to true, "c2" to true)
+        val done = ready.add(built(v0), proof(v0, *both), JobEvent.Done(v0.hash))
+        val after = done.add(JobEvent.Styled(Theme("blue"), "b"))
+        assertEquals("blue", after.theme.accent)
+        assertEquals(Theme(), done.theme)
+        assertEquals(done.done, after.done); assertEquals(done.current, after.current)
+        assertEquals(done.proofs, after.proofs); assertEquals(JobPhase.DONE, after.phase)
+        assertNull(start.add(pinned()).let { it.refuses(it.next(JobEvent.Styled(Theme("rose"), "a"))) }, "a theme can be asked for at any time")
+    }
+
+    private fun edited(b: AppBundle, note: String = "By hand") = JobEvent.Edited(b.hash, b, "b", note)
+    private val both = arrayOf("c1" to true, "c2" to true)
+    private val finished = ready.add(built(v0), proof(v0, *both), JobEvent.Done(v0.hash))
+
+    @Test fun `edit makes a new current version and reopens the job`() {
+        val v1 = app("by hand")
+        val after = finished.add(edited(v1))
+        assertEquals(v1.hash, after.current); assertEquals(v1, after.versions[v1.hash]); assertEquals(v0, after.versions[v0.hash])
+        assertNull(after.done); assertNull(after.stopped)
+        assertTrue(after.handmade && after.repaired && after.built)
+        assertEquals(JobPhase.PROVE, after.phase)
+        assertEquals(v0.hash, after.proven, "the app that was proven can still be opened")
+        assertEquals(Next.Prove(v1.hash, "a", null), nextStep(after, solo), "the edit is tested, with no start-up repair")
+        assertEquals(Next.Finish(v1.hash), nextStep(after.add(proof(v1, *both)), solo))
+        assertEquals(JobPhase.DONE, after.add(proof(v1, *both), JobEvent.Done(v1.hash)).phase)
+        assertFalse(finished.handmade)
+    }
+
+    @Test fun `an edit is admitted only when the job has ended, with its files`() {
+        val v1 = app("by hand")
+        val running = ready.add(built(v0))
+        assertNotNull(running.refuses(running.next(edited(v1))), "refused while the job runs")
+        assertNull(finished.refuses(finished.next(edited(v1))))
+        assertNull(ready.add(built(v0), JobEvent.Stopped("x")).let { it.refuses(it.next(edited(v1))) }, "a stopped job may be edited")
+        assertNotNull(ready.add(JobEvent.Stopped("x")).let { it.refuses(it.next(edited(v1))) }, "no code yet")
+        assertNotNull(finished.refuses(finished.next(edited(v1).copy(version = sha256("x")))), "the version must be the files' hash")
+        assertNotNull(finished.refuses(finished.next(edited(AppBundle(mapOf("app.js" to "1"))))), "no index.html")
+        assertEquals("the app is larger than 200 KB", finished.refuses(finished.next(edited(app("x".repeat(201_000))))), "over 200 KB, by the 200 KB rule")
+        assertNull(finished.refuses(finished.next(edited(app("x".repeat(150_000))))), "150 KB is more than an ordinary entry may hold, but an app may be that large")
+        assertNotNull(finished.refuses(finished.next(edited(v1, "n".repeat(3_000)))))
+    }
+
+    private val ui2 = listOf(UiId("a", "text", ""), UiId("b", "text", ""))
+    private val n1 = Check("c1", "new one", steps = listOf(Step.ExpectVisible("a")))
+    private fun set(vararg c: Check, ui: List<UiId> = ui2, note: String = "By hand") = JobEvent.ChecksSet("b", ui, c.toList(), note)
+
+    @Test fun `new checks replace the old ones and the crew tests the app against them`() {
+        val disputed = finished.add(JobEvent.Disputed("c2", "wrong", "a"), proof(v0, "c1" to true))
+        assertEquals(setOf("c2"), disputed.disputed)
+        val after = disputed.add(set(n1))
+        assertEquals(listOf(n1), after.checks); assertEquals(ui2, after.ui); assertEquals(emptySet(), after.disputed)
+        assertNull(after.done); assertNull(after.stopped); assertFalse(after.handmade)
+        assertEquals(v0.hash, after.current); assertEquals(v0.hash, after.proven, "the app that was proven can still be opened")
+        assertNull(after.proofOf(v0.hash), "an old proof never proves the new checks")
+        assertEquals(JobPhase.PROVE, after.phase)
+        assertEquals(Next.Prove(v0.hash, "a", null), nextStep(after, solo))
+        // The old code fails the new checks: the crew fixes it.
+        val failed = after.add(proof(v0, "c1" to false))
+        assertIs<Next.StartRace>(nextStep(failed, solo))
+        assertEquals(Next.Finish(v0.hash), nextStep(after.add(proof(v0, "c1" to true)), solo))
+    }
+
+    @Test fun `checks set on a stopped job reopen it and clear the spending`() {
+        val stopped = ready.add(built(v0), JobEvent.Stopped("budget"))
+        assertTrue(stopped.add(set(n1)).let { it.stopped == null && it.spent == Spent() && it.races.isEmpty() })
+    }
+
+    @Test fun `new checks are admitted only on an ended job with usable checks`() {
+        fun refusal(v: JobView, e: JobEvent) = v.refuses(v.next(e))
+        val running = ready.add(built(v0))
+        assertNotNull(refusal(running, set(n1)), "refused while the job runs")
+        assertNotNull(refusal(ready.add(JobEvent.Stopped("x")), set(n1)), "no code yet")
+        assertNull(refusal(finished, set(n1)))
+        assertNull(refusal(ready.add(built(v0), JobEvent.Stopped("x")), set(n1)), "a stopped job may take new checks")
+        assertNotNull(refusal(finished, set()), "at least one check")
+        assertNotNull(refusal(finished, set(Check("c1", "t", steps = listOf(Step.ExpectVisible("zzz"))))), "a target outside ui")
+        assertNotNull(refusal(finished, set(Check("c1", "t", steps = listOf(Step.Tap("a"), Step.ExpectVisible("zzz#2"))))), "also with a row number")
+        assertNull(refusal(finished, set(Check("c1", "t", steps = listOf(Step.Wait(10), Step.Reload, Step.Tap("a"), Step.ExpectCount("b#2", 1))))), "waits and reloads have no target")
+        assertNotNull(refusal(finished, set(n1, n1)), "one id twice")
+        fun many(n: Int) = Array(n) { Check("c${it + 1}", "t", steps = listOf(Step.ExpectVisible("a"))) }
+        assertNull(refusal(finished, set(*many(40))))
+        assertNotNull(refusal(finished, set(*many(41))), "more than 40 checks")
+        assertNull(refusal(finished, set(Check("c1", "t", steps = List(40) { Step.ExpectVisible("a") }))))
+        assertNotNull(refusal(finished, set(Check("c1", "t", steps = List(41) { Step.ExpectVisible("a") }))), "more than 40 steps")
+        assertNotNull(refusal(finished, set(Check("c1", "t", steps = emptyList()))), "a check without steps")
+        assertNull(refusal(finished, set(n1, note = "n".repeat(2_000))))
+        assertNotNull(refusal(finished, set(n1, note = "n".repeat(2_001))), "note too long")
+    }
+
+    @Test fun `the highest check number counts every check list the log ever held`() {
+        val c3 = Check("c3", "three", steps = listOf(Step.ExpectVisible("a")))
+        val c7 = Check("c7", "seven", steps = listOf(Step.ExpectVisible("a")))
+        assertEquals(0, start.highestId)
+        assertEquals(2, ready.highestId)
+        val after = finished.add(set(c3, c7), proof(v0, "c3" to true, "c7" to true), JobEvent.Done(v0.hash), set(n1))
+        assertEquals(listOf(n1), after.checks)
+        assertEquals(7, after.highestId, "a check that went away still used its number")
+    }
+
+    @Test fun `new checks are admitted on an ended job with code even when no checks were ever ready`() {
+        val odd = JobView("j1").add(pinned()).let { v -> v.copy(log = v.log, built = true, stopped = "x") }
+        assertEquals(false, odd.checksReady)
+        assertNull(odd.refuses(odd.next(set(n1))), "the spec: over and built")
+        val after = odd + odd.next(set(n1))
+        assertTrue(after.checksReady && after.stopped == null)
+        assertNotNull(odd.refuses(odd.next(edited(app("x")))), "an edit still needs checks")
+    }
+
+    @Test fun `new checks on a hand-edited job with a race clear the hand edit and the race`() {
+        val v1 = app("by hand")
+        val raced = finished.add(edited(v1), proof(v1, "c1" to true, "c2" to false), JobEvent.RaceStarted(1, v1.hash, listOf(Lane(0, "a", "s"))), JobEvent.Stopped("x"))
+        assertTrue(raced.handmade && raced.races.isNotEmpty())
+        val after = raced.add(set(n1))
+        assertFalse(after.handmade); assertEquals(emptyList(), after.races)
+    }
+
+    @Test fun `more than 100 ui ids are refused`() {
+        fun uis(n: Int) = List(n) { UiId("e$it", "text", "") }
+        assertNull(finished.refuses(finished.next(set(n1, ui = uis(100) + UiId("a", "text", "")).let { it.copy(ui = it.ui.takeLast(100)) })))
+        assertNotNull(finished.refuses(finished.next(set(n1, ui = uis(100) + UiId("a", "text", "")))), "101 ids")
+    }
+
+    @Test fun `a proof of the edited version is admitted and an old proof is not`() {
+        val v1 = app("by hand")
+        val after = finished.add(edited(v1))
+        assertNull(after.refuses(after.next(proof(v1, *both))))
+        assertTrue(after.add(proof(v1, *both)).isProven(v1.hash))
+        assertNull(after.add(proof(v0, *both)).let { it.proofOf(v1.hash) }, "a proof of the version before does not count")
+    }
+
+    @Test fun `failing handmade version stops`() {
+        val v1 = app("by hand")
+        val failed = finished.add(edited(v1), proof(v1, "c1" to true, "c2" to false))
+        assertEquals(Next.Stop(EDIT_FAILED), nextStep(failed, solo))
+        assertEquals(Next.Prove(v1.hash, "a", null), nextStep(finished.add(edited(v1)), solo), "not before it was tested")
+        assertIs<Next.StartRace>(nextStep(ready.add(built(v0), proof(v0, "c1" to true, "c2" to false)), solo), "a crew version still gets its race")
+    }
+
+    @Test fun `a failing edit stops even after a fix was kept`() {
+        val v1 = app("fixed"); val v2 = app("by hand")
+        val kept = ready.add(
+            built(v0), proof(v0, "c1" to true, "c2" to false), JobEvent.RaceStarted(1, v0.hash, listOf(Lane(0, "a", "s"))),
+            built(v1, 1, 0), proof(v1, *both), JobEvent.FixKept(1, v1.hash, 0, "a"), JobEvent.Done(v1.hash),
+        )
+        assertEquals(1, kept.races.size, "a race exists before the edit")
+        val failed = kept.add(edited(v2), proof(v2, "c1" to true, "c2" to false))
+        assertTrue(failed.races.isEmpty())
+        assertEquals(Next.Stop(EDIT_FAILED), nextStep(failed, solo))
+    }
+
+    @Test fun `try again after a failed edit starts a race`() {
+        val v1 = app("by hand")
+        val stopped = finished.add(edited(v1), proof(v1, "c1" to true, "c2" to false), JobEvent.Stopped(EDIT_FAILED))
+        assertTrue(stopped.handmade)
+        val again = stopped.add(stopped.requests.last())
+        assertFalse(again.handmade); assertEquals(v1.hash, again.current)
+        val tested = again.add(proof(v1, "c1" to true, "c2" to false))
+        val race = assertIs<Next.StartRace>(nextStep(tested, solo))
+        assertEquals(v1.hash, race.from, "the crew fixes the edited version")
+    }
+
+    @Test fun `editProblem names what is wrong with a bundle`() {
+        assertNull(editProblem(app("fine")))
+        assertNotNull(editProblem(app("x".repeat(201_000))), "201 KB")
+        assertNotNull(editProblem(AppBundle(mapOf("app.js" to "1"))), "no index.html")
+    }
+
+    @Test fun `a real v0_1_0 log still decodes and folds as it did`() {
+        val dir = java.nio.file.Files.createTempDirectory("v010").toFile()
+        try {
+            val job = "53aca544-573a-4c13-9263-7b4c738175e3"
+            val text = checkNotNull(javaClass.getResource("/v010-job.jsonl")) { "the captured log is missing" }.readText()
+            java.io.File(dir, "jobs").mkdirs()
+            java.io.File(dir, "jobs/$job.jsonl").writeText(text)
+            val entries = dev.toli.core.store.FileLogStore(dir).read(job)
+            assertEquals(6, entries.size)
+            assertEquals(listOf("Pinned", "ChecksReady", "Planned", "Built", "Proved", "Done"), entries.map { it.event::class.simpleName })
+            val view = JobView(job).extend(entries).getOrThrow()
+            assertEquals(JobPhase.DONE, view.phase)
+            val built = entries.map { it.event }.filterIsInstance<JobEvent.Built>().single()
+            assertEquals(built.version, view.current)
+            assertEquals(1, view.proofs.size)
+            assertTrue(view.proofs.single().results.isNotEmpty() && view.proofs.single().pass)
+            assertEquals(Theme(), view.theme)
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun `house rules are the newest request's rules, and a retry with other rules is still a retry`() {
+        fun pin(text: String, rules: String) = JobEvent.Pinned(text, sha256(text), rules = rules)
+        val stopped = start.add(pin("make it", "Labels in Hindi."), checks(c1)).let { it.add(JobEvent.Stopped("You stopped it.")) }
+        assertEquals("Labels in Hindi.", stopped.rules)
+        val retry = stopped.add(pin("make it", "Metric units."))
+        assertEquals(1, retry.requests.size, "the same request again is a retry")
+        assertEquals("Metric units.", retry.rules)
+        val change = retry.add(pin("now blue", ""))
+        assertEquals(2, change.requests.size)
+        assertEquals("", change.rules, "a request without rules clears them")
+    }
+
+    @Test fun `a request with too long house rules is refused`() {
+        fun refusal(rules: String) = start.next(JobEvent.Pinned("make it", sha256("make it"), rules = rules)).let { start.refuses(it) }
+        assertNull(refusal("x".repeat(MAX_RULES)))
+        assertNotNull(refusal("x".repeat(MAX_RULES + 1)))
+    }
+
+    @Test fun `an entry without house rules is stored as before`() {
+        val e = start.next(pinned())
+        assertFalse("\"rules\"" in dev.toli.core.ToliJson.encodeToString(LogEntry.serializer(), e))
+        assertTrue("\"rules\":\"Metric.\"" in dev.toli.core.ToliJson.encodeToString(LogEntry.serializer(), start.next(JobEvent.Pinned("make it", sha256("make it"), rules = "Metric."))))
+    }
+
+    @Test fun `a real v0_2_0 log written before house rules still folds with every hash`() {
+        val dir = java.nio.file.Files.createTempDirectory("v020").toFile()
+        try {
+            val job = "ee4f59f9-492e-48da-9c84-a53cdbcd1e2d"
+            val text = checkNotNull(javaClass.getResource("/v020-edited-job.jsonl")) { "the captured log is missing" }.readText()
+            java.io.File(dir, "jobs").mkdirs()
+            java.io.File(dir, "jobs/$job.jsonl").writeText(text)
+            val entries = dev.toli.core.store.FileLogStore(dir).read(job)
+            assertEquals(text.lines().count { it.isNotBlank() }, entries.size)
+            assertTrue(entries.any { it.event is JobEvent.Pinned })
+            val view = JobView(job).extend(entries).getOrThrow()
+            assertEquals(entries.size, view.log.size)
+            assertEquals("", view.rules)
+        } finally { dir.deleteRecursively() }
     }
 
     @Test fun `a check that caught a bug becomes a regression check`() {

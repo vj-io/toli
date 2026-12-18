@@ -46,7 +46,7 @@ import dev.toli.crew.R
 import kotlinx.coroutines.delay
 
 /** What is open on top of the main screen. */
-enum class Over { NONE, MODEL, PHONES, CHANGE, LEAVE, STOP, LOG, PAIR }
+enum class Over { NONE, MODEL, PHONES, CHANGE, LEAVE, STOP, LOG, PAIR, THEME, VERSIONS, CODE, CHECKS, RULES }
 
 /** What is already open and typed at the first frame. Only the debug gallery sets it. */
 class Opening(val over: Over = Over.NONE, val text: String = "", val waiting: Boolean = false, val celebrate: Boolean = false, val check: String? = null, val before: List<NodeId>? = null, val linking: String? = null)
@@ -154,12 +154,14 @@ private fun Screens(
     BackHandler(job != null) { actions.closeJob() }
     when {
         over == Over.LOG && job != null -> { BackHandler(onBack = close); LogScreen(job.log, name, close) }
+        over == Over.CODE && job != null -> { BackHandler(onBack = close); CodeScreen(job, actions, close) }
+        over == Over.CHECKS && job != null -> { BackHandler(onBack = close); ChecksScreen(job, actions, close) }
         over == Over.PAIR -> { BackHandler(onBack = closePair); PairScreen(s.pairing, linked, linking, joiner, scanner, actions, { linking = it }, addPhone, closePair) }
-        job == null -> HomeScreen(crew, s.history, s.voice, draft, ring, actions, build, openModel, openPhone, addPhone)
+        job == null -> HomeScreen(crew, s.history, s.voice, draft, ring, actions, build, openModel, { over = Over.RULES }, openPhone, addPhone)
         else -> when (screenFor(s)) {
             Screen.STAGE -> StageScreen(job, crew, stage, leave)
             Screen.PROVER -> ProverScreen(job, crew, stage, actions, openLog, leave, stop)
-            Screen.FINISHED -> FinishedScreen(job, crew, stage, name, celebrate, shot, actions, { change = ""; over = Over.CHANGE }, openPhone, openModel, openLog)
+            Screen.FINISHED -> FinishedScreen(job, crew, stage, name, celebrate, shot, actions, { change = ""; over = Over.CHANGE }, { over = Over.THEME }, { over = Over.VERSIONS }, { over = Over.CODE }, { over = Over.CHECKS }, openPhone, openModel, openLog)
             Screen.HOME, Screen.BOARD -> BoardScreen(job, writing, crew, shot, actions, openPhone, openModel, openLog, leave, stop)
         }
     }
@@ -173,9 +175,12 @@ private fun Screens(
             LabelledField(change, { change = it }, stringResource(R.string.change_label), lines = 3)
             DeskButton(stringResource(R.string.change_send), { close(); actions.changeJob(change.trim()) }, Modifier.fillMaxWidth(), Look.MAIN, enabled = change.isNotBlank())
         }
+        Over.THEME -> job?.let { ThemeSheet(it.theme, actions, close) }
+        Over.VERSIONS -> job?.let { VersionsSheet(it, actions, close) }
         Over.LEAVE -> Question(stringResource(R.string.leave_title), stringResource(R.string.leave_about), stringResource(R.string.leave_crew), stringResource(R.string.stay), true, { close(); actions.leaveCrew() }, close)
         Over.STOP -> Question(stringResource(R.string.stop_title), stringResource(R.string.stop_about), stringResource(R.string.stop), stringResource(R.string.keep_going), true, { close(); actions.stopJob() }, close)
-        Over.NONE, Over.LOG, Over.PAIR -> {}
+        Over.RULES -> RulesSheet(s.rules, actions, close)
+        Over.NONE, Over.LOG, Over.PAIR, Over.CODE, Over.CHECKS -> {}
     }
 }
 
