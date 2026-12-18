@@ -48,6 +48,10 @@ private val examples = listOf(
     R.string.example_split to R.string.example_split_full,
     R.string.example_fees to R.string.example_fees_full,
     R.string.example_water to R.string.example_water_full,
+    R.string.example_udhaar to R.string.example_udhaar_full,
+    R.string.example_tuition to R.string.example_tuition_full,
+    R.string.example_doodh to R.string.example_doodh_full,
+    R.string.example_daybook to R.string.example_daybook_full,
 )
 
 private const val MAX_REQUEST = 2_000

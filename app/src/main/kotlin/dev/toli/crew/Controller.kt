@@ -75,14 +75,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.InputStream
 
 /** A new phone starts with finished jobs from real runs, so that its owner can replay and test one before Toli has a model. */
-private fun jobsFolder(app: Application) = File(app.filesDir, "crew").also { jobs ->
-    if (jobs.exists()) return@also
-    val new = File(app.cacheDir, "examples").apply { deleteRecursively() }
-    for (kind in listOf("jobs", "blobs")) for (name in app.assets.list("examples/$kind").orEmpty())
-        app.assets.open("examples/$kind/$name").use { from -> File(new, kind).apply { mkdirs() }.resolve(name).outputStream().use(from::copyTo) }
-    new.renameTo(jobs) // all or nothing: half a job would look like one to go on with
+private fun jobsFolder(app: Application) = File(app.filesDir, "crew").also {
+    seedExamples(it, File(app.cacheDir, "examples"), { dir -> app.assets.list(dir).orEmpty().toList() }, app.assets::open)
+}
+
+/** Puts the examples in [jobs] unless it already exists. [list] names the files of an assets folder, [open] reads one; [work] is where they are gathered first. */
+internal fun seedExamples(jobs: File, work: File, list: (String) -> List<String>, open: (String) -> InputStream) {
+    if (jobs.exists()) return
+    work.deleteRecursively()
+    for (kind in listOf("jobs", "blobs")) for (name in list("examples/$kind"))
+        open("examples/$kind/$name").use { from -> File(work, kind).apply { mkdirs() }.resolve(name).outputStream().use(from::copyTo) }
+    work.renameTo(jobs) // all or nothing: half a job would look like one to go on with
 }
 
 /** What only this phone's screen knows. */

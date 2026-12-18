@@ -36,6 +36,14 @@
     <string name="example_fees_full">A fee tracker for my home tuition. I add students with their monthly fee and mark who has paid. Show the total received and the total still pending this month. Keep everything saved.</string>
     <string name="example_water">Remind me to drink water</string>
     <string name="example_water_full">A water reminder. One big button adds a glass. Show how many glasses I have had today and how many are left out of 8. Start again from zero each day.</string>
+    <string name="example_udhaar">Udhaar book for my kirana shop</string>
+    <string name="example_udhaar_full">An udhaar book for my kirana shop. I add a customer with the amount he took on credit, and later write what he paid back. Show how much each customer still owes and the total of all. Keep everything saved.</string>
+    <string name="example_tuition">Tuition fees and attendance</string>
+    <string name="example_tuition_full">A tuition register. I add students with their monthly fee. Each day I mark who came. Show for each student the days present this month and whether the fee is paid. Keep everything saved.</string>
+    <string name="example_doodh">Daily milk account</string>
+    <string name="example_doodh_full">A milk account. Each day I write how many litres came, with the price per litre. Show the cost of each day and the bill for the month. Keep everything saved.</string>
+    <string name="example_daybook">Day-book of sales and expenses</string>
+    <string name="example_daybook_full">A day-book for my shop. I add each sale and each expense with its amount. Show today\'s total sales, total expenses and what is left. Keep everything saved.</string>
 
     <!-- Voice -->
     <string name="voice_start">Speak your request</string>
