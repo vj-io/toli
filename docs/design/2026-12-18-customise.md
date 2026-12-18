@@ -87,10 +87,10 @@ The current version through `styled(...)`, plus `checks.json` (the live checks a
 
 Every live check with its steps in plain words (the wording the fix prompt already uses).
 
-- *Remove*: the existing `dispute(job, checkId, "Removed by you.")`. The app is then tested on the checks that are left (the existing behaviour).
+- *Remove*: the existing `dispute(job, checkId, "Removed by you.")`. The app is then tested on the checks that are left (the existing behaviour). The last live check cannot be removed: the Lead refuses a dispute that would leave none, and the button is hidden when one check is left.
 - *Add a check in plain words*: sent as a change request, `"Check that " + text`. The tester writes 1 to 5 new checks for it (existing change path). The builder changes the app only where needed.
 - *Edit as JSON*: the live checks and their elements, as `{"ui":[...],"checks":[...]}`, in the code editor.
-  - Save reads the text with `readChecks`. Anything in `dropped`, a step target that is not in `ui`, or no checks left refuses the save and lists the reasons.
+  - Save reads the text with `readChecks`. Anything in `dropped`, a step target that is not in `ui`, no checks left, or a text over 128,000 characters refuses the save and lists the reasons. `readChecks` keeps the job log's own limits (40 checks, 100 ui ids, 40 steps per check).
   - Otherwise it sends a checks-set event.
 
 ### Checks-set event
