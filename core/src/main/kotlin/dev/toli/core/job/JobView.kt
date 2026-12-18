@@ -55,6 +55,8 @@ data class JobView(
     val theme: Theme = Theme(),
     /** The current version is a hand edit that the crew has not changed. A repeated request clears it. */
     val handmade: Boolean = false,
+    /** The house rules of the newest request. A request sent without rules clears them. */
+    val rules: String = "",
 ) {
     val request: String get() = requests.lastOrNull()?.request.orEmpty()
     val lang: String get() = requests.lastOrNull()?.lang ?: "en"
@@ -100,7 +102,7 @@ data class JobView(
         val v = copy(log = log + e)
         return when (val ev = e.event) {
             is JobEvent.Pinned -> {
-                val again = v.copy(races = emptyList(), repaired = false, handmade = false, freshFrom = proofs.size, done = null, stopped = null, spent = Spent())
+                val again = v.copy(races = emptyList(), repaired = false, handmade = false, freshFrom = proofs.size, done = null, stopped = null, spent = Spent(), rules = ev.rules)
                 if (stopped != null && ev.hash == requests.last().hash) again.copy(checksReady = checksReady && live.isNotEmpty())
                 else again.copy(requests = requests + ev, checksReady = false, planned = false, built = false)
             }

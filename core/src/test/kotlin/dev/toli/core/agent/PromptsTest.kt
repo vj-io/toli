@@ -62,4 +62,31 @@ class PromptsTest {
         assertContains(Prompts.BUILD, "unless the user asks for them")
         assertFalse("one accent colour" in Prompts.BUILD)
     }
+
+    private val houseLine = "The user's house rules. Follow them unless they break a rule above:"
+    private val app = AppBundle(mapOf("index.html" to "x"))
+
+    @Test fun `house rules ride on the build, change and fix prompts`() {
+        val prompts = mapOf(
+            "build" to Prompts.build(listOf("Split a bill"), "en", ui, null, "Labels in Hindi."),
+            "change" to Prompts.build(listOf("Split a bill", "Make it blue"), "en", ui, app, "Labels in Hindi."),
+            "fix" to Prompts.fix(listOf("Split a bill"), "en", ui, app, emptyList(), listOf("Odd"), "Follow the data.", "Labels in Hindi."),
+        )
+        prompts.forEach { (name, text) ->
+            assertContains(text, "$houseLine\nLabels in Hindi.", message = name)
+        }
+    }
+
+    @Test fun `without house rules the prompts say nothing about them`() {
+        val prompts = listOf(
+            Prompts.build(listOf("Split a bill"), "en", ui, null),
+            Prompts.build(listOf("Split a bill"), "en", ui, app, ""),
+            Prompts.fix(listOf("Split a bill"), "en", ui, app, emptyList(), listOf("Odd"), "Follow the data."),
+        )
+        prompts.forEach { assertFalse("house rules" in it) }
+    }
+
+    @Test fun `the checks prompt never carries house rules`() {
+        assertFalse("house rules" in Prompts.checks(listOf("Split a bill"), emptyList(), emptyList()))
+    }
 }

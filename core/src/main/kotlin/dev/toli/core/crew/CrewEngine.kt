@@ -20,6 +20,7 @@ import dev.toli.core.job.LogStore
 import dev.toli.core.job.MAX_BUNDLE_BYTES
 import dev.toli.core.job.MAX_CHECKS
 import dev.toli.core.job.MAX_REQUEST
+import dev.toli.core.job.MAX_RULES
 import dev.toli.core.job.MAX_TERM
 import dev.toli.core.job.NO_MODEL
 import dev.toli.core.job.NO_SCREEN
@@ -183,10 +184,10 @@ class CrewEngine(
     }
 
     /** Pins a request and returns the job's id. The job shows up in [state] once the Lead has it. */
-    fun ask(request: String, lang: String): String = UUID.randomUUID().toString().also { propose(it, pin(request, lang)) }
+    fun ask(request: String, lang: String, rules: String = ""): String = UUID.randomUUID().toString().also { propose(it, pin(request, lang, rules)) }
 
     /** Changes a finished, stopped or running app. Its checks stay unless the new request contradicts them. */
-    fun change(job: String, request: String) { scope.launch { views[job]?.let { want(job, pin(request, it.lang)) } } }
+    fun change(job: String, request: String, rules: String = "") { scope.launch { views[job]?.let { want(job, pin(request, it.lang, rules)) } } }
 
     /** Goes on with a stopped job: the same checks and code, new rounds, new budget. */
     fun retry(job: String) {
@@ -251,10 +252,10 @@ class CrewEngine(
         }
     }
 
-    private fun pin(request: String, lang: String): JobEvent.Pinned {
+    private fun pin(request: String, lang: String, rules: String = ""): JobEvent.Pinned {
         val text = request.trim().take(MAX_REQUEST)
         require(text.isNotEmpty()) { "The request is empty" }
-        return JobEvent.Pinned(text, sha256(text), lang.take(35))
+        return JobEvent.Pinned(text, sha256(text), lang.take(35), rules.trim().take(MAX_RULES))
     }
 
     private fun propose(job: String, event: JobEvent) { scope.launch { want(job, event) } }
@@ -714,7 +715,7 @@ class CrewEngine(
             planned = true
             append(view.id, JobEvent.Planned(title.ifBlank { view.title.ifBlank { view.request.take(40) } }, steps, model.name, clock() - from))
         }
-        val draft = agent(model, view.id).build(view.requests.map { it.request }, view.lang, view.ui, base) { reply ->
+        val draft = agent(model, view.id).build(view.requests.map { it.request }, view.lang, view.ui, base, view.rules) { reply ->
             if (reply.file != null) plan(reply.title, reply.plan.toList())
             if (base == null && reply.files.size > shown && "index.html" in reply.files) {
                 shown = reply.files.size
@@ -747,7 +748,7 @@ class CrewEngine(
         val model = myModel() ?: return false
         val from = clock()
         val draft = try {
-            agent(model, view.id).fix(view.requests.map { it.request }, view.lang, view.ui, view.versions.getValue(version), emptyList(), errors, Prompts.REPAIR_STRATEGY) { writing(view.id, it) }
+            agent(model, view.id).fix(view.requests.map { it.request }, view.lang, view.ui, view.versions.getValue(version), emptyList(), errors, Prompts.REPAIR_STRATEGY, view.rules) { writing(view.id, it) }
         } catch (_: AgentFailure) { return false }
         append(view.id, JobEvent.Built(draft.bundle.hash, draft.bundle, self, "Repaired an error at the start. ${draft.note}".trim(), model.name, clock() - from))
         return true
@@ -800,7 +801,7 @@ class CrewEngine(
             val failed = before.results.filter { r -> !r.pass && view.live.any { it.id == r.checkId } }
             val ask = CrewMsg.TryFix(
                 newId(), view.id, race.round, lane.lane, lane.strategy, view.requests.joinToString("\n\nThen: ") { it.request }, view.ui,
-                view.versions.getValue(race.from), before.copy(results = failed), view.live.filter { c -> failed.any { it.checkId == c.id } },
+                view.versions.getValue(race.from), before.copy(results = failed), view.live.filter { c -> failed.any { it.checkId == c.id } }, view.rules,
             )
             val reply = call(node, ask, THINK_MS).first as? CrewMsg.FixTried
             val bundle = reply?.bundle ?: throw WorkerFailed(node, reply?.error ?: "no fix")
@@ -943,7 +944,7 @@ class CrewEngine(
                 val model = model(race = true)
                 val failed = req.failure.results.mapNotNull { r -> req.checks.firstOrNull { it.id == r.checkId }?.let { it to r } }
                 try {
-                    val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy) { writing(req.job, it) }
+                    val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy, req.rules) { writing(req.job, it) }
                     CrewMsg.FixTried(req.id, draft.bundle, draft.note, model.name, clock() - since) to null
                 } catch (e: AgentFailure) { // The unchanged app says: tried, and nothing useful came out.
                     CrewMsg.FixTried(req.id, req.bundle, e.message.orEmpty(), model.name, clock() - since) to null

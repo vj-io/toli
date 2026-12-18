@@ -8,6 +8,7 @@ const val MAX_ROUNDS = 3
 const val MAX_LANES = 3
 const val MAX_TERM = 1_000_000_000
 const val MAX_REQUEST = 4_000
+const val MAX_RULES = 400
 const val MAX_BUNDLE_BYTES = 200_000
 const val MAX_CHECKS = 40
 const val MAX_UI = 100
@@ -66,7 +67,7 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
         is JobEvent.Pinned -> unless(
             ev.request.isNotBlank() && ev.request.length <= MAX_REQUEST && ev.lang.length <= 35 && ev.hash == sha256(ev.request),
             "the request does not match its hash",
-        )
+        ) ?: unless(ev.rules.length <= MAX_RULES, "the house rules are too long")
         is JobEvent.ChecksReady -> unless(
             !checksReady && ev.checks.isNotEmpty() && ev.checks.size <= MAX_CHECKS && ev.ui.size <= MAX_UI &&
                 ev.checks.distinctBy { it.id }.size == ev.checks.size && ev.checks.all { it.steps.size in 1..40 },

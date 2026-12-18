@@ -264,6 +264,46 @@ class JobLogTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun `house rules are the newest request's rules, and a retry with other rules is still a retry`() {
+        fun pin(text: String, rules: String) = JobEvent.Pinned(text, sha256(text), rules = rules)
+        val stopped = start.add(pin("make it", "Labels in Hindi."), checks(c1)).let { it.add(JobEvent.Stopped("You stopped it.")) }
+        assertEquals("Labels in Hindi.", stopped.rules)
+        val retry = stopped.add(pin("make it", "Metric units."))
+        assertEquals(1, retry.requests.size, "the same request again is a retry")
+        assertEquals("Metric units.", retry.rules)
+        val change = retry.add(pin("now blue", ""))
+        assertEquals(2, change.requests.size)
+        assertEquals("", change.rules, "a request without rules clears them")
+    }
+
+    @Test fun `a request with too long house rules is refused`() {
+        fun refusal(rules: String) = start.next(JobEvent.Pinned("make it", sha256("make it"), rules = rules)).let { start.refuses(it) }
+        assertNull(refusal("x".repeat(MAX_RULES)))
+        assertNotNull(refusal("x".repeat(MAX_RULES + 1)))
+    }
+
+    @Test fun `an entry without house rules is stored as before`() {
+        val e = start.next(pinned())
+        assertFalse("\"rules\"" in dev.toli.core.ToliJson.encodeToString(LogEntry.serializer(), e))
+        assertTrue("\"rules\":\"Metric.\"" in dev.toli.core.ToliJson.encodeToString(LogEntry.serializer(), start.next(JobEvent.Pinned("make it", sha256("make it"), rules = "Metric."))))
+    }
+
+    @Test fun `a real v0_2_0 log written before house rules still folds with every hash`() {
+        val dir = java.nio.file.Files.createTempDirectory("v020").toFile()
+        try {
+            val job = "ee4f59f9-492e-48da-9c84-a53cdbcd1e2d"
+            val text = checkNotNull(javaClass.getResource("/v020-edited-job.jsonl")) { "the captured log is missing" }.readText()
+            java.io.File(dir, "jobs").mkdirs()
+            java.io.File(dir, "jobs/$job.jsonl").writeText(text)
+            val entries = dev.toli.core.store.FileLogStore(dir).read(job)
+            assertEquals(text.lines().count { it.isNotBlank() }, entries.size)
+            assertTrue(entries.any { it.event is JobEvent.Pinned })
+            val view = JobView(job).extend(entries).getOrThrow()
+            assertEquals(entries.size, view.log.size)
+            assertEquals("", view.rules)
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun `a check that caught a bug becomes a regression check`() {
         val v = ready.add(built(v0), proof(v0, "c1" to true, "c2" to false))
         assertEquals(listOf("request", "regression"), v.checks.map { it.source })

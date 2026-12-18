@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -81,6 +82,25 @@ class OnePhoneTest {
         code.forEach { req -> assertFalse(SECRET in req.all || "Splits it" in req.all || "8643" in req.all, "${req.kind} saw a hidden check") }
         assertFalse("900.0" in code.first { it.kind == Ask.BUILD }.all)
         assertTrue(other.isNotEmpty())
+    }
+
+    @Test fun `house rules go to every model that writes code and to none that writes checks, cut to 400`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("broken:total"))
+        val a = rig.phone("a", model)
+        val line = "The user's house rules. Follow them unless they break a rule above:"
+        val job = a.engine.ask(REQUEST, "en", "H".repeat(300) + "T".repeat(300))
+        rig.ended(a, job)
+        assertEquals("H".repeat(300) + "T".repeat(100), a.view(job).rules)
+        a.engine.change(job, "Make it blue", "Metric units.")
+        rig.until("changed") { a.view(job).requests.size == 2 && a.view(job).over }
+        assertEquals("Metric units.", a.view(job).rules)
+        val (code, other) = model.asked.partition { it.kind in writesCode }
+        assertEquals(setOf(Ask.BUILD, Ask.FIX, Ask.CHANGE), code.map { it.kind }.toSet())
+        assertContains(code.first { it.kind == Ask.BUILD }.all, line + "\n" + "H".repeat(300) + "T".repeat(100))
+        code.forEach { assertContains(it.all, line) }
+        assertContains(code.first { it.kind == Ask.CHANGE }.all, "$line\nMetric units.")
+        assertTrue(other.isNotEmpty())
+        other.forEach { assertFalse("house rules" in it.all, "${it.kind} saw the house rules") }
     }
 
     @Test fun `never passes, three rounds, then it says so`() = runTest {
