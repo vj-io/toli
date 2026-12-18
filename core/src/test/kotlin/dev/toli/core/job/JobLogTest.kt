@@ -86,17 +86,24 @@ class JobLogTest {
         assertNull(start.add(pinned()).let { it.refuses(it.next(JobEvent.Styled(Theme("rose"), "a"))) }, "a theme can be asked for at any time")
     }
 
-    @Test fun `a log from before themes still decodes`() {
-        fun entry(seq: Int, event: String) = """{"job":"j1","seq":$seq,"term":0,"at":5,"node":"a","prev":"","event":$event}"""
-        val lines = listOf(
-            entry(0, """{"t":"pinned","request":"make it","hash":"${sha256("make it")}","lang":"en"}"""),
-            entry(1, """{"t":"checks","by":"a","ui":[],"checks":[{"id":"c1","title":"one","steps":[{"t":"expectVisible","target":"a"}]}],"model":"m","ms":1}"""),
-            entry(2, """{"t":"built","version":"${v0.hash}","bundle":{"files":{"index.html":"zero"}},"by":"a","note":"","model":"m","ms":1}"""),
-            entry(3, """{"t":"done","version":"${v0.hash}"}"""),
-        )
-        val view = lines.map { dev.toli.core.ToliJson.decodeFromString(LogEntry.serializer(), it) }.fold(start) { v, e -> v + e }
-        assertEquals(v0.hash, view.done); assertEquals(v0.hash, view.current); assertEquals(JobPhase.DONE, view.phase)
-        assertEquals(Theme(), view.theme)
+    @Test fun `a real v0_1_0 log still decodes and folds as it did`() {
+        val dir = java.nio.file.Files.createTempDirectory("v010").toFile()
+        try {
+            val job = "53aca544-573a-4c13-9263-7b4c738175e3"
+            val text = checkNotNull(javaClass.getResource("/v010-job.jsonl")) { "the captured log is missing" }.readText()
+            java.io.File(dir, "jobs").mkdirs()
+            java.io.File(dir, "jobs/$job.jsonl").writeText(text)
+            val entries = dev.toli.core.store.FileLogStore(dir).read(job)
+            assertEquals(6, entries.size)
+            assertEquals(listOf("Pinned", "ChecksReady", "Planned", "Built", "Proved", "Done"), entries.map { it.event::class.simpleName })
+            val view = JobView(job).extend(entries).getOrThrow()
+            assertEquals(JobPhase.DONE, view.phase)
+            val built = entries.map { it.event }.filterIsInstance<JobEvent.Built>().single()
+            assertEquals(built.version, view.current)
+            assertEquals(1, view.proofs.size)
+            assertTrue(view.proofs.single().results.isNotEmpty() && view.proofs.single().pass)
+            assertEquals(Theme(), view.theme)
+        } finally { dir.deleteRecursively() }
     }
 
     @Test fun `a check that caught a bug becomes a regression check`() {

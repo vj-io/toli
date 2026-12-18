@@ -26,7 +26,6 @@ import dev.toli.core.job.Next
 import dev.toli.core.job.Proof
 import dev.toli.core.job.Race
 import dev.toli.core.job.Spent
-import dev.toli.core.job.BASE_CSS_NAME
 import dev.toli.core.job.Step
 import dev.toli.core.job.Theme
 import dev.toli.core.job.UiId
@@ -257,13 +256,11 @@ class CrewEngine(
             is JobEvent.Stopped -> if (again.remove(wish.job)) return interrupt(wish.job)
             is JobEvent.Pinned -> if (views.values.all { it.over }) raise(term + 1) // Work in progress outranks an idle phone that joins later.
             is JobEvent.Disputed -> {}
-            is JobEvent.Styled -> { // Only the stage is shown again; no work is interrupted.
-                if (attempt { append(wish.job, event, wish.at) }.isSuccess) views.getValue(wish.job).current?.let { present(wish.job, it) }
-                return
-            }
+            is JobEvent.Styled -> {} // Only the stage is shown again; no work is interrupted.
             else -> return
         }
         if (attempt { append(wish.job, event, wish.at) }.onFailure { if (it !is Refused) { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() } }.isFailure) return
+        if (event is JobEvent.Styled) return views.getValue(wish.job).current?.let { present(wish.job, it) } ?: Unit
         paused -= wish.job
         if (event is JobEvent.Disputed && views.getValue(wish.job).done != null) again += wish.job // The finished app is tested on what is left.
         interrupt(wish.job)
@@ -278,7 +275,6 @@ class CrewEngine(
                 is JobEvent.Stopped -> it is JobEvent.Stopped || it is JobEvent.Done || it is JobEvent.Pinned
                 is JobEvent.Pinned -> it is JobEvent.Pinned && it.hash == w.hash
                 is JobEvent.Disputed -> it is JobEvent.Disputed && it.checkId == w.checkId
-                is JobEvent.Styled -> it is JobEvent.Styled && it.theme == w.theme
                 else -> false
             }
         }
@@ -329,9 +325,8 @@ class CrewEngine(
         }
         views[job] = view + entry
         if (event is JobEvent.Proved) partial -= event.proof.version
-        tries -= job
+        if (event !is JobEvent.Styled) { tries -= job; shunned.clear() } // A theme tap is no progress and no reason to forget past failures.
         unstored -= job
-        shunned.clear()
         sessions().forEach { sendLog(it, listOf(entry)) }
         publish()
     }
@@ -679,7 +674,7 @@ class CrewEngine(
             if (base == null && reply.files.size > shown && "index.html" in reply.files) {
                 shown = reply.files.size
                 val half = AppBundle(reply.files.toMap())
-                if (half.problem() == null) present(CrewMsg.Show(view.id, half.hash, styled(half, view.theme), partial = true))
+                if (half.problem() == null) present(CrewMsg.Show(view.id, half.hash, half, partial = true, theme = view.theme))
             }
             writing(view.id, reply)
         }
@@ -714,7 +709,7 @@ class CrewEngine(
     }
 
     private suspend fun proof(node: NodeId, view: JobView, version: Hash, checks: List<Check>): Proof {
-        val ask = CrewMsg.Prove(newId(), view.id, version, styled(views.getValue(view.id).versions.getValue(version), views.getValue(view.id).theme), checks)
+        val ask = CrewMsg.Prove(newId(), view.id, version, views.getValue(view.id).versions.getValue(version), checks, views.getValue(view.id).theme)
         val (reply, shot) = testing(version, node, checks) { call(node, ask, PROVE_MS) }
         if ((reply as? CrewMsg.ProofMade)?.error == NoScreen.WORDS) throw NoScreen(node)
         val proof = (reply as? CrewMsg.ProofMade)?.proof ?: throw WorkerFailed(node, (reply as? CrewMsg.ProofMade)?.error ?: "no proof")
@@ -780,7 +775,7 @@ class CrewEngine(
         present(job, kept.version)
     }
 
-    private fun present(job: String, version: Hash) = views.getValue(job).let { present(CrewMsg.Show(job, version, styled(it.versions.getValue(version), it.theme))) }
+    private fun present(job: String, version: Hash) = views.getValue(job).let { present(CrewMsg.Show(job, version, it.versions.getValue(version), theme = it.theme)) }
     private fun present(m: CrewMsg.Show) { crew().holder(Role.STAGE).let { if (it == self) show(m) else post(it, m) } }
 
     // ---- Model use ----
@@ -881,17 +876,17 @@ class CrewEngine(
             }
             is CrewMsg.Prove -> {
                 req.bundle.problem()?.let { throw AgentFailure("The app cannot be run: $it.") }
-                if (!req.bundle.isVersion(req.version)) throw AgentFailure("The app does not match its version.")
+                if (req.bundle.hash != req.version) throw AgentFailure("The app does not match its version.")
                 val me = status()
                 showJob?.cancel()
                 val proof = testing(req.version, self, req.checks) {
                     screen.withLock {
                         showing = Shown(req.job, req.version, false)
-                        driver.prove(req.bundle, req.checks, self, "${me.name} (${me.model})", store::putBlob) { result, shot ->
+                        driver.prove(styled(req.bundle, req.theme.safe()), req.checks, self, "${me.name} (${me.model})", req.version, store::putBlob) { result, shot ->
                             val news = CrewMsg.Checked(req.job, req.version, result)
                             checked(self, news, null)
                             sessions().forEach { post(it, news, shot.takeIf { _ -> it == lead }) }
-                        }.copy(version = req.version) // the file hash differs by the stylesheet
+                        }
                     }
                 }
                 made += proof
@@ -934,13 +929,13 @@ class CrewEngine(
     }
 
     private fun show(m: CrewMsg.Show) {
-        if (m.bundle.problem() != null || !m.bundle.isVersion(m.version)) return
+        if (m.bundle.problem() != null || m.bundle.hash != m.version) return
         showJob?.cancel()
         showJob = scope.launch {
             screen.withLock {
                 showing = Shown(m.job, m.version, m.partial)
                 publish()
-                attempt { driver.load(m.bundle) } // Half-written apps may well fail to load.
+                attempt { driver.load(styled(m.bundle, m.theme.safe())) } // Half-written apps may well fail to load.
             }
         }
     }
@@ -1028,14 +1023,6 @@ class CrewEngine(
          */
         const val MAX_JUMP = 1_000
     }
-}
-
-/** A bundle sent for showing or testing is the version with the built-in stylesheet added (see [styled]); take that away and the hash is the version's. */
-private fun AppBundle.isVersion(version: Hash): Boolean {
-    val link = styled(AppBundle(mapOf("index.html" to "")), Theme()).files.getValue("index.html")
-    val plain = files - BASE_CSS_NAME
-    return hash == version || AppBundle(plain).hash == version ||
-        plain["index.html"]?.let { AppBundle(plain + ("index.html" to it.replace(link, ""))).hash == version } == true
 }
 
 private fun targetOf(step: Step): String? = when (step) {

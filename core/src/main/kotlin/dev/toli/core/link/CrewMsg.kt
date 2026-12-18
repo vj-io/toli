@@ -9,6 +9,7 @@ import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.Proof
+import dev.toli.core.job.Theme
 import dev.toli.core.job.UiId
 import dev.toli.core.model.ModelMessage
 import kotlinx.serialization.SerialName
@@ -34,8 +35,8 @@ sealed interface CrewMsg {
     @Serializable @SerialName("writeChecks") data class WriteChecks(override val id: String, val job: String, val request: String, val lang: String) : Request
     @Serializable @SerialName("checksWritten") data class ChecksWritten(override val re: String, val ui: List<UiId> = emptyList(), val checks: List<Check> = emptyList(), val model: String = "", val ms: Long = 0, val error: String? = null) : Reply
     /** Show this version live. Sent to the Stage on every change. */
-    @Serializable @SerialName("show") data class Show(val job: String, val version: Hash, val bundle: AppBundle, val partial: Boolean = false) : CrewMsg
-    @Serializable @SerialName("prove") data class Prove(override val id: String, val job: String, val version: Hash, val bundle: AppBundle, val checks: List<Check>) : Request
+    @Serializable @SerialName("show") data class Show(val job: String, val version: Hash, val bundle: AppBundle, val partial: Boolean = false, val theme: Theme = Theme()) : CrewMsg
+    @Serializable @SerialName("prove") data class Prove(override val id: String, val job: String, val version: Hash, val bundle: AppBundle, val checks: List<Check>, val theme: Theme = Theme()) : Request
     /** Live progress, one per finished check. Screenshot bytes ride as the blob. */
     @Serializable @SerialName("checked") data class Checked(val job: String, val version: Hash, val result: CheckResult) : CrewMsg
     @Serializable @SerialName("proofMade") data class ProofMade(override val re: String, val proof: Proof? = null, val error: String? = null) : Reply

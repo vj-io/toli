@@ -518,23 +518,47 @@ class CrewTest {
         assertEquals(2, a.events(job).count { it is JobEvent.Pinned })
     }
 
-    @Test fun `prove and show carry the styled bundle, the fix lane does not`() = runTest {
-        val rig = pair(ScriptModel("ma", answer = script("broken:total"))); val a = rig.phones.getValue("a")
+    @Test fun `prove and show carry the unstyled bundle and its theme, and what is loaded is styled, the fix lane is not`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script("broken:total"))); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         val job = a.engine.ask(REQUEST, "en")
         rig.done(job, "a", "b")
         val proves = rig.sent<CrewMsg.Prove>().map { it.msg as CrewMsg.Prove }
         val shows = rig.sent<CrewMsg.Show>().map { it.msg as CrewMsg.Show }
         assertTrue(proves.size >= 2 && shows.isNotEmpty(), "examined: ${proves.size} proves, ${shows.size} shows")
-        assertTrue(proves.all { baseCss(Theme()) == it.bundle.files["toli.css"] })
-        assertTrue(shows.all { it.bundle.files["toli.css"] != null })
+        assertTrue(proves.all { it.bundle.hash == it.version && "toli.css" !in it.bundle.files })
+        assertTrue(shows.all { it.bundle.hash == it.version && "toli.css" !in it.bundle.files })
+        assertTrue(b.driver.loaded.size >= 3, "the prover and the stage loaded ${b.driver.loaded.size} apps")
+        val link = styled(AppBundle(mapOf("index.html" to "")), Theme()).files.getValue("index.html")
+        assertTrue(b.driver.loaded.all { it.files["toli.css"] == baseCss(Theme()) && link in it.files.getValue("index.html") })
         val fixes = rig.sent<CrewMsg.TryFix>().map { it.msg as CrewMsg.TryFix }
         assertTrue(fixes.isNotEmpty(), "a fix was asked for")
         assertTrue(fixes.all { "toli.css" !in it.bundle.files })
-        assertTrue(a.view(job).bundle!!.files["toli.css"] == null, "the log keeps the model's own files")
+        assertTrue(a.view(job).proofs.all { it.version in a.view(job).versions }, "proofs name versions of the log")
+    }
+
+    @Test fun `an app that writes its own toli_css is still tested and shown with the built-in one`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = { req -> script()(req).replace("=== END", "=== toli.css\nx\n=== END") })); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        assertEquals("x", a.view(job).bundle!!.files["toli.css"]?.trim(), "the model's file is in the log")
+        assertTrue(b.driver.loaded.isNotEmpty() && b.driver.loaded.all { it.files["toli.css"] == baseCss(Theme()) })
+    }
+
+    @Test fun `three quick theme wishes from another phone end with the last`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val prev = b.log(job).last().hash
+        listOf("blue", "rose", "blue").forEachIndexed { i, accent ->
+            b.link.send("a", CrewMsg.Log(listOf(LogEntry(job, -1, 0, rig.now + i, "b", prev, JobEvent.Styled(Theme(accent), "b")))))
+        }
+        rig.until("all three") { a.events(job).count { it is JobEvent.Styled } == 3 }
+        assertEquals("blue", a.view(job).theme.accent)
     }
 
     @Test fun `a theme wish during a running job does not interrupt it`() = runTest {
-        val rig = pair(ScriptModel("ma", msPerPiece = 200, answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val model = ScriptModel("ma", msPerPiece = 200, answer = script())
+        val rig = pair(model); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         val job = b.engine.ask(REQUEST, "en")
         rig.until("a writes") { a.state.code != null }
         b.engine.style(job, Theme("blue"))
@@ -544,7 +568,8 @@ class CrewTest {
         assertEquals(1, events.count { it is JobEvent.Pinned }); assertEquals(0, events.count { it is JobEvent.Stopped })
         assertEquals(1, events.count { it is JobEvent.Built }); assertEquals(1, events.count { it is JobEvent.Styled })
         assertEquals(1, events.count { it is JobEvent.Done })
-        assertTrue(rig.sent<CrewMsg.Prove>().all { it.msg.let { m -> (m as CrewMsg.Prove).bundle.files["toli.css"] == baseCss(Theme("blue")) } }, "tested with the theme the log had by then")
+        assertEquals(1, model.asked.count { it.kind == Ask.BUILD }, "the wish did not restart the build")
+        assertTrue(rig.sent<CrewMsg.Prove>().isNotEmpty() && rig.sent<CrewMsg.Prove>().all { (it.msg as CrewMsg.Prove).theme.accent == "blue" }, "tested with the theme the log had by then")
     }
 
     @Test fun `a theme wish on a finished job changes the stage and nothing else, and arrives once`() = runTest {
@@ -555,7 +580,7 @@ class CrewTest {
         val wish = LogEntry(job, -1, 0, rig.now, "b", b.log(job).last().hash, JobEvent.Styled(Theme("rose", large = true), "b"))
         repeat(2) { b.link.send("a", CrewMsg.Log(listOf(wish))) }
         rig.until("restyled") { a.view(job).theme.accent == "rose" }
-        rig.until("the stage is shown the new look") { rig.sent<CrewMsg.Show>(to = "b").drop(showsBefore).any { (it.msg as CrewMsg.Show).bundle.files["toli.css"]!!.contains("#be123c") } }
+        rig.until("the stage is shown the new look") { rig.sent<CrewMsg.Show>(to = "b").drop(showsBefore).any { (it.msg as CrewMsg.Show).theme.accent == "rose" } }
         delay(120_000)
         assertEquals(before + 1, a.log(job).size, "one entry, no new version, no new test run")
         assertEquals(1, a.events(job).count { it is JobEvent.Styled })

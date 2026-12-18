@@ -287,6 +287,7 @@
     <string name="log_lead">%2$s की जगह %1$s ने काम संभाला।</string>
     <string name="log_done">पूरा हुआ। वर्शन %1$s साबित हुआ।</string>
     <string name="log_stopped">काम रुका। %1$s</string>
+    <string name="log_styled">रूप बदला: %1$s</string>
 
     <!-- What Android asks and says -->
     <string name="voice_none">इस फ़ोन पर बोलकर लिखने की सुविधा नहीं है। अपनी माँग टाइप करें।</string>
