@@ -87,3 +87,19 @@ The app uses ON on the CPU only (`LocalModel.specMode`). With the kept prefix (w
 `MIN_E4B_DECODE_TPS` is now 5.0 (policy: the larger model writes the correct checks, so about 7 tokens a second is accepted). `Brains` measures E4B in the speed-test process when its file is already verified on a phone in the 6.5 to 9.5 GiB band with 4 GiB or more free swap, stores the speed, and picks E4B if it reaches the limit. Test `LocalModelTest#e4bSpeedIsMeasuredInTheSpeedTestProcessAndDecidesTheModel` on the OnePlus: E4B measured 7.18 tokens/s in that process (48 tokens of the 800-token speed prompt, mode ON) and the pick was E4B. That is much lower than the 14.5 to 15.2 of the app and fix prompts above, so the short free-text answer gains little from the mode; the limit still passes with margin.
 
 Samsung E2B CPU with the mode on and the kept prefix together: later calls first token 2419 to 2487 ms, whole call 6.1 s (cold calls with the mode on were not rerun in that series; earlier cold, mode off: 11.9 to 13.2 s first token, 18.0 to 20.3 s whole), text the same as cold in all runs; `speculativeDecodingAndWarmPrefixKeepTheText` passed on the Samsung (58 s). The E4B speed test and the model pick were run on the OnePlus only.
+
+## 7. Whole jobs with the model on the phone, no cloud model
+
+One phone alone (OnePlus, E4B, CPU, speculative decoding on), no cloud model set, so every call of the job (checks, plan, code, fixes) went to the model on the phone. Tasks: the four tuning requests of [bench/README.md](../../bench/README.md), not the scored ones. "Traffic" is the app's own network use during the job, from Android's per-app counters: a single cloud model call would be several kilobytes, so these jobs called no model outside the phone. Build: round2 at d0bd478 unless marked.
+
+| Task | Result | Seconds | Traffic sent / received | Note |
+|---|---|---|---|---|
+| gst-04 | Done, 4 of 4 checks on the first version | 235 | 840 B / 560 B | |
+| kharcha-11 | Done, 2 of 2 checks on the first version | 295 | 840 B / 560 B | app memory 4.48 GB (PSS), thermal status 2, battery 35.5 C at the end |
+| split-01 | Done, after one repair of a syntax error before any test | 447 | 1020 B / 680 B | only one check was written (the total), so this proves little |
+| todo-06 | Stopped after 3 rounds of fixes, 0 of 3 checks in all 7 versions | 1080 | 9000 B / 6000 B | the model left out the test ids; the repair note now names the missing attribute |
+| tip split (912ceb2) | Done, 4 of 4 checks on the first version | 264 | not measured | |
+
+Later runs of todo-06 with the repair note: at ed265db the ids came back one per round, then a row check failed on a probe bug (rows were counted from 0; fixed). At 69a56c7 the first version passed 3 of 4 checks; the fourth check was itself wrong (it tapped a row twice to delete it, and the request names no delete gesture), and the test's 25-minute limit ended the run during round 3.
+
+So the on-phone model finishes small calculators in 4 to 5 minutes without any cloud call, and is not yet reliable on lists. These are single runs.
