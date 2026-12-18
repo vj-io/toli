@@ -5,6 +5,7 @@ import dev.toli.core.crew.EngineState
 import dev.toli.core.crew.LaneState
 import dev.toli.core.crew.PhoneState
 import dev.toli.core.job.JobView
+import dev.toli.core.job.history
 import dev.toli.crew.ui.BrainUi
 import dev.toli.crew.ui.CheckRow
 import dev.toli.crew.ui.CrewUiState
@@ -14,6 +15,7 @@ import dev.toli.crew.ui.LaneUi
 import dev.toli.crew.ui.PairingUi
 import dev.toli.crew.ui.Phase
 import dev.toli.crew.ui.PhoneUi
+import dev.toli.crew.ui.VersionUi
 import dev.toli.crew.ui.VoiceUi
 import dev.toli.crew.ui.firstEndAfter
 import dev.toli.crew.ui.lastRequestAt
@@ -76,5 +78,6 @@ private fun JobView.ui(now: EngineState, replay: Int?, words: LaneWords): JobUi 
         version = view.current, proven = view.proven, round = view.races.lastOrNull()?.round ?: 0,
         lanes = e.lanes(id).map { LaneUi(it.lane, names[it.lane.node].orEmpty(), words.of(it.state), it.passed, it.of, it.kept) },
         proofs = view.proofs, log = log, why = view.stopped ?: e.waiting[id], startedAt = since, endedAt = view.endedAt?.let { firstEndAfter(view.log, since) ?: it }, replay = step, theme = view.theme,
+        history = view.history().map { VersionUi(it.n, it.version, it.note, it.model, it.at, it.passed, it.of, view.versions[it.version]?.files.orEmpty()) }, files = view.bundle?.files.orEmpty(),
     )
 }

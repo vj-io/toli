@@ -75,7 +75,7 @@ import kotlin.math.roundToInt
 @Composable
 fun FinishedScreen(
     job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, name: (NodeId) -> String, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions,
-    onChange: () -> Unit, onTheme: () -> Unit, onPhone: (NodeId) -> Unit, onModel: () -> Unit, onLog: () -> Unit,
+    onChange: () -> Unit, onTheme: () -> Unit, onVersions: () -> Unit, onCode: () -> Unit, onPhone: (NodeId) -> Unit, onModel: () -> Unit, onLog: () -> Unit,
 ) = Box {
     WithDetail(job, crew.step, shot, actions) { open, bounds ->
         Column(Modifier.fillMaxSize()) {
@@ -84,7 +84,7 @@ fun FinishedScreen(
                 when {
                     job.replay != null -> Board(job, { "" }, crew, open, bounds, onPhone, onModel)
                     job.testingAgain -> TestingAgain(job, crew, stage, open, bounds)
-                    else -> EvidenceCard(job, celebrate, shot, actions, open, bounds, onChange, onTheme)
+                    else -> EvidenceCard(job, celebrate, shot, actions, open, bounds, onChange, onTheme, onVersions, onCode)
                 }
             }
             if (!job.testingAgain) Scrubber(job, name, actions)
@@ -106,7 +106,7 @@ private fun TestingAgain(job: JobUi, crew: Crew, stage: @Composable (Modifier) -
 
 @Composable
 private fun EvidenceCard(
-    job: JobUi, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions, open: (String) -> Unit, bounds: @Composable (String) -> Modifier, onChange: () -> Unit, onTheme: () -> Unit,
+    job: JobUi, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions, open: (String) -> Unit, bounds: @Composable (String) -> Modifier, onChange: () -> Unit, onTheme: () -> Unit, onVersions: () -> Unit, onCode: () -> Unit,
 ) {
     val good = isProved(job)
     val bugs = remember(job) { bugsFixed(job) }
@@ -117,7 +117,7 @@ private fun EvidenceCard(
             if (good) Tile(side.fillMaxWidth(), Face.WORK) { Say(said(it), Type.strong) } // the proven app waits for something, nothing failed
             else Tile(side.fillMaxWidth()) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(said(it), Type.strong) }
         }
-        CardButtons(job, good, actions, onChange, onTheme, side)
+        CardButtons(job, good, actions, onChange, onTheme, onVersions, onCode, side)
     }, end = {
         if (!good) AppErrors(job, side)
         bugs.forEach { key(it.check) { BugTile(it, shot, side) } }
@@ -179,7 +179,7 @@ private fun Witnesses(proofs: List<Proof>, shot: suspend (Hash) -> ImageBitmap?)
 }
 
 @Composable
-private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChange: () -> Unit, onTheme: () -> Unit, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(Space.s)) {
+private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChange: () -> Unit, onTheme: () -> Unit, onVersions: () -> Unit, onCode: () -> Unit, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(Space.s)) {
     val wide = Modifier.fillMaxWidth()
     @Composable fun Open(m: Modifier) = DeskButton(stringResource(R.string.open_app), { actions.runApp(job.id, null) }, m, Look.MAIN, R.drawable.ic_play)
     @Composable fun TestAgain(m: Modifier) = DeskButton(stringResource(R.string.test_again), actions::proveAgain, m, icon = R.drawable.ic_check)
@@ -202,7 +202,11 @@ private fun CardButtons(job: JobUi, good: Boolean, actions: CrewActions, onChang
         }
     }
     DeskButton(stringResource(R.string.change_app), onChange, wide, icon = R.drawable.ic_edit)
-    if (job.version != null) DeskButton(stringResource(R.string.theme_title), onTheme, wide, icon = R.drawable.ic_fill)
+    if (job.version != null) {
+        DeskButton(stringResource(R.string.theme_title), onTheme, wide, icon = R.drawable.ic_fill)
+        DeskButton(stringResource(R.string.versions_title), onVersions, wide, icon = R.drawable.ic_log)
+        DeskButton(stringResource(R.string.code_title), onCode, wide, icon = R.drawable.ic_edit)
+    }
 }
 
 /** A bug that was caught and fixed. With both pictures, a handle wipes from the broken app to the working one. */

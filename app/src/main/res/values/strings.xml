@@ -348,4 +348,25 @@
     <string name="open_proven">Open the last proved version</string>
     <string name="add_proven">Add the last proved version to home screen</string>
     <string name="share_proven">Share the last proved version</string>
+    <!-- Versions and code -->
+    <string name="versions_title">Versions</string>
+    <string name="version_n">Version %1$d</string>
+    <string name="version_checks">%1$d/%2$d checks</string>
+    <string name="version_untested">not tested</string>
+    <string name="version_current">Current</string>
+    <string name="version_open">Open</string>
+    <string name="version_compare">Compare</string>
+    <string name="version_restore">Restore</string>
+    <string name="compare_same">No line changed since the version before.</string>
+    <string name="diff_counts">+%1$d −%2$d</string>
+    <string name="diff_more">%1$d more lines not shown</string>
+    <string name="code_title">Code</string>
+    <string name="code_copy">Copy</string>
+    <string name="code_edit">Edit</string>
+    <string name="code_save">Save</string>
+    <string name="code_discard">Discard changes</string>
+    <string name="code_symbols">Symbols</string>
+    <string name="code_tab">Tab</string>
+    <string name="export_zip">Export zip</string>
+    <string name="changed_by_hand">Changed by hand</string>
 </resources>

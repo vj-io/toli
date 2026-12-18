@@ -348,4 +348,25 @@
     <string name="open_proven">पिछला साबित वर्शन खोलें</string>
     <string name="add_proven">पिछला साबित वर्शन होम स्क्रीन पर जोड़ें</string>
     <string name="share_proven">पिछला साबित वर्शन शेयर करें</string>
+    <!-- Versions and code -->
+    <string name="versions_title">संस्करण</string>
+    <string name="version_n">संस्करण %1$d</string>
+    <string name="version_checks">%1$d/%2$d जाँचें</string>
+    <string name="version_untested">जाँचा नहीं गया</string>
+    <string name="version_current">अभी का</string>
+    <string name="version_open">खोलें</string>
+    <string name="version_compare">तुलना करें</string>
+    <string name="version_restore">वापस लाएँ</string>
+    <string name="compare_same">पिछले संस्करण से कोई पंक्ति नहीं बदली।</string>
+    <string name="diff_counts">+%1$d −%2$d</string>
+    <string name="diff_more">%1$d और पंक्तियाँ दिखाई नहीं गईं</string>
+    <string name="code_title">कोड</string>
+    <string name="code_copy">कॉपी करें</string>
+    <string name="code_edit">बदलें</string>
+    <string name="code_save">सेव करें</string>
+    <string name="code_discard">बदलाव छोड़ें</string>
+    <string name="code_symbols">चिह्न</string>
+    <string name="code_tab">टैब</string>
+    <string name="export_zip">ज़िप भेजें</string>
+    <string name="changed_by_hand">हाथ से बदला</string>
 </resources>

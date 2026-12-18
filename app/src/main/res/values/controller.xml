@@ -19,4 +19,5 @@
     <string name="join_bad">This invitation does not work</string>
     <string name="join_bad_about">Ask for a new code on the other phone.</string>
     <string name="dont_join">Not now</string>
+    <string name="restored_version">Restored version %1$d</string>
 </resources>

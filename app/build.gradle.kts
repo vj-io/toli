@@ -67,6 +67,7 @@ dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1") {
         exclude(group = "com.google.android.play") // Model delivery through the Play Store. It also brings WorkManager, which broke the start of the shrunk app.
     }
+    testImplementation("junit:junit:4.13.2") // the same JUnit 4 that androidx.test already brings to androidTest
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:core-ktx:1.7.0")

@@ -79,7 +79,14 @@ data class JobUi(
     val proven: Hash? = null,
     /** How the app looks: what the sheet shows and what run, share and pin carry. */
     val theme: Theme = Theme(),
+    /** Main versions, oldest first, with their files for the comparison. */
+    val history: List<VersionUi> = emptyList(),
+    /** The files of the current version, as the crew wrote them (no base style). */
+    val files: Map<String, String> = emptyMap(),
 )
+
+/** One row of the Versions sheet. [passed] of [of] is null when the version was never tested. [model] is empty for a hand edit. */
+data class VersionUi(val n: Int, val version: Hash, val note: String, val model: String, val at: Long, val passed: Int?, val of: Int?, val files: Map<String, String>)
 
 data class CheckRow(val check: Check, val running: Boolean = false, val result: CheckResult? = null, val by: String? = null)
 data class LaneUi(val lane: Lane, val phone: String, val state: String, val passed: Int? = null, val of: Int? = null, val kept: Boolean = false)
@@ -98,6 +105,9 @@ interface CrewActions {
     fun replay(step: Int?)                         // drag through the finished job; null returns to now
     fun proveAgain()                               // run every check of the finished app again, without a model
     fun setTheme(theme: Theme)                     // open job: the look of its app
+    fun editApp(files: Map<String, String>, note: String) // open job: a hand edit of the finished app's code; the crew tests it
+    fun restore(version: Hash, n: Int)             // open job: an earlier version becomes the current one again
+    fun exportZip()                                // open job: the current version and its checks as a zip, to share
     fun dropCheck(checkId: String, reason: String) // user disputes a check; recorded in the log
     fun runApp(id: String, version: Hash?)         // full screen, outside a job; null is the current version
     fun shareApp(id: String, version: Hash?)
