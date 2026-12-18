@@ -860,13 +860,15 @@ class CrewEngine(
 
     /**
      * True when [node] works with the Lead's model: it has none, or only one of its own that runs on the phone.
-     * The Lead leads because its model is the better one. It has nothing to do while checks are written, but in a [race]
-     * it uses its own model too, so there only a cloud model is shared.
+     * In a [race] the Lead uses its own model too, so there only a cloud model is shared.
+     * Checks (not a [race]) are written with the phone's own model under a cloud Lead ([ownChecks]): they are independent of the code,
+     * and the phone's own model works. Under a Lead whose model is on its phone too, the Lead's model writes them, as the stronger one.
+     * Both phones decide this from models and who leads, never from heat or battery, so the Lead counts what the other phone used.
      */
     private fun borrows(node: NodeId, race: Boolean): Boolean {
         val own = statuses[node]
         val lender = statuses[lead]
-        return node != lead && lender?.brain != null && (own?.brain == null || own.brainIsLocal && !(race && lender.brainIsLocal))
+        return node != lead && lender?.brain != null && (own?.brain == null || own.brainIsLocal && !(race && lender.brainIsLocal) && (race || !ownChecks(own, lender)))
     }
 
     /** Work another phone did with its own model. Borrowed thinking was counted when it was lent. */

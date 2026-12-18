@@ -407,6 +407,20 @@ class JobLogTest {
         assertEquals(Next.Wait(NO_MODEL), nextStep(code.add(proof(v0, "c1" to false, "c2" to true)), dull))
     }
 
+    @Test fun `a tired Prover writes the checks only when it would not run its own model on the phone`() {
+        val roles = mapOf("a" to listOf(Role.LEAD), "b" to listOf(Role.STAGE, Role.PROVER))
+        fun by(lead: NodeStatus, prover: NodeStatus) = assertIs<Next.WriteChecks>(nextStep(start.add(pinned()), Crew("a", roles, mapOf("a" to lead, "b" to prover)))).by
+        val cloud = status("a")
+        val hot = status("b").copy(brainIsLocal = true, thermal = 3)
+        assertEquals("a", by(cloud, hot), "a hot phone does not run its model for a minute or more: the cloud Lead writes them")
+        assertEquals("a", by(cloud, hot.copy(thermal = 0, batteryPct = 10)), "nor one low on battery")
+        assertEquals("b", by(cloud, hot.copy(thermal = 0)), "a rested one writes them with its own model")
+        assertEquals("b", by(cloud, hot.copy(brain = null, brainIsLocal = false)), "without a model it borrows the Lead's, as before")
+        assertEquals("b", by(cloud.copy(brainIsLocal = true), hot), "under a Lead with a model on its phone too it borrows the Lead's, as before")
+        assertEquals("b", by(cloud, hot.copy(brainIsLocal = false)), "a cloud model does not heat the phone")
+        assertEquals("b", by(status("a", null), hot), "a Lead without a model cannot write them")
+    }
+
     @Test fun `lanes go to the phones that can think, three at most`() {
         assertEquals(listOf("a", "b"), lanes(crew(status("a"), status("b", null)), 1).map { it.node }, "b borrows the Lead's model")
         assertEquals(3, lanes(crew(status("a"), status("b"), status("c"), status("d")), 1).size)

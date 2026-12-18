@@ -18,6 +18,13 @@ val NodeStatus.lowBattery: Boolean get() = batteryPct in 0 until 15 && !charging
 /** Too hot or too empty for heavy work. */
 val NodeStatus.tired: Boolean get() = hot || lowBattery
 
+/**
+ * The [prover] writes the checks with its own model on the phone, because the [lead]'s model is in the cloud: the checks then come from
+ * another model than the code, and the phone's own model does work. With both models on phones the Lead's leads because it is the stronger one.
+ * From models only, which every phone knows of every other, so the phone that writes and the Lead that counts agree.
+ */
+fun ownChecks(prover: NodeStatus?, lead: NodeStatus?): Boolean = prover?.brainIsLocal == true && lead?.brain != null && !lead.brainIsLocal
+
 /** Clearly recovered. A phone that lost a role must get here to win it back, so roles do not swing at the limit. */
 private val NodeStatus.fresh get() = thermal <= 1 && (headroom ?: 0f) <= COOL_HEADROOM && (batteryPct !in 0 until 20 || charging)
 
