@@ -173,6 +173,34 @@ class OnePhoneTest {
         assertEquals(4, a.driver.ran)
     }
 
+    @Test fun `the repair of an error at the start carries the house rules`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", answer = script("crash") { req -> if (req.strategy == -1) patch("crash", "good()") else "" })
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en", "Labels in Hindi.")
+        rig.ended(a, job)
+        assertContains(model.asked.single { it.kind == Ask.FIX }.all, "The user's house rules. Follow them unless they break a rule above:\nLabels in Hindi.")
+    }
+
+    @Test fun `a retry keeps the newest house rules, also the second time`() = runTest {
+        val rig = Rig(this); val model = ScriptModel("m", msPerPiece = 500, answer = script())
+        val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en", "Rules A.")
+        for ((n, rules) in listOf("Rules B.", null).withIndex()) {
+            rig.until("building") { a.state.code != null }
+            a.engine.stop(job)
+            rig.until("stopped", 1_000) { a.view(job).phase == JobPhase.STOPPED }
+            if (rules == null) a.engine.retry(job) else a.engine.retry(job, rules)
+            rig.until("retried") { a.events(job).all<JobEvent.Pinned>().size == n + 2 }
+            delay(1_000)
+        }
+        rig.until("done") { a.view(job).phase == JobPhase.DONE }
+        assertEquals(listOf("Rules A.", "Rules B.", "Rules B."), a.events(job).all<JobEvent.Pinned>().map { it.rules })
+        assertEquals(1, a.view(job).requests.size)
+        val build = model.asked.last { it.kind == Ask.BUILD }.all
+        assertContains(build, "Rules B.")
+        assertFalse("Rules A." in build)
+    }
+
     @Test fun `a repair that does not help is not tried twice`() = runTest {
         val rig = Rig(this); val model = ScriptModel("m", answer = script("crash") { req -> if (req.strategy == -1) patch("crash", "crash again") else "=== app.js\ngood()\n=== END" })
         val a = rig.phone("a", model)

@@ -189,11 +189,11 @@ class CrewEngine(
     /** Changes a finished, stopped or running app. Its checks stay unless the new request contradicts them. */
     fun change(job: String, request: String, rules: String = "") { scope.launch { views[job]?.let { want(job, pin(request, it.lang, rules)) } } }
 
-    /** Goes on with a stopped job: the same checks and code, new rounds, new budget. */
-    fun retry(job: String) {
+    /** Goes on with a stopped job: the same checks and code, new rounds, new budget. [rules] are the house rules as they are now; without them the job's own stay. */
+    fun retry(job: String, rules: String? = null) {
         scope.launch {
             if (paused.remove(job) != null) wake.trySend(Unit)
-            views[job]?.takeIf { it.stopped != null }?.let { want(job, it.requests.last()) }
+            views[job]?.takeIf { it.stopped != null }?.let { want(job, it.requests.last().copy(rules = bound(rules ?: it.rules))) }
         }
     }
 
@@ -252,10 +252,12 @@ class CrewEngine(
         }
     }
 
+    private fun bound(rules: String) = rules.trim().take(MAX_RULES)
+
     private fun pin(request: String, lang: String, rules: String = ""): JobEvent.Pinned {
         val text = request.trim().take(MAX_REQUEST)
         require(text.isNotEmpty()) { "The request is empty" }
-        return JobEvent.Pinned(text, sha256(text), lang.take(35), rules.trim().take(MAX_RULES))
+        return JobEvent.Pinned(text, sha256(text), lang.take(35), bound(rules))
     }
 
     private fun propose(job: String, event: JobEvent) { scope.launch { want(job, event) } }
@@ -944,7 +946,7 @@ class CrewEngine(
                 val model = model(race = true)
                 val failed = req.failure.results.mapNotNull { r -> req.checks.firstOrNull { it.id == r.checkId }?.let { it to r } }
                 try {
-                    val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy, req.rules) { writing(req.job, it) }
+                    val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy, bound(req.rules)) { writing(req.job, it) }
                     CrewMsg.FixTried(req.id, draft.bundle, draft.note, model.name, clock() - since) to null
                 } catch (e: AgentFailure) { // The unchanged app says: tried, and nothing useful came out.
                     CrewMsg.FixTried(req.id, req.bundle, e.message.orEmpty(), model.name, clock() - since) to null

@@ -21,6 +21,7 @@ import dev.toli.core.job.Theme
 import dev.toli.core.job.baseCss
 import dev.toli.core.job.styled
 import dev.toli.core.job.CheckResult
+import dev.toli.core.agent.Prompts
 import dev.toli.core.job.genesis
 import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.Member
@@ -160,6 +161,20 @@ class CrewTest {
         assertEquals(a.asked.size - 1, a.finished, "the Lead's own lane stopped writing")
         assertEquals(c.asked.size - 1, c.finished, "the other lane stopped writing")
         rig.checkLogs("a", "b", "c")
+    }
+
+    @Test fun `a lane phone cuts the house rules the Lead sends it to 400 characters`() = runTest {
+        val b = ScriptModel("mb", answer = { "I would change the function." })
+        val rig = pair(ScriptModel("ma", answer = script()), b); val bp = rig.phones.getValue("b")
+        val bundle = dev.toli.core.job.AppBundle(mapOf("index.html" to "<html></html>", "app.js" to "good()"))
+        val proof = dev.toli.core.job.Proof(bundle.hash, "a", "X", listOf(CheckResult("c1", false)), dev.toli.core.job.Metrics(1), emptyList())
+        val check = dev.toli.core.job.Check("c1", "one", steps = listOf(dev.toli.core.job.Step.ExpectVisible("a")))
+        val rules = "H".repeat(400) + "TOO MUCH"
+        bp.link.arrive("a", CrewMsg.TryFix("f1", "j1", 1, 0, Prompts.STRATEGIES[0], REQUEST, emptyList(), bundle, proof, listOf(check), rules), null)
+        rig.until("the lane phone asked its model") { b.asked.isNotEmpty() }
+        val text = b.asked.single().messages[0].text
+        assertTrue("house rules. Follow them unless they break a rule above:\n" + "H".repeat(400) in text)
+        assertFalse("TOO MUCH" in text || "H".repeat(401) in text)
     }
 
     @Test fun `when two pass together the smaller change wins`() = runTest {
