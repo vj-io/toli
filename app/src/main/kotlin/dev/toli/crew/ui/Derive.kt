@@ -115,7 +115,7 @@ fun bugsFixed(job: JobUi): List<Bug> {
  * also when the phone that failed it has left: the engine judges by the newest run, and so does the card.
  */
 fun finalProofs(job: JobUi): List<Proof> {
-    val all = job.proofs.filter { it.version == job.version }
+    val all = job.proofs.drop(job.freshFrom).filter { it.version == job.version } // proofs from before the checks changed do not count
     val lastFailed = all.indexOfLast { !it.pass }
     return (if (lastFailed in 0 until all.lastIndex) all.drop(lastFailed + 1) else all).associateBy { it.by }.values.toList()
 }

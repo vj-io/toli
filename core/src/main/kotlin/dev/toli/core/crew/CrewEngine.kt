@@ -34,6 +34,8 @@ import dev.toli.core.job.bestOf
 import dev.toli.core.job.extend
 import dev.toli.core.job.genesis
 import dev.toli.core.job.nextStep
+import dev.toli.core.job.CHECKS_NOT_TAKEN
+import dev.toli.core.job.CHECKS_WHILE_RUNNING
 import dev.toli.core.job.EDIT_NOT_TAKEN
 import dev.toli.core.job.EDIT_WHILE_RUNNING
 import dev.toli.core.job.styled
@@ -207,8 +209,8 @@ class CrewEngine(
 
     /** Replaces the checks of a finished app by hand. Checks that did not change keep their ids. The crew tests the app against them and fixes it where it fails. The same checks change nothing. */
     fun setChecks(job: String, ui: List<UiId>, checks: List<Check>) = change(job) { v ->
-        val kept = keepIds(v.checks, checks)
-        if (v.ui == ui && v.checks == kept) null else JobEvent.ChecksSet(self, ui, kept, "By hand")
+        val kept = keepIds(v.checks, checks, v.highestId)
+        if (v.ui == ui && v.checks == kept && v.disputed.isEmpty()) null else JobEvent.ChecksSet(self, ui, kept, "By hand")
     }
 
     /** A wish is final against the version it was made from: while the job runs, nothing is sent and this phone shows why. */
@@ -216,10 +218,14 @@ class CrewEngine(
         scope.launch {
             val view = views[job] ?: return@launch
             val event = wish(view) ?: return@launch
-            if (!view.changeable) { unstored[job] = "This could not be saved: $EDIT_WHILE_RUNNING"; publish(); return@launch }
+            if (!view.mayChange(event)) { unstored[job] = "This could not be saved: ${whileRunning(event)}"; publish(); return@launch }
             want(job, event)
         }
     }
+
+    private fun JobView.mayChange(event: JobEvent) = if (event is JobEvent.ChecksSet) checksChangeable else changeable
+    private fun whileRunning(event: JobEvent) = if (event is JobEvent.ChecksSet) CHECKS_WHILE_RUNNING else EDIT_WHILE_RUNNING
+    private fun notTaken(event: JobEvent) = if (event is JobEvent.ChecksSet) CHECKS_NOT_TAKEN else EDIT_NOT_TAKEN
 
     /** The job as it was after its first [step] log entries, for dragging back through it. */
     fun viewAt(job: String, step: Int): JobView? = state.value.jobs[job]?.let { it.log.take(step.coerceAtLeast(0)).fold(JobView(job)) { v, e -> v + e } }
@@ -279,13 +285,13 @@ class CrewEngine(
             is JobEvent.Pinned -> if (views.values.all { it.over }) raise(term + 1) // Work in progress outranks an idle phone that joins later.
             is JobEvent.Disputed -> {}
             is JobEvent.Edited, is JobEvent.ChecksSet -> {
-                if (event is JobEvent.Edited && event.version == view?.current || event is JobEvent.ChecksSet && event.ui == view?.ui && event.checks == view?.checks) return // Nothing changes.
+                if (event is JobEvent.Edited && event.version == view?.current || event is JobEvent.ChecksSet && event.ui == view?.ui && event.checks == view?.checks && view.disputed.isEmpty()) return // Nothing changes.
                 // The sender saw an older version. A `prev` we do not hold counts as moved.
                 val moved = view != null && (wish.prev.isNotEmpty() && view.log.none { it.hash == wish.prev } ||
                     (if (wish.prev.isEmpty()) view.log.drop(1) else view.log.dropWhile { it.hash != wish.prev }.drop(1))
-                        .any { it.event is JobEvent.Built || it.event is JobEvent.Edited || it.event is JobEvent.ChecksSet || it.event is JobEvent.Pinned })
-                if (view == null || !view.changeable || moved) {
-                    if (from == self) { unstored[wish.job] = "This could not be saved: ${if (moved) EDIT_NOT_TAKEN else EDIT_WHILE_RUNNING}"; publish() }
+                        .any { it.event is JobEvent.Built || it.event is JobEvent.Edited || it.event is JobEvent.ChecksSet || it.event is JobEvent.Pinned || event is JobEvent.ChecksSet && it.event is JobEvent.Disputed })
+                if (view == null || !view.mayChange(event) || moved) {
+                    if (from == self) { unstored[wish.job] = "This could not be saved: ${if (moved) notTaken(event) else whileRunning(event)}"; publish() }
                     return
                 }
             }
@@ -317,7 +323,7 @@ class CrewEngine(
 
     private fun remind() {
         pending.filter { (it.event is JobEvent.Edited || it.event is JobEvent.ChecksSet) && clock() - it.at > WISH_MS }.also { lost ->
-            lost.forEach { unstored[it.job] = "This could not be saved: $EDIT_NOT_TAKEN" }
+            lost.forEach { unstored[it.job] = "This could not be saved: ${notTaken(it.event)}" }
             if (lost.isNotEmpty()) publish()
         }
         pending.removeAll { it.event !is JobEvent.Pinned && clock() - it.at > WISH_MS }
@@ -683,7 +689,7 @@ class CrewEngine(
         // Old checks are taken from our own log, new ones only when they are complete.
         val ui = (view.ui + reply.ui).distinctBy { it.id }
         val kept = view.live.filter { old -> reply.checks.any { it.id == old.id } }
-        var number = view.log.mapNotNull { it.event as? JobEvent.ChecksReady }.flatMap { it.checks }.maxOfOrNull { it.id.drop(1).toIntOrNull() ?: 0 } ?: 0
+        var number = view.highestId
         val fresh = reply.checks.filter { c -> view.checks.none { it.id == c.id } && usable(c, ui) }.map { it.copy(id = "c${++number}", source = "request") }
         if (fresh.isEmpty()) throw WorkerFailed(by, "The checks cannot be used.")
         val count = kept.size + fresh.size
@@ -819,7 +825,7 @@ class CrewEngine(
 
     // ---- Model use ----
 
-    private fun budget(view: JobView) = "${view.id} ${view.log.indexOfLast { it.event is JobEvent.Pinned }}"
+    private fun budget(view: JobView) = "${view.id} ${view.log.indexOfLast { it.event is JobEvent.Pinned || it.event is JobEvent.ChecksSet || it.event is JobEvent.Edited }}" // each of them gives a fresh budget (see JobView)
     private fun spentOn(view: JobView) = spent.getOrPut(budget(view)) { view.spent }
     private fun charge(job: String, calls: Int, tokens: Int) { views[job]?.let { spent[budget(it)] = spentOn(it).add(calls, tokens) } }
 

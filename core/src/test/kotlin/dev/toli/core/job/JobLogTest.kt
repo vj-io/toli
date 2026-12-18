@@ -166,6 +166,39 @@ class JobLogTest {
         assertNotNull(refusal(finished, set(n1, note = "n".repeat(2_001))), "note too long")
     }
 
+    @Test fun `the highest check number counts every check list the log ever held`() {
+        val c3 = Check("c3", "three", steps = listOf(Step.ExpectVisible("a")))
+        val c7 = Check("c7", "seven", steps = listOf(Step.ExpectVisible("a")))
+        assertEquals(0, start.highestId)
+        assertEquals(2, ready.highestId)
+        val after = finished.add(set(c3, c7), proof(v0, "c3" to true, "c7" to true), JobEvent.Done(v0.hash), set(n1))
+        assertEquals(listOf(n1), after.checks)
+        assertEquals(7, after.highestId, "a check that went away still used its number")
+    }
+
+    @Test fun `new checks are admitted on an ended job with code even when no checks were ever ready`() {
+        val odd = JobView("j1").add(pinned()).let { v -> v.copy(log = v.log, built = true, stopped = "x") }
+        assertEquals(false, odd.checksReady)
+        assertNull(odd.refuses(odd.next(set(n1))), "the spec: over and built")
+        val after = odd + odd.next(set(n1))
+        assertTrue(after.checksReady && after.stopped == null)
+        assertNotNull(odd.refuses(odd.next(edited(app("x")))), "an edit still needs checks")
+    }
+
+    @Test fun `new checks on a hand-edited job with a race clear the hand edit and the race`() {
+        val v1 = app("by hand")
+        val raced = finished.add(edited(v1), proof(v1, "c1" to true, "c2" to false), JobEvent.RaceStarted(1, v1.hash, listOf(Lane(0, "a", "s"))), JobEvent.Stopped("x"))
+        assertTrue(raced.handmade && raced.races.isNotEmpty())
+        val after = raced.add(set(n1))
+        assertFalse(after.handmade); assertEquals(emptyList(), after.races)
+    }
+
+    @Test fun `more than 100 ui ids are refused`() {
+        fun uis(n: Int) = List(n) { UiId("e$it", "text", "") }
+        assertNull(finished.refuses(finished.next(set(n1, ui = uis(100) + UiId("a", "text", "")).let { it.copy(ui = it.ui.takeLast(100)) })))
+        assertNotNull(finished.refuses(finished.next(set(n1, ui = uis(100) + UiId("a", "text", "")))), "101 ids")
+    }
+
     @Test fun `a proof of the edited version is admitted and an old proof is not`() {
         val v1 = app("by hand")
         val after = finished.add(edited(v1))

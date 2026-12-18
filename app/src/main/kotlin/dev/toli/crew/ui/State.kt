@@ -83,6 +83,8 @@ data class JobUi(
     val history: List<VersionUi> = emptyList(),
     /** The files of the current version, as the crew wrote them (no base style). */
     val files: Map<String, String> = emptyMap(),
+    /** Index of the first proof that counts for the checks as they are now. */
+    val freshFrom: Int = 0,
 )
 
 /** One row of the Versions sheet. [passed] of [of] is null when the version was never tested. [model] is empty for a hand edit. */

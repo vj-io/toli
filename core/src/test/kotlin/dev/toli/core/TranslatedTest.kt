@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 class TranslatedTest {
     private val app = File("../app/src/main")
     private val hindi = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(app, "res/values-hi/said.xml")).getElementsByTagName("item")
-        .let { items -> List(items.length) { items.item(it).textContent.replace("\\'", "'") } }
+        .let { items -> List(items.length) { items.item(it).textContent.replace("\\'", "'").replace("\\\"", "\"") } }
     private val hole = Regex("%\\d\\\$s")
 
     /** Files whose sentences no person reads on a screen of Toli. */
@@ -56,6 +56,18 @@ class TranslatedTest {
         assertEquals(emptyList(), missing, "Add these to res/values-hi/said.xml, take them from R.string, or name them here with the reason")
     }
 
+    @Test fun theReasonsOfTheCheckReaderHaveTheirHindi() {
+        val cases = listOf(
+            "not json at all", """{"ui":["a"],"checks":["x",{"steps":[{"t":"tap","target":"a"}]},{"steps":[{"t":"fly"},{"t":"expectVisible","target":"a"}]},{"steps":[{"t":"tap"},{"t":"expectVisible","target":"a"}]},""" +
+                """{"steps":[{"t":"type","target":"a"},{"t":"expectVisible","target":"a"}]},{"steps":[{"t":"expectVisible","target":"zz"},{"t":"tap","target":"a"},{"t":"expectVisible","target":"a"}]},{"steps":[3,{"t":"expectVisible","target":"a"}]}]}""",
+            "42",
+        )
+        val reasons = cases.flatMap { (dev.toli.core.agent.readCheckEdit(it) as dev.toli.core.agent.CheckEdit.Refused).reasons }
+        assertTrue(reasons.size >= 7, reasons.toString())
+        val english = listOf(" has no ", " is not ", "unknown step", "was dropped", "no usable value", "The reply")
+        for (r in reasons) translated(r, hindi).let { t -> assertTrue(t != r && english.none { it in t }, "$r -> $t") }
+    }
+
     @Test fun whatTheSearchPassesOverHasItsHindiToo() {
         for (said in Prompts.STRATEGIES) assertTrue(translated(said, hindi).any { it in 'ऀ'..'ॿ' }, said)
         val page = "index.html" to ""
@@ -65,7 +77,7 @@ class TranslatedTest {
 
     @Test fun everyLineIsStillSaidAndKeepsItsParts() {
         assertEquals(0, hindi.size % 2)
-        val code = listOf(File("src/main/kotlin"), File(app, "kotlin")).flatMap { it.walk().filter { f -> f.extension == "kt" } }.joinToString("\n") { it.readText() }.replace("\\$", "$")
+        val code = listOf(File("src/main/kotlin"), File(app, "kotlin")).flatMap { it.walk().filter { f -> f.extension == "kt" } }.joinToString("\n") { it.readText() }.replace("\\$", "$").replace("\\\"", "\"")
         hindi.chunked(2).forEach { (english, here) ->
             assertEquals(hole.findAll(english).map { it.value }.toSet(), hole.findAll(here).map { it.value }.toSet(), english)
             english.split(hole).forEach { assertTrue(it in code, "Nothing says this any more: $english") }

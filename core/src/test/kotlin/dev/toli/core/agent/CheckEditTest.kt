@@ -47,6 +47,33 @@ class CheckEditTest {
         assertEquals(listOf(good, two.copy(id = "c2")), ok.checks)
     }
 
+    private val head = """"ui":[{"id":"miles","kind":"input","purpose":""},{"id":"km","kind":"text","purpose":""}]"""
+    private fun oneCheck(title: String, steps: Int = 1) = """{"title":"$title","steps":[${List(steps) { """{"t":"expectVisible","target":"km"}""" }.joinToString(",")}]}"""
+
+    @Test fun `more than 20 checks or 40 steps are refused, never cut`() {
+        val many = (1..25).joinToString(",") { oneCheck("Check number $it") }
+        val reasons = refused("""{$head,"checks":[$many]}""")
+        assertEquals(listOf("Check 'Check number 21' is number 21, and 20 checks are the most."), reasons)
+        assertIs<CheckEdit.Ok>(readCheckEdit("""{$head,"checks":[${(1..20).joinToString(",") { oneCheck("T$it") }}]}"""))
+        assertEquals(listOf("Check 'Long one' has 41 steps, and 40 steps are the most."), refused("""{$head,"checks":[${oneCheck("Long one", 41)}]}"""))
+        assertIs<CheckEdit.Ok>(readCheckEdit("""{$head,"checks":[${oneCheck("Long one", 40)}]}"""))
+    }
+
+    @Test fun `text that is only nearly JSON is refused and nothing is cut off silently`() {
+        val full = checksJson(ui, listOf(good, good.copy(id = "c2", title = "Second")))
+        assertIs<CheckEdit.Ok>(readCheckEdit(full))
+        assertTrue(refused("```json\n$full\n```").single().startsWith("This is not JSON: "), "a fence")
+        assertTrue(refused("Here: $full").single().startsWith("This is not JSON: "), "words around it")
+        val cut = full.substring(0, full.indexOf("Second") + 3)
+        assertTrue(refused(cut).single().startsWith("This is not JSON: "), "a cut-off tail would drop the last check")
+        assertTrue(refused("""{$head,"checks":[${oneCheck("A")},]}""").single().startsWith("This is not JSON: "), "a trailing comma")
+    }
+
+    @Test fun `ids start after a floor when the log used higher ones`() {
+        assertEquals(listOf("c1", "c8"), keepIds(listOf(c("c1", "a")), listOf(c("c1", "a"), c("c2", "n")), floor = 7).map { it.id })
+        assertEquals(listOf("c4"), keepIds(emptyList(), listOf(c("c2", "n")), floor = 3).map { it.id })
+    }
+
     private fun c(id: String, title: String, source: String = "request") = Check(id, title, "w", listOf(Step.ExpectVisible("km")), source)
 
     @Test fun `an unchanged list keeps ids and sources`() {
