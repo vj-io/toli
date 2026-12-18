@@ -131,7 +131,7 @@ class MemoryStore : LogStore {
     override fun blob(hash: String) = blobs[hash]
 }
 
-/** An app "works" unless its text says `broken:<test id>` (that element shows 700) or `crash` (an error at the start). */
+/** An app "works" unless its text says `broken:<test id>` (that element shows 700, or n for `broken:<test id>:n`) or `crash` (an error at the start). */
 class FakeDriver(var msPerCheck: Long = 100) : AppDriver {
     val loaded = ArrayList<AppBundle>()
     var ran = 0
@@ -154,7 +154,9 @@ class FakeDriver(var msPerCheck: Long = 100) : AppDriver {
         fun wrong(id: String) = "broken:$id" in text || id == lie
         val bad = check.steps.indexOfFirst { s -> s is Step.ExpectNumber && wrong(s.target) || s is Step.ExpectVisible && wrong(s.target) }
         val expected = (check.steps.getOrNull(bad) as? Step.ExpectNumber)?.value?.toString() ?: "visible"
-        Outcome(if (bad < 0) CheckResult(check.id, true, ms = msPerCheck) else CheckResult(check.id, false, bad, expected, "700"), "shot of ${check.id}".encodeToByteArray(), errors())
+        val target = (check.steps.getOrNull(bad) as? Step.ExpectNumber)?.target ?: (check.steps.getOrNull(bad) as? Step.ExpectVisible)?.target
+        val got = target?.let { Regex("broken:${Regex.escape(it)}:(\\d+)").find(text)?.groupValues?.get(1) } ?: "700"
+        Outcome(if (bad < 0) CheckResult(check.id, true, ms = msPerCheck) else CheckResult(check.id, false, bad, expected, got), "shot of ${check.id}".encodeToByteArray(), errors())
     }
     override suspend fun screenshot() = "final $text".encodeToByteArray()
     override suspend fun metrics() = Metrics(loadMs = 50, thermalStatus = 1)
@@ -193,7 +195,10 @@ val CHECKS = """{"ui":[{"id":"amount","kind":"number","purpose":"amount"},{"id":
 {"title":"Splits it","why":"Split expenses for my hostel","steps":[{"t":"type","target":"amount","text":"8643"},{"t":"tap","target":"add"},{"t":"expectNumber","target":"each","value":$SECRET}]},
 {"title":"Keeps the list","why":"remember the list","steps":[{"t":"type","target":"amount","text":"5"},{"t":"tap","target":"add"},{"t":"reload"},{"t":"expectVisible","target":"row"}]}]}"""
 
-fun app(js: String) = "TITLE: Hostel split\nPLAN:\n- Add expenses\n- Split them\n=== index.html\n<html><head></head><body>hi</body></html>\n=== style.css\nbody{}\n=== app.js\n$js\n=== END"
+/** Every element the checks of these tests use, with its test id, so that no repair is needed for a missing one. */
+const val PAGE = "<html><head></head><body><input data-testid=\"amount\"><button data-testid=\"add\">Add</button><ul><li data-testid=\"row\"></li></ul>" +
+    "<p data-testid=\"total\"></p><p data-testid=\"each\"></p><button data-testid=\"theme\">Blue</button></body></html>"
+fun app(js: String, page: String = PAGE) = "TITLE: Hostel split\nPLAN:\n- Add expenses\n- Split them\n=== index.html\n$page\n=== style.css\nbody{}\n=== app.js\n$js\n=== END"
 fun patch(find: String, replace: String, note: String = "fixed") = "NOTE: $note\n=== app.js\n<<<<<<< FIND\n$find\n=======\n$replace\n>>>>>>> REPLACE\n=== END"
 
 /** The usual answers. [first] is the first app.js, [fix] answers a fix request. */

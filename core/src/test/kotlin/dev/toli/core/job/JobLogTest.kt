@@ -360,6 +360,32 @@ class JobLogTest {
         assertIs<Next.Prove>(nextStep(v, solo))
     }
 
+    @Test fun `two rounds that fail one check the same way stop the job and name it, other failures go on`() {
+        fun tested(b: AppBundle, got: String) =
+            JobEvent.Proved(Proof(b.hash, "a", "X", listOf(CheckResult("c1", true), CheckResult("c2", false, 0, "“b” is visible", got)), Metrics(1)))
+        fun twoRounds(got: (Int) -> String): JobView {
+            var v = ready.add(built(v0), tested(v0, got(0)))
+            for (round in 1..2) {
+                val b = app("try $round")
+                val race = assertIs<Next.StartRace>(nextStep(v, solo))
+                v = v.add(JobEvent.RaceStarted(round, v.current!!, race.lanes.take(1)), built(b, round, 0), tested(b, got(round)))
+                v = v.add(assertIs<Next.Keep>(nextStep(v, solo)).kept)
+            }
+            return v
+        }
+        val same = twoRounds { "It is hidden" }
+        val stop = assertIs<Next.Stop>(nextStep(same, solo))
+        assertTrue("“two”" in stop.why && "Expected: “b” is visible. Measured: It is hidden." in stop.why, stop.why)
+        assertIs<Next.StartRace>(nextStep(twoRounds { "It is hidden $it" }, solo), "the measured value changes")
+        var idle = ready.add(built(v0), tested(v0, "It is hidden"))
+        for (round in 1..2) idle = idle.add(JobEvent.RaceStarted(round, v0.hash, listOf(Lane(0, "a", "s"))), JobEvent.FixKept(round, v0.hash, -1, "a"))
+        assertIs<Next.StartRace>(nextStep(idle, solo), "rounds in which no fix was tested say nothing")
+        // The person takes the check out: the rest is tested again, and c1 never failed the same way twice.
+        val disputed = same.add(JobEvent.Stopped(stop.why), JobEvent.Disputed("c2", "wrong", "a"))
+        val retested = disputed.add(JobEvent.Proved(Proof(disputed.current!!, "a", "X", listOf(CheckResult("c1", false, 0, "“a” is visible", "It is hidden")), Metrics(1))))
+        assertIs<Next.StartRace>(nextStep(retested, solo), "a removed check stops nothing")
+    }
+
     @Test fun `budget and missing models`() {
         assertIs<Next.Stop>(nextStep(ready, solo, Limits(calls = 2)))
         assertIs<Next.Stop>(nextStep(ready, solo, Limits(), Spent(1, 200_000)))

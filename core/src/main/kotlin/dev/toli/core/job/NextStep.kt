@@ -69,6 +69,7 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
         val smoke = !view.repaired && view.races.isEmpty() && !broke && crew.phones[crew.lead]?.brain != null
         return Next.Prove(version, crew.holder(Role.PROVER), crew.holder(Role.STAGE).takeIf { smoke })
     }
+    view.stuck()?.let { (check, result) -> return Next.Stop(stuck(check, result)) }
     if (view.races.size >= MAX_ROUNDS) return Next.Stop("$MAX_ROUNDS rounds of fixes did not pass every check.")
     val lanes = lanes(crew, view.races.size + 1)
     return when {
@@ -77,6 +78,24 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
         else -> Next.StartRace(view.races.size + 1, version, lanes)
     }
 }
+
+/**
+ * A live check that every tested fix of the last two rounds failed with the same expected and measured values: fixing the app once more
+ * would not change it. Null while a value changes or a round tested nothing. Values nobody knows are not the same.
+ */
+fun JobView.stuck(): Pair<Check, CheckResult>? {
+    val rounds = races.takeLast(2)
+    if (rounds.size < 2 || rounds.any { it.proofs.isEmpty() }) return null
+    val proofs = rounds.flatMap { it.proofs.values }
+    return live.firstNotNullOfOrNull { check ->
+        val seen = proofs.map { p -> p.results.firstOrNull { it.checkId == check.id } }
+        val first = seen[0]?.takeIf { !it.pass && it.expected != null && it.got != null }
+        if (first != null && seen.all { it != null && !it.pass && it.expected == first.expected && it.got == first.got }) check to first else null
+    }
+}
+
+private fun stuck(check: Check, r: CheckResult) =
+    "Every fix in two rounds failed the check “${check.title.take(100)}” the same way. Expected: ${r.expected.orEmpty().take(120)}. Measured: ${r.got.orEmpty().take(120)}. If the check is wrong, change it on the Checks screen. If not, tap Try again."
 
 /** One lane per phone that can think, each with its own strategy. A phone alone gets two, run one after the other. */
 fun lanes(crew: Crew, round: Int): List<Lane> {

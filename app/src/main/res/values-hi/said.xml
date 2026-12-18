@@ -353,5 +353,13 @@
         <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर कोड बदलिए।</item>
         <item>Tap Try again so the crew finishes your last request, then change the checks.</item>
         <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर जाँचें बदलिए।</item>
+
+        <!-- A check that fails the same way, and the test ids the checks look for -->
+        <item>Every fix in two rounds failed the check “%1$s” the same way. Expected: %2$s. Measured: %3$s. If the check is wrong, change it on the Checks screen. If not, tap Try again.</item>
+        <item>सुधार के दो राउंड में हर सुधार जाँच “%1$s” में एक ही तरह फ़ेल हुआ। उम्मीद: %2$s। मिला: %3$s। अगर जाँच ग़लत है, तो उसे \"जाँचें\" स्क्रीन पर बदलिए। नहीं तो \"फिर कोशिश करें\" दबाइए।</item>
+        <item>Added the names the checks look for.</item>
+        <item>जाँचें जिन नामों को ढूँढती हैं, वे जोड़े।</item>
+        <item>Added the names the checks look for</item>
+        <item>जाँचें जिन नामों को ढूँढती हैं, वे जोड़े</item>
     </string-array>
 </resources>

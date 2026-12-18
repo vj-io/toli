@@ -963,7 +963,7 @@ class CrewTest {
     @Test fun `a long log reaches a new phone in parts`() = runTest {
         var n = 0
         val filler = "// " + "y".repeat(190_000)
-        val rig = Rig(this); val a = rig.phone("a", ScriptModel("ma", msPerPiece = 0, answer = script("broken:total\n$filler") { "=== app.js\nbroken:total ${n++}\n$filler\n=== END" }), 12_000, limits = dev.toli.core.job.Limits(outputTokens = 10_000_000))
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("ma", msPerPiece = 0, answer = script("broken:total\n$filler") { "=== app.js\nbroken:total:${n++}\n$filler\n=== END" }), 12_000, limits = dev.toli.core.job.Limits(outputTokens = 10_000_000))
         val job = a.engine.ask(REQUEST, "en")
         rig.until("stopped") { a.view(job).over }
         a.engine.change(job, "Make it blue")
