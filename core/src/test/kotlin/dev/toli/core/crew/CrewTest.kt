@@ -142,18 +142,25 @@ class CrewTest {
 
     /**
      * The Lead counts checks once: 2 calls when another phone wrote them with its own model, or each of its own 3 calls
-     * (the checks and two second opinions) as it lends them. Once means the first limit stops the job before the code, the next lets it build.
+     * (the checks and two second opinions) as it makes or lends them. Once means the first limit stops the job before the code, the next lets it build.
+     * When the phone's own model fails, its reply carries no count; the Lead's own checks after it are counted once.
      */
     @Test fun `the Lead counts the checks once, whether the Prover wrote them with its own model or with the Lead's`() = runTest {
-        for ((own, calls) in listOf({ ScriptModel("gemma on this phone", local = true, answer = script()) } to 2, { null } to 3)) {
+        val base = script()
+        val rows = listOf(
+            Triple({ ScriptModel("gemma on this phone", local = true, answer = script()) }, 2, "b"),
+            Triple({ null }, 3, "b"),
+            Triple({ ScriptModel("gemma on this phone", local = true) { r -> if (r.kind == Ask.CHECKS) error("out of memory") else base(r) } }, 3, "a"),
+        )
+        for ((own, calls, by) in rows) {
             for (limit in listOf(calls, calls + 1)) {
                 val rig = Rig(this)
                 val a = rig.phone("a", ScriptModel("cloud", answer = script()), 12_000, limits = Limits(calls = limit)); rig.phone("b", own(), 8_000)
                 rig.connectAll(); rig.settled("a", "b")
                 val job = a.engine.ask(REQUEST, "en")
                 rig.until("built or stopped") { a.events(job).any { it is JobEvent.Built || it is JobEvent.Stopped } }
-                assertEquals("b", a.events(job).all<JobEvent.ChecksReady>().single().by)
-                assertEquals(limit > calls, a.events(job).any { it is JobEvent.Built }, "own model: ${calls == 2}, limit $limit: ${a.events(job).names()}")
+                assertEquals(by, a.events(job).all<JobEvent.ChecksReady>().single().by)
+                assertEquals(limit > calls, a.events(job).any { it is JobEvent.Built }, "checks by $by with $calls calls, limit $limit: ${a.events(job).names()}")
             }
         }
     }
