@@ -165,6 +165,66 @@ class CrewTest {
         }
     }
 
+    /** The Prover picks borrowed or its own model when it starts; that model may come up or go away before it answers. */
+    private suspend fun TestScope.changesWhileWriting(comesUp: Boolean) {
+        val calls = if (comesUp) 3 else 2 // counted as lent, or the phone's own model counted at the reply
+        for (limit in listOf(calls, calls + 1)) {
+            val rig = Rig(this)
+            val own = ScriptModel("gemma on this phone", msPerPiece = 1_000, local = true, answer = script())
+            val a = rig.phone("a", ScriptModel("cloud", msPerPiece = 1_000, answer = script()), 12_000, limits = Limits(calls = limit))
+            val b = rig.phone("b", if (comesUp) null else own, 8_000)
+            rig.connectAll(); rig.settled("a", "b")
+            val job = a.engine.ask(REQUEST, "en")
+            rig.until("b writes") { if (comesUp) rig.sent<CrewMsg.Think>("b", "a").isNotEmpty() else own.asked.isNotEmpty() }
+            b.model = if (comesUp) own else null
+            rig.until("the Lead sees the change") { (a.state.phones.single { it.node == "b" }.status?.brain != null) == comesUp }
+            assertTrue(a.events(job).none { it is JobEvent.ChecksReady }, "still writing")
+            rig.until("built or stopped") { a.events(job).any { it is JobEvent.Built || it is JobEvent.Stopped } }
+            val checks = a.events(job).all<JobEvent.ChecksReady>().single()
+            assertEquals("b" to (if (comesUp) "cloud" else "gemma on this phone"), checks.by to checks.model)
+            assertEquals(limit > calls, a.events(job).any { it is JobEvent.Built }, "limit $limit: ${a.events(job).names()}")
+        }
+    }
+
+    @Test fun `the Lead counts borrowed checks once when the Prover's model comes up while it writes them`() = runTest { changesWhileWriting(comesUp = true) }
+
+    @Test fun `the Lead counts own-model checks once when the Prover's model goes away while it writes them`() = runTest { changesWhileWriting(comesUp = false) }
+
+    /** A phone that gave way while writing the checks is asked for them again as Prover, with its own model: the Lead waits 8 minutes for those, not 15. */
+    @Test fun `a phone with a cloud model takes over from a model slow at checks and writes them after a shorter wait`() = runTest {
+        val slow = ScriptModel("small", msPerPiece = 60_000, local = true, answer = script())
+        val rig = Rig(this)
+        val a = rig.phone("a", slow, 8_000)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("the slow model works") { slow.asked.size == 1 }
+        rig.phone("b", ScriptModel("cloud", answer = script()), 8_000)
+        rig.connectAll()
+        val joined = rig.now
+        rig.done(job, "a", "b")
+        assertEquals(listOf(Ask.CHECKS, Ask.CHECKS), slow.asked.map { it.kind }, "once as Lead, once as Prover")
+        val checks = a.view(job).log.single { it.event is JobEvent.ChecksReady }
+        assertEquals("b" to "cloud", (checks.event as JobEvent.ChecksReady).let { it.by to it.model })
+        val waited = checks.at - joined
+        assertTrue(waited in 8 * 60_000L..9 * 60_000L, "the Lead wrote the checks $waited ms after b joined, not after 15 minutes")
+        rig.checkLogs("a", "b")
+    }
+
+    /** The shorter wait is only for a phone's own model: checks written with the Lead's model get the full 15 minutes. */
+    @Test fun `a Prover writing the checks with the Lead's model gets more than 8 minutes`() = runTest {
+        val fast = ScriptModel("cloud", answer = script())
+        val slow = ScriptModel("cloud", msPerPiece = 23_000, answer = script()) // 26 pieces of checks: about 10 minutes
+        val rig = Rig(this)
+        val a = rig.phone("a", fast, 12_000)
+        a.other = object : ModelClient by fast { override fun stream(req: ModelRequest) = (if (req.kind == Ask.CHECKS) slow else fast).stream(req) }
+        rig.phone("b", null, 8_000)
+        rig.connectAll(); rig.settled("a", "b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val checks = a.view(job).log.single { it.event is JobEvent.ChecksReady }
+        assertEquals("b", (checks.event as JobEvent.ChecksReady).by)
+        assertTrue(checks.at - a.view(job).log.first().at > 8 * 60_000L, "the slow checks took ${checks.at - a.view(job).log.first().at} ms")
+    }
+
     @Test fun `a phone with a cloud model takes over from a slow model in the middle of a step`() = runTest {
         // Slow at writing code. A Prover with a model on the phone writes the checks with it under a cloud Lead (19 Dec), so its checks may take long.
         val fast = ScriptModel("small", local = true, answer = script())
