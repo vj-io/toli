@@ -300,4 +300,49 @@ class LocalModel(
         fun storedTps(c: Context, spec: ModelSpec): Double? = runCatching { tpsFile(c, spec).readText().trim().toDouble() }.getOrNull()
         fun modelDir(context: Context) = File(context.getExternalFilesDir(null) ?: context.filesDir, "models")
     }
+
+    /**
+     * Answers [prompt] about one photo ([image]: JPEG or PNG bytes), greedily. Jobs keep their engine without the vision part, so this waits
+     * its turn, frees that engine (two copies never fit) and loads one with the vision part for this answer only. The vision part runs on
+     * the GPU first where [selfTestGpu] trusted it, on the CPU first elsewhere, on the other if that cannot start, and only on backends the
+     * model file names for vision.
+     */
+    suspend fun readImage(image: ByteArray, prompt: String, maxTokens: Int): String = gate.withLock {
+        idle?.cancel()
+        closeEngine()
+        // The same refusals as load().
+        if (!file.exists() || file.length() != spec.bytes) throw ModelError("The model is not downloaded on this phone yet.", retryable = false)
+        if (!ModelDownload.verified(spec, file.parentFile!!)) throw ModelError("The model file has not been checked yet. Run the model download step to verify it.", retryable = false)
+        loadRefusal(readMem(), spec)?.let { throw ModelError(it, retryable = true) }
+        withContext(Dispatchers.IO) {
+            val named = runCatching {
+                com.google.ai.edge.litertlm.ModelInfo.from(file.path).use { it.inputModalities().vision to it.supportedBackends(com.google.ai.edge.litertlm.Modality.VISION) }
+            }.getOrNull()
+            if (named?.first == false) throw ModelError("The model on this phone cannot read photos.", retryable = false)
+            val gpu = forceGpu ?: (gpuVerdict == true)
+            val kinds = listOf(com.google.ai.edge.litertlm.BackendType.GPU, com.google.ai.edge.litertlm.BackendType.CPU).let { if (gpu) it else it.reversed() }
+                .filter { named == null || named.second.isEmpty() || it in named.second }
+            var why: Exception? = null
+            for (kind in kinds) {
+                val vision = if (kind == com.google.ai.edge.litertlm.BackendType.GPU) Backend.GPU() else Backend.CPU(threads, null)
+                val e = Engine(config(gpu).copy(visionBackend = vision, maxNumImages = 1, speculativeDecodingConfig = null))
+                try { e.initialize() } catch (x: Exception) { runCatching { e.close() }; why = x; continue }
+                android.util.Log.i("TOLI_MODEL", "reading a photo: vision on $kind, model on ${if (gpu) "GPU" else "CPU"}")
+                try {
+                    return@withContext e.createConversation(ConversationConfig(samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 0), maxOutputToken = maxTokens)).use { c ->
+                        val sb = StringBuilder()
+                        c.sendMessageAsync(Contents.of(Content.ImageBytes(image), Content.Text(prompt))).collect { sb.append(it.text()) }
+                        sb.toString()
+                    }
+                } catch (x: CancellationException) {
+                    throw x
+                } catch (x: Exception) {
+                    throw ModelError("The model on this phone could not read the photo.", retryable = true, cause = x)
+                } finally {
+                    e.close()
+                }
+            }
+            throw ModelError("The model on this phone cannot read photos.", retryable = false, cause = why)
+        }
+    }
 }

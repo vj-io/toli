@@ -28,6 +28,7 @@ import dev.toli.crew.ui.PairingUi
 import dev.toli.crew.ui.PermissionAsk
 import dev.toli.crew.ui.Phase
 import dev.toli.crew.ui.PhoneUi
+import dev.toli.crew.ui.PhotoUi
 import dev.toli.crew.ui.VersionUi
 import dev.toli.crew.ui.VoiceUi
 import dev.toli.crew.ui.phoneName
@@ -170,6 +171,7 @@ object Samples {
         "home_long" to Sample(of(listOf(solo[0].copy(name = LONG_NAME), leadOf2[1].copy(name = LONG_NAME)), history = history), Opening(text = REQUEST_LONG)),
         "home_voice" to Sample(of(solo, null, voice = VoiceUi(true, "an expense splitter for")), Opening(text = "An expense splitter for")),
         "home_voice_error" to Sample(of(solo, null, voice = VoiceUi(error = "This phone has no speech service. Type your request instead."))),
+        "home_photo" to Sample(of(solo, null, local).copy(photo = PhotoUi(reading = true)), Opening(text = "A milk register.")),
         "home_downloading" to Sample(of(solo, null, BrainUi.Downloading("Gemma 4 E2B", 812, 2482))),
         "home_loading" to Sample(of(solo, null, BrainUi.Loading("Gemma 4 E2B"))),
         "home_failed" to Sample(of(solo, null, BrainUi.Failed("The API key was refused. Check the key."))),

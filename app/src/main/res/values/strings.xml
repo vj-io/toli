@@ -387,4 +387,12 @@
     <string name="rules_label">Your rules</string>
     <string name="rules_hint">What every app should follow</string>
     <string name="rules_count">%1$d/%2$d</string>
+    <!-- A photo of a register or sketch becomes a request -->
+    <string name="photo_start">Photo of a register or sketch</string>
+    <string name="photo_reading">Reading the photo…</string>
+    <string name="photo_no_model">Reading a photo needs the model on this phone. Download it or choose it first.</string>
+    <string name="photo_nothing">No register or sketch could be read in this photo. Try again with more light.</string>
+    <string name="photo_unreadable">The photo could not be opened. Take it again.</string>
+    <string name="photo_no_camera">This phone has no camera app.</string>
+    <string name="need_camera">Allow the camera to photograph a register or sketch.</string>
 </resources>

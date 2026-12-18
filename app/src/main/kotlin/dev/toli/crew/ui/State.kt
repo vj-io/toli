@@ -28,6 +28,7 @@ data class CrewUiState(
     val notice: String? = null,                    // one line, plain words, dismissible
     val permissionAsk: PermissionAsk? = null,      // a generated app wants camera, microphone or sensors
     val rules: String = "",                        // the house rules, as saved on this phone
+    val photo: PhotoUi = PhotoUi(),
 )
 
 data class PhoneUi(
@@ -114,6 +115,8 @@ data class LaneUi(val lane: Lane, val phone: String, val state: String, val pass
 data class JobRow(val id: String, val title: String, val phase: Phase, val at: Long, val passed: Int, val of: Int, /** Came with the app. */ val example: Boolean = false)
 data class VoiceUi(val listening: Boolean = false, val heard: String = "", val lang: String = "en-IN", val error: String? = null)
 data class PermissionAsk(val appTitle: String, val what: String)
+/** A photo of a register or sketch read into a request: [text] is the request of read number [n], which goes into the request field once. */
+data class PhotoUi(val reading: Boolean = false, val text: String = "", val n: Int = 0)
 
 /** Everything a screen can ask for. Implemented by the controller; screens hold no logic. */
 interface CrewActions {
@@ -148,6 +151,7 @@ interface CrewActions {
     fun useLocalModel()
     fun listen(lang: String)
     fun stopListening()
+    fun readPhoto(lang: String)                    // photograph a register or sketch; the phone's model writes a request from it into the field
     fun answerPermission(allow: Boolean)
     fun dismissNotice()
 }

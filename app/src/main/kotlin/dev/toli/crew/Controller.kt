@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
@@ -26,6 +27,7 @@ import dev.toli.core.link.CrewMsg
 import dev.toli.core.link.Inbound
 import dev.toli.core.link.LinkEngine
 import dev.toli.core.agent.CheckEdit
+import dev.toli.core.agent.PhotoRequest
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.checksJson
 import dev.toli.core.job.editProblem
@@ -36,6 +38,8 @@ import dev.toli.crew.link.LinkFailed
 import dev.toli.crew.link.LinkService
 import dev.toli.crew.link.LinkStore
 import dev.toli.crew.model.Brains
+import dev.toli.crew.model.LocalModel
+import dev.toli.crew.model.photoJpeg
 import dev.toli.crew.runtime.RunActivity
 import dev.toli.crew.runtime.WebAppDriver
 import dev.toli.crew.runtime.exportHtml
@@ -45,6 +49,7 @@ import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.CrewUiState
 import dev.toli.crew.ui.Ink
 import dev.toli.crew.ui.PairingUi
+import dev.toli.crew.ui.PhotoUi
 import dev.toli.crew.ui.addCheckRequest
 import dev.toli.crew.ui.cleanRules
 import dev.toli.crew.ui.editChecks
@@ -86,7 +91,7 @@ private fun jobsFolder(app: Application) = File(app.filesDir, "crew").also { job
 }
 
 /** What only this phone's screen knows. */
-data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "")
+data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "", val photo: PhotoUi = PhotoUi())
 
 /** Joins the link, the crew engine, the sandbox and the models, and turns their state into what the screens draw. Use it from the main thread. */
 class Controller(private val app: Application, private val foreground: () -> Boolean) : CrewActions {
@@ -309,6 +314,33 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     override fun useLocalModel() = brains.useLocal()
     override fun listen(lang: String) = voice.start(lang)
     override fun stopListening() = voice.stop()
+
+    /** Where the system camera writes the photo. A fixed name, so a photo taken while Android had closed Toli is still found. */
+    private val photoFile get() = File(app.cacheDir, "photo/photo.jpg")
+    fun photoUri(): Uri = FileProvider.getUriForFile(app, "${app.packageName}.files", photoFile.apply { parentFile!!.mkdirs(); delete() })
+    /** Null when this phone can read a photo, otherwise why not, in one line. Asked before the camera opens. */
+    fun photoRefusal(): String? = if (brains.client is LocalModel) null else app.getString(R.string.photo_no_model)
+
+    /** Reads the photo the camera just wrote to [photoFile] into a request for the field; MainActivity takes the photo first. Never starts a job. */
+    override fun readPhoto(lang: String) {
+        val model = brains.client as? LocalModel ?: return notice(app.getString(R.string.photo_no_model))
+        if (local.value.photo.reading) return
+        local.update { it.copy(photo = it.photo.copy(reading = true)) }
+        scope.launch {
+            try {
+                val jpeg = withContext(Dispatchers.IO) { photoJpeg(photoFile) } ?: return@launch notice(app.getString(R.string.photo_unreadable))
+                val text = PhotoRequest.clean(model.readImage(jpeg, PhotoRequest.prompt(hindi = lang == "hi"), PhotoRequest.MAX_TOKENS))
+                if (text == null) notice(app.getString(R.string.photo_nothing)) else local.update { it.copy(photo = PhotoUi(text = text, n = it.photo.n + 1)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice(app.resources.said(e.message.orEmpty()))
+            } finally {
+                photoFile.delete() // a register holds other people's names
+                local.update { it.copy(photo = it.photo.copy(reading = false)) }
+            }
+        }
+    }
     override fun answerPermission(allow: Boolean) {} // RunActivity asks for itself.
     override fun dismissNotice() = local.update { it.copy(notice = null) }
     fun notice(text: String) = local.update { it.copy(notice = text) }

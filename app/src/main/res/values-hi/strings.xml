@@ -387,4 +387,12 @@
     <string name="rules_label">आपके नियम</string>
     <string name="rules_hint">हर ऐप को क्या मानना चाहिए</string>
     <string name="rules_count">%1$d/%2$d</string>
+    <!-- A photo of a register or sketch becomes a request -->
+    <string name="photo_start">रजिस्टर या स्केच की फ़ोटो</string>
+    <string name="photo_reading">फ़ोटो पढ़ रहा है…</string>
+    <string name="photo_no_model">फ़ोटो पढ़ने के लिए इस फ़ोन पर मॉडल चाहिए। पहले उसे डाउनलोड करें या चुनें।</string>
+    <string name="photo_nothing">इस फ़ोटो में कोई रजिस्टर या स्केच पढ़ा नहीं जा सका। ज़्यादा रोशनी में फिर से लें।</string>
+    <string name="photo_unreadable">फ़ोटो खुल नहीं सकी। फिर से लें।</string>
+    <string name="photo_no_camera">इस फ़ोन पर कैमरा ऐप नहीं है।</string>
+    <string name="need_camera">रजिस्टर या स्केच की फ़ोटो लेने के लिए कैमरे की अनुमति दें।</string>
 </resources>

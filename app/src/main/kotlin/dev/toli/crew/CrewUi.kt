@@ -50,6 +50,7 @@ fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, words: 
         voice = voice,
         notice = local.notice,
         rules = local.rules,
+        photo = local.photo,
     )
 }
 

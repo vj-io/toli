@@ -92,6 +92,9 @@ private fun Screens(
     val close = { over = Over.NONE }
     val draft = rememberSaveable { mutableStateOf(opening.text) }
     var waiting by rememberSaveable { mutableStateOf(opening.waiting) } // a request was sent while no model was set
+    // A photo read into a request joins the draft once, also when it was read while another screen was open.
+    var photoSeen by rememberSaveable { mutableStateOf(s.photo.n) }
+    LaunchedEffect(s.photo.n) { if (s.photo.n != photoSeen) { photoSeen = s.photo.n; draft.value = "${draft.value} ${s.photo.text}".trim().take(MAX_REQUEST) } }
     var change by rememberSaveable { mutableStateOf("") }
     var tapped by remember { mutableStateOf<NodeId?>(null) }
     val job = s.job
@@ -157,7 +160,7 @@ private fun Screens(
         over == Over.CODE && job != null -> { BackHandler(onBack = close); CodeScreen(job, actions, close) }
         over == Over.CHECKS && job != null -> { BackHandler(onBack = close); ChecksScreen(job, actions, close) }
         over == Over.PAIR -> { BackHandler(onBack = closePair); PairScreen(s.pairing, linked, linking, joiner, scanner, actions, { linking = it }, addPhone, closePair) }
-        job == null -> HomeScreen(crew, s.history, s.voice, draft, ring, actions, build, openModel, { over = Over.RULES }, openPhone, addPhone)
+        job == null -> HomeScreen(crew, s.history, s.voice, draft, ring, actions, build, openModel, { over = Over.RULES }, openPhone, addPhone, s.photo)
         else -> when (screenFor(s)) {
             Screen.STAGE -> StageScreen(job, crew, stage, leave)
             Screen.PROVER -> ProverScreen(job, crew, stage, actions, openLog, leave, stop)
