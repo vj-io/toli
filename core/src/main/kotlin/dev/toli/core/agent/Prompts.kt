@@ -192,7 +192,7 @@ $APP_RULES
         "Look at order and timing: when data is saved, when it is loaded, when the screen is drawn again.",
     )
     const val REPAIR_STRATEGY = "The app has errors while it starts. Fix every one of them."
-    const val IDS_STRATEGY = "Elements lack their data-testid. Add every one named above, and change nothing else."
+    const val IDS_STRATEGY = "Elements lack their data-testid. Add every one named above."
 
     fun fix(
         requests: List<String>, lang: String, ui: List<UiId>, app: AppBundle,

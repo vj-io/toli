@@ -80,13 +80,13 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
 }
 
 /**
- * A live check that every tested fix of the last two rounds failed with the same expected and measured values: fixing the app once more
- * would not change it. Null while a value changes or a round tested nothing. Values nobody knows are not the same.
+ * A live check that every tested fix of the last two rounds, and the version kept, failed with the same expected and measured values:
+ * fixing the app once more would not change it. Null while a value changes or a round tested nothing. Values nobody knows are not the same.
  */
 fun JobView.stuck(): Pair<Check, CheckResult>? {
     val rounds = races.takeLast(2)
     if (rounds.size < 2 || rounds.any { it.proofs.isEmpty() }) return null
-    val proofs = rounds.flatMap { it.proofs.values }
+    val proofs = rounds.flatMap { it.proofs.values } + listOfNotNull(current?.let(::proofOf)) // fixes that broke what the kept version does name nothing
     return live.firstNotNullOfOrNull { check ->
         val seen = proofs.map { p -> p.results.firstOrNull { it.checkId == check.id } }
         val first = seen[0]?.takeIf { !it.pass && it.expected != null && it.got != null }

@@ -380,6 +380,16 @@ class JobLogTest {
         var idle = ready.add(built(v0), tested(v0, "It is hidden"))
         for (round in 1..2) idle = idle.add(JobEvent.RaceStarted(round, v0.hash, listOf(Lane(0, "a", "s"))), JobEvent.FixKept(round, v0.hash, -1, "a"))
         assertIs<Next.StartRace>(nextStep(idle, solo), "rounds in which no fix was tested say nothing")
+        // Each fix also broke c1 the same way and was thrown away: the kept version still passes c1, so only c2 is named.
+        var worse = ready.add(built(v0), tested(v0, "It is hidden"))
+        for (round in 1..2) {
+            val b = app("worse $round")
+            val broke = JobEvent.Proved(Proof(b.hash, "a", "X", listOf(CheckResult("c1", false, 0, "“a” is visible", "It is hidden"), CheckResult("c2", false, 0, "“b” is visible", "It is hidden")), Metrics(1)))
+            worse = worse.add(JobEvent.RaceStarted(round, v0.hash, listOf(Lane(0, "a", "s"))), built(b, round, 0), broke)
+            worse = worse.add(assertIs<Next.Keep>(nextStep(worse, solo)).kept)
+        }
+        assertEquals(v0.hash, worse.current)
+        assertTrue("“two”" in assertIs<Next.Stop>(nextStep(worse, solo)).why)
         // The person takes the check out: the rest is tested again, and c1 never failed the same way twice.
         val disputed = same.add(JobEvent.Stopped(stop.why), JobEvent.Disputed("c2", "wrong", "a"))
         val retested = disputed.add(JobEvent.Proved(Proof(disputed.current!!, "a", "X", listOf(CheckResult("c1", false, 0, "“a” is visible", "It is hidden")), Metrics(1))))
