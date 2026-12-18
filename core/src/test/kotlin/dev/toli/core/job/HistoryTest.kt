@@ -93,10 +93,18 @@ class HistoryTest {
         val d = lineDiff(old, new)
         assertEquals(6_000, d.size)
         assertTrue(d.take(3_000).all { it.kind == '-' } && d.drop(3_000).all { it.kind == '+' })
-        // a small cap as well, with context kept at both ends
+        // a small cap too: context kept at both ends (these inputs share no middle line, so they alone cannot tell the paths apart; see the next test)
         val small = lineDiff("s\na\nb\ne", "s\nx\ny\ne", maxCells = 3)
         assertEquals(listOf(' ', '-', '-', '+', '+', ' '), small.map { it.kind })
         assertEquals(listOf(' ', '-', '+', ' '), lineDiff("s\na\ne", "s\nx\ne", maxCells = 0).map { it.kind })
+    }
+
+    @Test fun `fallback keeps a common middle line as removed and added`() {
+        val d = lineDiff("s\na\nm\nb\ne", "s\nc\nm\nd\ne", maxCells = 0)
+        assertEquals(
+            listOf(' ' to "s", '-' to "a", '-' to "m", '-' to "b", '+' to "c", '+' to "m", '+' to "d", ' ' to "e"),
+            d.map { it.kind to it.text },
+        )
     }
 
     @Test fun `checks json is read back by readChecks`() {
