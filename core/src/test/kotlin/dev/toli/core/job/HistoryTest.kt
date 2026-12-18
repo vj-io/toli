@@ -57,6 +57,24 @@ class HistoryTest {
         assertEquals(listOf(DiffLine('+', "a")), lineDiff("", "a").filter { it.text.isNotEmpty() })
     }
 
+    @Test fun `diff with matches in the middle follows the longest common run`() {
+        assertEquals(
+            listOf(DiffLine('-', "a"), DiffLine(' ', "b"), DiffLine('-', "c"), DiffLine('+', "x"), DiffLine(' ', "d"), DiffLine('+', "y")),
+            lineDiff("a\nb\nc\nd", "b\nx\nd\ny"),
+        )
+    }
+
+    @Test fun `diff with two equally long common runs removes before it adds`() {
+        assertEquals(listOf(DiffLine('-', "a"), DiffLine(' ', "b"), DiffLine('+', "a")), lineDiff("a\nb", "b\na"))
+    }
+
+    @Test fun `history reports the newest proof of a version`() {
+        val v0 = app("zero")
+        fun rows(vararg proofs: JobEvent) = log(JobEvent.Pinned("r", sha256("r")), built(v0, "first"), *proofs).history()
+        assertEquals(2 to 2, rows(proof(v0, true, false), proof(v0, true, true)).single().let { it.passed to it.of })
+        assertEquals(1 to 2, rows(proof(v0, true, true), proof(v0, true, false)).single().let { it.passed to it.of })
+    }
+
     @Test fun `diff of two big texts with one changed middle line is small and quick`() {
         val old = (0 until 6_000).map { "line $it" }
         val new = old.toMutableList().also { it[3_000] = "changed" }
@@ -78,7 +96,7 @@ class HistoryTest {
         // a small cap as well, with context kept at both ends
         val small = lineDiff("s\na\nb\ne", "s\nx\ny\ne", maxCells = 3)
         assertEquals(listOf(' ', '-', '-', '+', '+', ' '), small.map { it.kind })
-        assertEquals(listOf(' ', '-', '+', ' '), lineDiff("s\na\ne", "s\nx\ne", maxCells = 3).map { it.kind })
+        assertEquals(listOf(' ', '-', '+', ' '), lineDiff("s\na\ne", "s\nx\ne", maxCells = 0).map { it.kind })
     }
 
     @Test fun `checks json is read back by readChecks`() {

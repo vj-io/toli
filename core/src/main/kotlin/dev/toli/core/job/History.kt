@@ -13,7 +13,10 @@ import kotlinx.serialization.json.JsonUnquotedLiteral
 /** One main version of a job. [passed] of [of] checks held in the newest proof of that version, null when it was never tested. [model] is empty for a hand edit. */
 data class VersionRow(val n: Int, val version: Hash, val note: String, val by: NodeId, val model: String, val at: Long, val passed: Int?, val of: Int?)
 
-/** Round-0 builds, self-repair, kept fixes and edits (a restore is an edit) in log order. A race candidate that lost never shows. */
+/**
+ * Round-0 builds, self-repair, kept fixes and edits (a restore is an edit) in log order. A race candidate that lost never shows.
+ * A kept fix's `at` is when the candidate was built. A restore row shows the newest proof of that version, which can be older than the restore.
+ */
 fun JobView.history(): List<VersionRow> {
     val builds = HashMap<Hash, LogEntry>()
     val rows = ArrayList<Triple<Hash, LogEntry, String>>() // version, entry that has the facts, note
@@ -77,7 +80,7 @@ fun lineDiff(old: String, new: String, maxCells: Long = 4_000_000): List<DiffLin
 
 private val pretty = Json { prettyPrint = true }
 
-/** The checks as the tester writes them, so that [dev.toli.core.agent.readChecks] reads them back. Check ids and sources are not written: reading numbers the ids again. */
+/** The checks as the tester writes them, so that [dev.toli.core.agent.readChecks] reads them back. Check `id` and `source` are not written and [dev.toli.core.agent.readChecks] numbers the ids again (c1, c2, ...), so a caller that saves checks back must put them on again. */
 @OptIn(ExperimentalSerializationApi::class)
 fun checksJson(ui: List<UiId>, checks: List<Check>): String {
     fun obj(vararg f: Pair<String, JsonElement>) = JsonObject(mapOf(*f))
