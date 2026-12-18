@@ -179,13 +179,17 @@ fun rememberLinkPermission(onAnswer: (Boolean) -> Unit): () -> Unit {
     val need = remember { if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION }
     fun has(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answer(has(need)) }
+    val prefs = remember { context.getSharedPreferences("link", Context.MODE_PRIVATE) }
     return {
+        // The notification question is asked once: a phone that said no is not asked again at every "Add a phone".
+        val asked = prefs.getBoolean("asked_notifications", false)
         val missing = buildList {
             add(need)
             if (Build.VERSION.SDK_INT < 33) add(Manifest.permission.ACCESS_COARSE_LOCATION) // Android 12 wants both in one question
-            else add(Manifest.permission.POST_NOTIFICATIONS)
+            else if (!asked) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filterNot(::has)
-        if (has(need) && (Build.VERSION.SDK_INT < 33 || missing.isEmpty())) answer(true) else ask.launch(missing.toTypedArray())
+        if (Manifest.permission.POST_NOTIFICATIONS in missing) prefs.edit().putBoolean("asked_notifications", true).apply()
+        if (missing.isEmpty()) answer(true) else ask.launch(missing.toTypedArray())
     }
 }
 
