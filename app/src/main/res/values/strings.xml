@@ -395,4 +395,6 @@
     <string name="photo_unreadable">The photo could not be opened. Take it again.</string>
     <string name="photo_no_camera">This phone has no camera app.</string>
     <string name="need_camera">Allow the camera to photograph a register or sketch.</string>
+    <string name="photo_busy">Toli is building on this phone. Take the photo when it finishes.</string>
+    <string name="photo_cannot">The model on this phone cannot read photos.</string>
 </resources>

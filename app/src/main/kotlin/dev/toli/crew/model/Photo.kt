@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import androidx.annotation.StringRes
+import dev.toli.crew.R
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -26,4 +28,16 @@ fun photoJpeg(file: File, longSide: Int = 1024): ByteArray? {
     val scale = minOf(1f, longSide.toFloat() / maxOf(raw.width, raw.height))
     val upright = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postScale(scale, scale); postRotate(turn) }, true)
     return ByteArrayOutputStream().also { upright.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+}
+
+/**
+ * Why a photo cannot be read now, as one line to show, or null when it can. While a job runs, the photo would hold up its model and make
+ * it load again, so it waits. [readsImages] null is tried: the model call then says what went wrong.
+ */
+@StringRes
+fun photoRefusal(localModel: Boolean, jobRunning: Boolean, readsImages: Boolean?): Int? = when {
+    !localModel -> R.string.photo_no_model
+    jobRunning -> R.string.photo_busy
+    readsImages == false -> R.string.photo_cannot
+    else -> null
 }

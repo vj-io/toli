@@ -12,13 +12,13 @@ Yes on paper, from three sources. Nothing had run on a phone yet; `PhotoReadTest
 
 ## How it works
 
-- Home has a camera button beside the microphone. It asks for the camera permission (Toli declares it, so the system camera refuses without it), takes a full-size photo with the system camera into the app's cache, turns it upright, shrinks it to 1024 pixels on the long side and sends it as JPEG.
-- `LocalModel.readImage` waits its turn like any generation, unloads the text engine (two copies never fit), and runs a short-lived engine with the vision backend: the GPU first where the phone's GPU check passed, otherwise the CPU first, the other one if that cannot load or read the photo, limited to the backends the model file names for vision. Greedy decoding.
+- Home has a camera button beside the microphone. It asks for the camera permission (Toli declares it, so the system camera refuses without it), takes a full-size photo with the system camera into the app's cache, turns it upright, shrinks it to 1024 pixels on the long side and sends it as JPEG. The photo file is deleted as soon as it was read, when the capture is cancelled, and at app start when older than half an hour.
+- `LocalModel.readImage` waits its turn like any generation, unloads the text engine (two copies never fit), and runs a short-lived engine with the vision part on the CPU (`visionBackend`), greedily. GPU vision waits for a measured self-test of its own: the GPU check compares text and never runs the vision encoder. The rest of the model keeps the app's GPU rule.
 - The fixed prompt (`core/.../agent/PhotoRequest.kt`) asks for 2 to 4 sentences in the app's language, naming the columns it can read, never copying people's names, phone numbers or amounts, or the single word NONE when there is no register or sketch. The answer is cleaned (labels, quotes, bullets, length cut at a sentence end) and appended to the request field.
-- Without the phone's own model, the button says so in one line and opens no camera. A model or library that cannot take images says that.
+- The button refuses in one line, before the camera opens, when the phone's own model is not in use, while a job is building on this phone (the photo would hold up its model and make it load again), or when the model file takes no images.
 
 ## Costs and limits
 
-- One photo loads the model with its vision part and frees it afterwards: a load each time, and a job running on the same phone reloads its text engine after the photo.
+- One photo loads the model with its vision part and frees it afterwards: a load each time.
 - Handwriting, Hindi registers and dim photos are untested; the androidTest uses a printed register.
 - If a later phone cannot read photos on the device, the other routes are a cloud vision model through the OpenAI-compatible endpoint (an `image_url` part in the user message, about a day) or a newer LiteRT-LM release.

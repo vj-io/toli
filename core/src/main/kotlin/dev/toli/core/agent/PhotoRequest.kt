@@ -20,13 +20,22 @@ object PhotoRequest {
         |Reply with the request only. If the photo shows no register, list or drawn screen, reply with the one word NONE.
     """.trimMargin()
 
+    /**
+     * The backend for the vision part of the model, by name as the model file lists them ("CPU", "GPU", "NPU"), or null when it names
+     * only backends this release does not use for vision. Always the CPU: the GPU self-test compares text and never runs the vision
+     * encoder, so GPU vision waits for a measured test of its own.
+     */
+    fun visionBackend(named: List<String>?): String? = if (named.isNullOrEmpty() || "CPU" in named) "CPU" else null
+
     private val LABEL = Regex("^(request|माँग|अनुरोध)\\s*:\\s*", RegexOption.IGNORE_CASE)
     private val NONE = Regex("^NONE\\b", RegexOption.IGNORE_CASE)
+    /** Ten digits or more in a row: a phone number copied from the page. Small numbers such as "10 students" stay. */
+    private val PHONE = Regex("\\+?[0-9०-९]{10,}")
 
     /** The request in the model's [answer], or null when it saw no register or sketch. */
     fun clean(answer: String): String? {
         val text = answer.replace("```", "\n").lines().map { it.trim().removePrefix("- ").removePrefix("* ") }.filter { it.isNotEmpty() }.joinToString(" ")
-            .replace(LABEL, "").trim('"', '\'', '“', '”', '*', ' ')
+            .replace(LABEL, "").replace(PHONE, "").replace(Regex(" {2,}"), " ").replace(Regex(" ([,.।])"), "$1").trim('"', '\'', '“', '”', '*', ' ')
         if (text.isEmpty() || NONE.containsMatchIn(text)) return null
         if (text.length <= MAX_CHARS) return text
         val head = text.take(MAX_CHARS)

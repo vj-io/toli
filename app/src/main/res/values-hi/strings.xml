@@ -395,4 +395,6 @@
     <string name="photo_unreadable">फ़ोटो खुल नहीं सकी। फिर से लें।</string>
     <string name="photo_no_camera">इस फ़ोन पर कैमरा ऐप नहीं है।</string>
     <string name="need_camera">रजिस्टर या स्केच की फ़ोटो लेने के लिए कैमरे की अनुमति दें।</string>
+    <string name="photo_busy">टोली इस फ़ोन पर ऐप बना रहा है। काम पूरा होने पर फ़ोटो लें।</string>
+    <string name="photo_cannot">इस फ़ोन का मॉडल फ़ोटो नहीं पढ़ सकता।</string>
 </resources>

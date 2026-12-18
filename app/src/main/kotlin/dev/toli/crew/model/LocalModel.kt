@@ -303,36 +303,34 @@ class LocalModel(
 
     /**
      * Answers [prompt] about one photo ([image]: JPEG or PNG bytes), greedily. Jobs keep their engine without the vision part, so this waits
-     * its turn, frees that engine (two copies never fit) and loads one with the vision part for this answer only. The vision part runs on
-     * the GPU first where [selfTestGpu] trusted it, on the CPU first elsewhere, and on the other if that cannot load or read, but only on
-     * backends the model file names for vision.
+     * its turn, frees that engine (two copies never fit) and loads one with the vision part for this answer only. The vision part runs where
+     * [dev.toli.core.agent.PhotoRequest.visionBackend] says (the CPU only); the rest of the model keeps the app's rule. Nothing stays loaded afterwards.
      */
-    suspend fun readImage(image: ByteArray, prompt: String, maxTokens: Int): String = gate.withLock {
-        idle?.cancel()
-        closeEngine()
-        // The same refusals as load().
-        if (!file.exists() || file.length() != spec.bytes) throw ModelError("The model is not downloaded on this phone yet.", retryable = false)
-        if (!ModelDownload.verified(spec, file.parentFile!!)) throw ModelError("The model file has not been checked yet. Run the model download step to verify it.", retryable = false)
-        loadRefusal(readMem(), spec)?.let { throw ModelError(it, retryable = true) }
-        withContext(Dispatchers.IO) {
-            val named = runCatching {
-                com.google.ai.edge.litertlm.ModelInfo.from(file.path).use { it.inputModalities().vision to it.supportedBackends(com.google.ai.edge.litertlm.Modality.VISION) }
-            }.getOrNull()
-            if (named?.first == false) throw ModelError("The model on this phone cannot read photos.", retryable = false)
-            val gpu = forceGpu ?: (gpuVerdict == true)
-            val kinds = listOf(com.google.ai.edge.litertlm.BackendType.GPU, com.google.ai.edge.litertlm.BackendType.CPU).let { if (gpu) it else it.reversed() }
-                .filter { named == null || named.second.isEmpty() || it in named.second }
-            var why: Exception? = null
-            var loaded = false
-            for (kind in kinds) {
-                val vision = if (kind == com.google.ai.edge.litertlm.BackendType.GPU) Backend.GPU() else Backend.CPU(threads, null)
+    suspend fun readImage(image: ByteArray, prompt: String, maxTokens: Int): String = withContext(Dispatchers.IO) {
+        gate.withLock {
+            idle?.cancel()
+            try {
+                closeEngine()
+                // The same refusals as load().
+                if (!file.exists() || file.length() != spec.bytes) throw ModelError("The model is not downloaded on this phone yet.", retryable = false)
+                if (!ModelDownload.verified(spec, file.parentFile!!)) throw ModelError("The model file has not been checked yet. Run the model download step to verify it.", retryable = false)
+                loadRefusal(readMem(), spec)?.let { throw ModelError(it, retryable = true) }
+                val named = runCatching {
+                    com.google.ai.edge.litertlm.ModelInfo.from(file.path).use { it.inputModalities().vision to it.supportedBackends(com.google.ai.edge.litertlm.Modality.VISION) }
+                }.getOrNull()
+                val vision = when (dev.toli.core.agent.PhotoRequest.visionBackend(named?.second?.map { it.name })) { "CPU" -> Backend.CPU(threads, null); else -> null }
+                    ?.takeIf { named?.first != false } ?: throw ModelError("The model on this phone cannot read photos.", retryable = false)
+                val gpu = forceGpu ?: (gpuVerdict == true)
                 val e = Engine(config(gpu).copy(visionBackend = vision, maxNumImages = 1, speculativeDecodingConfig = null))
                 try {
                     e.initialize()
-                    loaded = true
-                    android.util.Log.i("TOLI_MODEL", "reading a photo: vision on $kind, model on ${if (gpu) "GPU" else "CPU"}")
-                    // The vision part may load only with the first image, so a failure here also tries the other backend.
-                    return@withContext e.createConversation(ConversationConfig(samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 0), maxOutputToken = maxTokens)).use { c ->
+                } catch (x: Exception) {
+                    runCatching { e.close() } // close() itself throws when initialize() never succeeded
+                    throw ModelError("The model on this phone cannot read photos.", retryable = false, cause = x)
+                }
+                android.util.Log.i("TOLI_MODEL", "reading a photo: vision on ${vision::class.simpleName}, model on ${if (gpu) "GPU" else "CPU"}")
+                try {
+                    e.createConversation(ConversationConfig(samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 0), maxOutputToken = maxTokens)).use { c ->
                         val sb = StringBuilder()
                         c.sendMessageAsync(Contents.of(Content.ImageBytes(image), Content.Text(prompt))).collect { sb.append(it.text()) }
                         sb.toString()
@@ -340,14 +338,13 @@ class LocalModel(
                 } catch (x: CancellationException) {
                     throw x
                 } catch (x: Exception) {
-                    android.util.Log.w("TOLI_MODEL", "reading a photo: vision on $kind failed", x)
-                    why = x
+                    throw ModelError("The model on this phone could not read the photo.", retryable = true, cause = x)
                 } finally {
-                    runCatching { e.close() } // close() itself throws when initialize() never succeeded
+                    e.close()
                 }
+            } finally {
+                unloadWhenFree = false // nothing is loaded now, so an unload asked for during the photo is done
             }
-            throw if (loaded) ModelError("The model on this phone could not read the photo.", retryable = true, cause = why)
-            else ModelError("The model on this phone cannot read photos.", retryable = false, cause = why)
         }
     }
 }

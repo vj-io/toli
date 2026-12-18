@@ -21,6 +21,17 @@ class PhotoRequestTest {
         }
     }
 
+    @Test fun `vision never runs on the GPU, whatever the model file names`() {
+        val kinds = listOf("CPU", "GPU", "NPU")
+        val named = listOf(null) + (0 until (1 shl kinds.size)).map { bits -> kinds.filterIndexed { i, _ -> bits shr i and 1 == 1 } }
+        assertEquals(9, named.size)
+        for (n in named) PhotoRequest.visionBackend(n).let { assertTrue(it == null || it == "CPU", "$n gave $it") }
+        assertEquals("CPU", PhotoRequest.visionBackend(null))
+        assertEquals("CPU", PhotoRequest.visionBackend(listOf("GPU", "CPU")))
+        assertNull(PhotoRequest.visionBackend(listOf("GPU")))
+        assertNull(PhotoRequest.visionBackend(listOf("GPU", "NPU")))
+    }
+
     @Test fun `a plain answer is trimmed and kept`() {
         assertEquals("A milk register. Show the total.", PhotoRequest.clean("  \nA milk register. Show the total.\n  "))
     }
@@ -50,6 +61,13 @@ class PhotoRequestTest {
         val cut = PhotoRequest.clean("milk ".repeat(200))!!
         assertTrue(cut.length <= PhotoRequest.MAX_CHARS, "${cut.length}")
         assertTrue(cut.endsWith("milk…"), cut)
+    }
+
+    @Test fun `numbers as long as a phone number are dropped and small ones kept`() {
+        assertEquals("Each customer, with a phone number like. Show 10 students and 250 rupees.", PhotoRequest.clean("Each customer, with a phone number like 9876543210. Show 10 students and 250 rupees."))
+        assertEquals("Call to remind.", PhotoRequest.clean("Call +919876543210 to remind."))
+        assertEquals("फ़ोन नंबर लिखूँ।", PhotoRequest.clean("फ़ोन नंबर ९८७६५४३२१० लिखूँ।"))
+        assertEquals("Order 123456789 stays.", PhotoRequest.clean("Order 123456789 stays."))
     }
 
     @Test fun `Hindi survives whole and is cut at the Hindi full stop`() {
