@@ -85,6 +85,7 @@ Send the complete corrected JSON object again and nothing else.
     /** The expected values are left out on purpose: the model must work them out again without seeing its first answer. */
     val RECOMPUTE = """
 You check arithmetic. Each item is a test of a phone app: the steps a user does, then one number to read. Work out what a correct app must show there.
+Every item starts on its own empty, freshly opened app: nothing done in another item carries over.
 
 Reply with one JSON object and nothing else:
 {"answers":[{"n":1,"calc":"240/16*102","value":1530}]}
