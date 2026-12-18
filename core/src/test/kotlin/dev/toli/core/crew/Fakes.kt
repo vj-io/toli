@@ -217,6 +217,7 @@ class Rig(private val test: TestScope) {
         val driver = FakeDriver()
         var thermal = 0
         var headroom: Float? = null
+        var battery = 80
         /** A model with its own timing, for the tests that need one. Used instead of [model] when set. */
         var other: ModelClient? = null
         /** What the phone says in its status. Follows the driver unless a test makes the status late. */
@@ -224,7 +225,7 @@ class Rig(private val test: TestScope) {
         val link = FakeLink(net, id)
         private val job = Job(test.backgroundScope.coroutineContext[Job])
         val engine = CrewEngine(
-            id, link, store, driver, { other ?: model }, { NodeStatus(id, "Phone $id", "X1", ram, ram / 2, 80, false, thermal, headroom, foreground = inFront()) },
+            id, link, store, driver, { other ?: model }, { NodeStatus(id, "Phone $id", "X1", ram, ram / 2, battery, false, thermal, headroom, foreground = inFront()) },
             { test.currentTime }, CoroutineScope(test.backgroundScope.coroutineContext + job), limits, io = EmptyCoroutineContext, reach = reach,
         )
         val state get() = engine.state.value

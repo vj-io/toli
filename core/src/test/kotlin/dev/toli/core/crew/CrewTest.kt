@@ -363,6 +363,17 @@ class CrewTest {
         rig.checkLogs("a", "b")
     }
 
+    @Test fun `a Lead low on battery hands over between two steps and says so`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a writes") { a.state.code != null }
+        a.battery = 10
+        rig.done(job, "a", "b")
+        assertEquals("b", a.state.lead)
+        assertEquals("Phone a is low on battery", a.events(job).all<JobEvent.LeadChanged>().single().why)
+        rig.checkLogs("a", "b")
+    }
+
     @Test fun `saying goodbye hands the job over at once`() = runTest {
         val rig = pair(ScriptModel("ma", msPerPiece = 300, answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         val job = a.engine.ask(REQUEST, "en")
