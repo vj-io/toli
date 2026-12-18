@@ -146,6 +146,7 @@ interface CrewActions {
     fun downloadLocalModel()
     fun pauseDownload()
     fun useLocalModel()
+    fun importLocalModel()                         // the model file from the phone's storage, when a download or an adb copy is not possible
     fun listen(lang: String)
     fun stopListening()
     fun answerPermission(allow: Boolean)

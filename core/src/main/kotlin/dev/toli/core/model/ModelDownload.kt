@@ -4,6 +4,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -86,6 +87,32 @@ class ModelDownload(
         check(part.renameTo(file)) { "cannot move the model into place" }
         mark.writeText(stamp(file))
         emit(DownloadEvent.Done(file))
+    }
+
+    /**
+     * Copies a model file the person picked into place instead of downloading it, for a phone that cannot download or take an adb copy.
+     * It is checked like a download before it gets the model's name: a file of another size or SHA-256 is deleted and nothing else changes.
+     */
+    fun import(input: InputStream) {
+        dir.mkdirs()
+        val need = spec.bytes + RESERVE
+        if (freeSpace(dir) < need) throw ModelError("Not enough free space for the model: about ${(need + (1 shl 29)) shr 30} GB is needed.", retryable = false)
+        val copy = File(dir, spec.fileName + ".import")
+        try {
+            openOut(copy, false).use { out ->
+                val buf = ByteArray(1 shl 20)
+                var n = 0L
+                while (n <= spec.bytes) { val r = input.read(buf); if (r < 0) break; out.write(buf, 0, r); n += r } // a far larger file is not copied whole
+            }
+            if (copy.length() != spec.bytes || sha256(copy) != spec.sha256) {
+                throw ModelError("This is not the file ${spec.fileName}: its size or checksum differs. Nothing was changed.", retryable = false)
+            }
+            check(copy.renameTo(file)) { "cannot move the model into place" }
+            mark.writeText(stamp(file))
+            part.delete()
+        } finally {
+            copy.delete()
+        }
     }
 
     private fun connect(from: Long): HttpURLConnection {

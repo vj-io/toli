@@ -59,6 +59,7 @@ private val ways = listOf(
     Way("pauseDownload()", "model_downloading") { press(s(R.string.pause), it) },
     Way("downloadLocalModel()", "model_paused") { press(s(R.string.resume), it) },
     Way("useLocalModel()", "model_ready") { press(s(R.string.model_phone_use), it) },
+    Way("importLocalModel()", "model_new") { press(s(R.string.model_import), it) },
     Way("listen(en-IN)", "home_new") { press(s(R.string.voice_start), it) },
     Way("stopListening()", "home_voice") { press(s(R.string.voice_stop), it) },
     Way("answerPermission(true)", "permission") { press(s(R.string.allow_once), it) },

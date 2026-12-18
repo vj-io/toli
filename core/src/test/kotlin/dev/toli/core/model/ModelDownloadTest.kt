@@ -184,4 +184,45 @@ class ModelDownloadTest {
     @Test fun `address rule`() {
         assertFailsWith<IllegalArgumentException> { ModelDownload(ModelSpec("t", "m", "http://example.com/m", 1, "00"), tmp()) }
     }
+
+    /** A phone that cannot download takes a file the person picked. It is checked like a download, then used without hashing it again. */
+    @Test fun `an imported file gets the model's name only after the check`() {
+        val dir = tmp(); val sp = spec("https://x.test", data)
+        File(dir, "m.bin.part").writeBytes(data.copyOf(1000)) // a download that was started is not needed any more
+        ModelDownload(sp, dir).import(data.inputStream())
+        assertTrue(File(dir, "m.bin").readBytes().contentEquals(data))
+        assertTrue(ModelDownload.verified(sp, dir))
+        assertEquals(listOf("m.bin", "m.bin.ok"), dir.list()!!.sorted())
+    }
+
+    @Test fun `an imported file of another hash or size is deleted and nothing else changes`() {
+        val dir = tmp()
+        val pushed = File(dir, "m.bin").apply { writeBytes(data.copyOf(10)) } // a broken copy from adb, and a download to resume, stay as they were
+        val part = File(dir, "m.bin.part").apply { writeBytes(data.copyOf(1000)) }
+        val cases = listOf(
+            "wrong hash" to (spec("https://x.test", data, "0".repeat(64)) to data),
+            "one byte changed" to (spec("https://x.test", data) to data.copyOf().also { it[42] = (it[42] + 1).toByte() }),
+            "too short" to (spec("https://x.test", data) to data.copyOf(data.size - 1)),
+            "too long" to (spec("https://x.test", data) to data + byteArrayOf(1)),
+        )
+        for ((label, case) in cases) {
+            val (sp, bytes) = case
+            val e = assertFailsWith<ModelError>(label) { ModelDownload(sp, dir).import(bytes.inputStream()) }
+            assertEquals("This is not the file m.bin: its size or checksum differs. Nothing was changed.", e.message, label)
+            assertEquals(listOf("m.bin", "m.bin.part"), dir.list()!!.sorted(), label)
+            assertEquals(10, pushed.length(), label); assertEquals(1000, part.length(), label)
+            assertFalse(ModelDownload.verified(sp, dir), label)
+        }
+        val huge = object : java.io.InputStream() { // a 100 MB video picked by mistake is not copied whole
+            var read = 0L
+            override fun read() = throw UnsupportedOperationException()
+            override fun read(b: ByteArray, off: Int, len: Int) = if (read >= 100_000_000) -1 else len.also { read += it }
+        }
+        assertFailsWith<ModelError> { ModelDownload(spec("https://x.test", data), dir).import(huge) }
+        assertTrue(huge.read <= data.size + (2 shl 20), "read ${huge.read}")
+        assertEquals(listOf("m.bin", "m.bin.part"), dir.list()!!.sorted())
+        val full = assertFailsWith<ModelError> { ModelDownload(spec("https://x.test", data), dir, freeSpace = { 0 }).import(data.inputStream()) }
+        assertContains(full.message.orEmpty(), "Not enough free space")
+        assertEquals(listOf("m.bin", "m.bin.part"), dir.list()!!.sorted())
+    }
 }

@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,11 +44,13 @@ class MainActivity : ComponentActivity() {
             var next by remember { mutableStateOf({}) }
             val link = rememberUpdatedState(rememberLinkPermission { if (it) next() else toli.notice(getString(R.string.need_nearby)) })
             val mic = rememberLauncherForActivityResult(RequestPermission()) { if (it) next() else toli.notice(getString(R.string.need_microphone)) }
+            val modelFile = rememberLauncherForActivityResult(OpenDocument()) { it?.let(toli::importModel) }
             val actions = remember {
                 object : CrewActions by toli {
                     override fun hostCrew() { next = toli::hostCrew; link.value() }
                     override fun scanToJoin() { next = toli::scanToJoin; link.value() }
                     override fun listen(lang: String) { next = { toli.listen(lang) }; mic.launch(Manifest.permission.RECORD_AUDIO) }
+                    override fun importLocalModel() = modelFile.launch(arrayOf("*/*")) // a .litertlm file has no type of its own
                 }
             }
             KeepScreenOn(state.job?.phase?.ended == false)

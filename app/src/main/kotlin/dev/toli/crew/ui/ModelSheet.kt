@@ -54,7 +54,10 @@ fun ModelSheet(brain: BrainUi, lender: String?, localModelMb: Int?, waiting: Boo
             brain is BrainUi.Ready && brain.local && brain.borrowedFrom == null -> {}
             // With another model in use this phone may already hold the file, and only the controller knows.
             brain is BrainUi.Ready -> DeskButton(stringResource(R.string.model_phone_use), actions::useLocalModel)
-            else -> DeskButton(stringResource(R.string.model_phone_get), actions::downloadLocalModel, icon = R.drawable.ic_download)
+            else -> {
+                DeskButton(stringResource(R.string.model_phone_get), actions::downloadLocalModel, icon = R.drawable.ic_download)
+                DeskButton(stringResource(R.string.model_import), actions::importLocalModel) // no venue Wi-Fi and no adb copy needed
+            }
         }
     }
 

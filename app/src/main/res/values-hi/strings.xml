@@ -387,4 +387,6 @@
     <string name="rules_label">आपके नियम</string>
     <string name="rules_hint">हर ऐप को क्या मानना चाहिए</string>
     <string name="rules_count">%1$d/%2$d</string>
+    <!-- iqoo: the first hour on a new phone -->
+    <string name="model_import">मॉडल फ़ाइल इम्पोर्ट करें</string>
 </resources>

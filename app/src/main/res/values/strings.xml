@@ -387,4 +387,6 @@
     <string name="rules_label">Your rules</string>
     <string name="rules_hint">What every app should follow</string>
     <string name="rules_count">%1$d/%2$d</string>
+    <!-- iqoo: the first hour on a new phone -->
+    <string name="model_import">Import model file</string>
 </resources>

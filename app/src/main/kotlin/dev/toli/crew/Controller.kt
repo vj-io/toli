@@ -307,6 +307,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     override fun downloadLocalModel() = brains.download()
     override fun pauseDownload() = brains.pause()
     override fun useLocalModel() = brains.useLocal()
+    override fun importLocalModel() {} // MainActivity opens the file picker, then calls importModel.
+    fun importModel(file: android.net.Uri) = brains.import { app.contentResolver.openInputStream(file)!! }
     override fun listen(lang: String) = voice.start(lang)
     override fun stopListening() = voice.stop()
     override fun answerPermission(allow: Boolean) {} // RunActivity asks for itself.

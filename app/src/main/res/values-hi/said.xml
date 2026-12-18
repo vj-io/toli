@@ -353,5 +353,11 @@
         <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर कोड बदलिए।</item>
         <item>Tap Try again so the crew finishes your last request, then change the checks.</item>
         <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर जाँचें बदलिए।</item>
+
+        <!-- iqoo: the first hour on a new phone -->
+        <item>This is not the file %1$s: its size or checksum differs. Nothing was changed.</item>
+        <item>यह फ़ाइल %1$s नहीं है: उसका आकार या checksum अलग है। कुछ नहीं बदला।</item>
+        <item>The import stopped: %1$s</item>
+        <item>इम्पोर्ट रुक गया: %1$s</item>
     </string-array>
 </resources>
