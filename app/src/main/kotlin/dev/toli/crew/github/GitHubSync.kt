@@ -37,6 +37,8 @@ private const val ACK_STEPS = 100
 private const val MAX_ANCESTORS = 100
 /** The status of a laptop commit while the crew tests it. Read on GitHub, so English only. */
 private const val PENDING = "Testing on the phones"
+/** The status of a laptop commit whose test run ended without a proof: stopped by hand, or an error. Read on GitHub, so English only. */
+private const val UNTESTED = "The phones did not finish testing it"
 private const val TOO_MANY = "GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository."
 private const val GONE = "GitHub cannot find this repository. If it was deleted, unlink the app and link it again."
 private const val REFUSED = "GitHub refused this token for the repository. It needs the Contents, Commit statuses and Pages permissions; sign in again with them."
@@ -212,10 +214,10 @@ class GitHubSync(
     private var token: GitHubApi? = null
     // ponytail: in memory, so a restart posts each status once more; GitHub keeps the newest of a context.
     private val posted = HashSet<Pair<String, Proof>>()
-    /** Statuses without a proof that GitHub took, as "sha description": a pending laptop edit, a refused head. */
+    /** Statuses without a proof that GitHub took, as "repository sha description": a laptop edit's pending or last one, a refused head. */
     private val told = HashSet<String>()
-    /** The newest refused head of each job, with the reason its failure status gives. */
-    private val refusal = HashMap<String, Pair<String, String>>()
+    /** The newest refused head of each job: the repository and first commit it was read from, the head, and the reason its failure status gives. */
+    private val refusal = HashMap<String, Triple<String, String, String>>()
 
     /** Runs until GitHub refuses the token. A job that fails waits on its own, so it never holds up another. */
     suspend fun run() = coroutineScope {
@@ -276,13 +278,13 @@ class GitHubSync(
         if (head !in known(view)) {
             held[job]?.let { if (it.sha == head && it.over == view.over) return }
             val pull = pull(api, view, head)
-            // Unlinked, or linked anew, while GitHub answered: nothing of this head is taken.
-            if (mine(state.value).none { it.id == job && it.repo == view.repo && it.base == view.base }) return
+            // Unlinked, linked anew, or the job started or ended while GitHub answered: nothing of this head is taken.
+            if (mine(state.value).none { it.id == job && it.repo == view.repo && it.base == view.base && it.over == view.over }) return
             when (pull) {
                 is Pull.Record -> if (!acked(job, pull.n, view.history().first { it.n == pull.n }.version, pull.commit)) return
                 // The crew tests it like any hand edit; a wish the Lead does not take is not sent again until the job changes.
                 is Pull.Edit -> { say(job, refused[job]); edit(job, pull.bundle, pull.note, pull.from); held[job] = Held(head, view.over); return }
-                is Pull.Refuse -> { say(job, pull.reason); refusal[job] = head to pull.reason; held[job] = Held(head, view.over); return }
+                is Pull.Refuse -> { say(job, pull.reason); refusal[job] = Triple("${view.repo} ${view.base}", head, pull.reason); held[job] = Held(head, view.over); return }
                 Pull.Nothing -> { held[job] = Held(head, view.over); return } // the job runs; looked at again when it is over
             }
             view = state.value.jobs[job] ?: return // with the Pushed just recorded, so that row is not sent again
@@ -329,9 +331,9 @@ class GitHubSync(
         state.value.phones.firstOrNull { it.node == row.by }?.name ?: view.proofs.firstOrNull { it.by == row.by }?.device ?: row.by
 
     /**
-     * The newest proof of each row on GitHub, once, as the commit's status; a laptop edit gets `pending` until its proof comes, and a
-     * refused head one failure. A status never holds up the commits: one GitHub refuses for good is not asked again, and one lost on
-     * the way is tried on the next pass.
+     * The newest proof of each row on GitHub, once, as the commit's status; a laptop edit gets `pending` until its proof comes, or an
+     * error if its run ends without one, and a refused head one failure. A status never holds up the commits: one GitHub refuses for
+     * good is not asked again, and one lost on the way is tried on the next pass.
      */
     private suspend fun statuses(api: GitHubApi, job: String) {
         if (job in refused) return
@@ -343,15 +345,26 @@ class GitHubSync(
             noteOf(e)?.let { refused[job] = it; say(job, it) }
             false // a refused token or a lost answer shows on the next call, which the mirror makes too
         }
-        refusal[job]?.let { (sha, why) -> if ("$sha $why" !in told) { if (!post(sha, "failure", why)) return; told += "$sha $why" } }
+        /** A status without a proof, once in each repository; false when it did not reach GitHub. */
+        suspend fun once(sha: String, kind: String, text: String): Boolean {
+            val key = "${view.repo} $sha $text"
+            if (key in told) return true
+            if (!post(sha, kind, text)) return false
+            told += key
+            return true
+        }
+        // Only to the link it was read from: a relink while GitHub answered skips the re-check in the mirror.
+        refusal[job]?.let { (link, sha, why) -> if (link == "${view.repo} ${view.base}" && !once(sha, "failure", why)) return }
         // A laptop edit is on its commit before its Pushed lands, if it came after the newest link: an older one's commit is in another repository (G20).
         val linked = view.log.indexOfLast { it.event is JobEvent.Linked }
         val older = view.copy(log = view.log.subList(0, linked + 1)).history().size
         for (row in view.history()) {
             val commit = view.commits[row.n] ?: row.from.takeIf { it.isNotEmpty() && row.n > older } ?: continue
-            val proof = view.proofs.lastOrNull { it.version == row.version }
+            // A laptop row counts only proofs after its Edited, so it is pending until the crew tests it: an older proof of that version may hold other checks.
+            val proofs = if (row.from.isEmpty()) view.proofs else view.log.drop(view.log.indexOfFirst { (it.event as? JobEvent.Edited)?.from == row.from }).mapNotNull { (it.event as? JobEvent.Proved)?.proof }
+            val proof = proofs.lastOrNull { it.version == row.version }
             if (proof == null) {
-                if (row.from == commit && "$commit $PENDING" !in told) { if (!post(commit, "pending", PENDING)) return; told += "$commit $PENDING" }
+                if (row.from == commit && !(if (view.over) once(commit, "error", UNTESTED) else once(commit, "pending", PENDING))) return
                 continue
             }
             if (commit to proof in posted) continue

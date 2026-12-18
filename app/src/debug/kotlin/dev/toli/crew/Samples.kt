@@ -187,7 +187,7 @@ object Samples {
         "github_code" to Sample(of(solo, null, BrainUi.None).copy(github = GitHubUi(code = "WDJB-MJHT", waiting = true, deviceFlow = true)), Opening(Over.GITHUB)),
         "github_job" to Sample(of(solo, job = soloDone).copy(github = GitHubUi(login = "octocat")), Opening(Over.GITHUB)),
         "github_linked" to Sample(of(solo, job = linked).copy(github = GitHubUi(login = "octocat")), Opening(Over.GITHUB)),
-        "github_held" to Sample(of(solo, job = linked).copy(github = GitHubUi(login = "octocat", notes = mapOf("j1" to "GitHub has changes Toli does not take yet"))), Opening(Over.GITHUB)),
+        "github_held" to Sample(of(solo, job = linked).copy(github = GitHubUi(login = "octocat", notes = mapOf("j1" to "GitHub has commits Toli does not know. Toli only takes commits made on top of its own."))), Opening(Over.GITHUB)),
         "github_read_only" to Sample(of(leadOf2, job = linked).copy(github = GitHubUi(deviceFlow = true)), Opening(Over.GITHUB)),
         "github_publish" to Sample(of(solo, job = linked.copy(canPublish = true)).copy(github = GitHubUi(login = "octocat")), Opening(Over.GITHUB)),
         "github_published" to Sample(of(leadOf2, job = linked.copy(pageUrl = "https://octocat.github.io/hostel-splitter/")).copy(github = GitHubUi(deviceFlow = true)), Opening(Over.GITHUB)),
