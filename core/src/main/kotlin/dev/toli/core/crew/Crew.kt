@@ -27,4 +27,7 @@ data class NodeStatus(
     val heightPx: Int = 0,
     val density: Float = 1f,
     val foreground: Boolean = true,
-)
+) {
+    /** How a proof names the phone that ran it. */
+    val device get() = "$name ($model)"
+}

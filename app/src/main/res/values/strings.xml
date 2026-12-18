@@ -402,7 +402,7 @@
     <string name="trace_intact">The log\'s hash chain is intact.</string>
     <string name="trace_broken">The log\'s hash chain is broken at line %1$d.</string>
     <string name="trace_total">Total time</string>
-    <string name="trace_model_time">Model calls, added up</string>
+    <string name="trace_model_time">Model time, all phones added up</string>
     <string name="trace_test_time">Phone-test time</string>
     <string name="trace_rounds">Fix rounds</string>
     <string name="trace_versions">Versions</string>

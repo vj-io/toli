@@ -274,11 +274,13 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     override fun exportSteps(html: Boolean) {
         val id = local.value.open ?: return
         val view = engine.state.value.jobs[id] ?: return
+        // A phone that never tested has no name in the log; the crew knows the names of the phones that are here.
+        val names = engine.state.value.names()
         scope.launch {
             try {
                 val title = view.title.ifBlank { app.getString(R.string.app_untitled) }
                 send(withContext(Dispatchers.IO) {
-                    val words = traceWords(); val trace = view.trace()
+                    val words = traceWords(); val trace = view.trace(names)
                     shareFile(title, if (html) "html" else "txt").apply { writeText(if (html) traceHtml(trace, words) else traceText(trace, words)) }
                 }, if (html) "text/html" else "text/plain", title)
             } catch (e: CancellationException) { throw e } catch (e: Exception) { notice(app.getString(R.string.app_failed, app.resources.said(e.message.orEmpty()))) }

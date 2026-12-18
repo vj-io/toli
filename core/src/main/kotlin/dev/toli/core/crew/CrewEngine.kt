@@ -40,6 +40,7 @@ import dev.toli.core.job.CHECKS_WHILE_RUNNING
 import dev.toli.core.job.LAST_CHECK
 import dev.toli.core.job.EDIT_NOT_TAKEN
 import dev.toli.core.job.EDIT_WHILE_RUNNING
+import dev.toli.core.job.IDS_ADDED
 import dev.toli.core.job.styled
 import dev.toli.core.job.problem
 import dev.toli.core.job.refuses
@@ -169,6 +170,8 @@ class CrewEngine(
     private var lent = 0
     /** Open requests from this Lead that another phone may answer with the Lead's model, per phone. Only these phones may borrow it. */
     private val lending = HashMap<NodeId, Int>()
+    /** Questions for this phone's model, per phone that asked, since this engine started. A phone that asked any while it wrote the checks borrowed them. */
+    private val lentTo = HashMap<NodeId, Int>()
     private val screen = Mutex()
     private var showJob: Job? = null
     private var showing: Shown? = null
@@ -706,9 +709,14 @@ class CrewEngine(
     }
 
     private suspend fun writeChecks(view: JobView, by: NodeId) {
-        val reply = call(by, CrewMsg.WriteChecks(newId(), view.id, view.request, view.lang), THINK_MS).first as? CrewMsg.ChecksWritten
+        val asked = lentTo[by] ?: 0
+        val ms = if (ownChecks(statuses[by], statuses[lead])) OWN_CHECKS_MS else THINK_MS
+        val reply = call(by, CrewMsg.WriteChecks(newId(), view.id, view.request, view.lang), ms).first as? CrewMsg.ChecksWritten
         if (reply == null || reply.error != null) throw WorkerFailed(by, reply?.error ?: "no checks")
-        chargeFor(view, by, false, 2, tokensIn(reply.checks.toString()))
+        // Borrowed checks were counted as each question was answered, so a phone that asked any during this call borrowed them.
+        // This reads what was lent, not statuses: the phone's model can come up or go away while it writes.
+        // Own-model checks count as 2 calls plus their tokens, an estimate: per-app cost counts only cloud calls, so the miss is 1 to 2 local calls against the call budget, never money; exact counts need a schema change.
+        if (by != self && (lentTo[by] ?: 0) == asked) charge(view.id, 2, tokensIn(reply.checks.toString()))
         // Old checks are taken from our own log, new ones only when they are complete.
         val ui = (view.ui + reply.ui).distinctBy { it.id }
         val kept = view.live.filter { old -> reply.checks.any { it.id == old.id } }
@@ -778,7 +786,7 @@ class CrewEngine(
         val draft = try {
             agent(model, view.id).fix(view.requests.map { it.request }, view.lang, view.ui, view.versions.getValue(version), emptyList(), errors, strategy, view.rules, missing) { writing(view.id, it) }
         } catch (_: AgentFailure) { return false }
-        val note = if (errors.isEmpty()) "Added the names the checks look for." else "Repaired an error at the start."
+        val note = if (errors.isEmpty()) IDS_ADDED else "Repaired an error at the start."
         append(view.id, JobEvent.Built(draft.bundle.hash, draft.bundle, self, "$note ${draft.note}".trim(), model.name, clock() - from))
         return true
     }
@@ -860,14 +868,17 @@ class CrewEngine(
     private fun charge(job: String, calls: Int, tokens: Int) { views[job]?.let { spent[budget(it)] = spentOn(it).add(calls, tokens) } }
 
     /**
-     * True when [node] works with the Lead's model: it has none, or only one of its own that runs on the phone.
-     * The Lead leads because its model is the better one. It has nothing to do while checks are written, but in a [race]
-     * it uses its own model too, so there only a cloud model is shared.
+     * True when [node] works with the Lead's model: it has none, or it has one on the phone and the Lead's is the one to use.
+     * In a [race] the Lead uses its own model too, so there only a cloud model is shared.
+     * Checks (not a [race]) are written with the phone's own model under a cloud Lead ([ownChecks]): they are independent of the code,
+     * and the phone's own model works. Under a Lead whose model is on its phone too, the Lead's model writes them, as the stronger one.
+     * Both phones decide this from models and who leads, never from heat or battery, so in a race the Lead counts what the other phone used.
+     * For checks the Lead counts from what it lent during the call, because the other phone's model can change while it writes.
      */
     private fun borrows(node: NodeId, race: Boolean): Boolean {
         val own = statuses[node]
         val lender = statuses[lead]
-        return node != lead && lender?.brain != null && (own?.brain == null || own.brainIsLocal && !(race && lender.brainIsLocal))
+        return node != lead && lender?.brain != null && (own?.brain == null || own.brainIsLocal && !(race && lender.brainIsLocal) && (race || !ownChecks(own, lender)))
     }
 
     /** Work another phone did with its own model. Borrowed thinking was counted when it was lent. */
@@ -935,6 +946,7 @@ class CrewEngine(
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val (reply, blob) = if (allowed) attempt { serve(from, req) }.getOrElse { refusal(req, plain(it)) to null } else refusal(req, "This phone follows another Lead.") to null
+                if (req is CrewMsg.Think) lentTo[from] = (lentTo[from] ?: 0) + 1 // before the answer is sent, so before any checks built on it arrive
                 post(from, reply, blob)
             } finally {
                 running -= req.id
@@ -968,7 +980,7 @@ class CrewEngine(
                 val proof = testing(req.version, self, req.checks) {
                     screen.withLock {
                         showing = Shown(req.job, req.version, false)
-                        driver.prove(styled(req.bundle, req.theme.safe()), req.checks, self, "${me.name} (${me.model})", req.version, store::putBlob) { result, shot ->
+                        driver.prove(styled(req.bundle, req.theme.safe()), req.checks, self, me.device, req.version, store::putBlob) { result, shot ->
                             val news = CrewMsg.Checked(req.job, req.version, result)
                             checked(self, news, null)
                             sessions().forEach { post(it, news, shot.takeIf { _ -> it == lead }) }
@@ -1094,6 +1106,12 @@ class CrewEngine(
     private companion object {
         const val ELECTION_MS = 400L
         const val THINK_MS = 15 * 60_000L
+        /**
+         * How long the Lead waits for checks another phone writes with its own model ([ownChecks]); then it writes them itself.
+         * The slowest seen took 148 s: Gemma E2B on the OnePlus CPU (bench/results/2026-12-18-mtp-gpu-32791ac, cpu-on-kharcha-11-1).
+         * E4B runs at about half that speed, so about 300 s; 8 minutes leaves about 1.6 times that. Revisit after the two-phone run.
+         */
+        const val OWN_CHECKS_MS = 8 * 60_000L
         const val PROVE_MS = 3 * 60_000L
         const val WISH_MS = 60_000L
         const val MAX_TRIES = 3

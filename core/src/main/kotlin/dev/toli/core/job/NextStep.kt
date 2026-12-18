@@ -5,6 +5,7 @@ import dev.toli.core.NodeId
 import dev.toli.core.agent.Prompts
 import dev.toli.core.crew.Crew
 import dev.toli.core.crew.Role
+import dev.toli.core.crew.ownChecks
 import dev.toli.core.crew.tired
 
 /** Most model work one request may cause. */
@@ -35,6 +36,8 @@ const val CHECKS_NOT_TAKEN = "The crew did not take your new checks, because the
 const val LAST_CHECK = "The app must keep at least one check, so the last one cannot be removed."
 const val EDIT_FAILED = "Your change did not pass every check. Change it again, or tap Try again to let the crew fix it."
 const val OUT_OF_BUDGET = "The limit for model use on one request was reached."
+/** How the note of a start-up repair begins when the app had no error, only missing test ids. The trace reads it back. */
+const val IDS_ADDED = "Added the names the checks look for."
 
 /** The Lead's next move. Pure: the same log, crew and spending always give the same answer, on every phone. */
 fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent = view.spent): Next {
@@ -45,7 +48,11 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
         else -> step
     }
     if (view.over || view.log.isEmpty()) return Next.Nothing
-    if (!view.checksReady) return crew.holder(Role.PROVER).let { thinking(it, Next.WriteChecks(it)) }
+    if (!view.checksReady) {
+        // A tired Prover would run its own model on the phone for a minute or more: the cloud Lead writes the checks instead. One that borrows still writes them.
+        val by = crew.holder(Role.PROVER).let { p -> if (crew.phones[p]?.tired == true && ownChecks(crew.phones[p], crew.phones[crew.lead])) crew.lead else p }
+        return thinking(by, Next.WriteChecks(by))
+    }
     if (!view.built) return thinking(crew.lead, Next.Build)
     if (view.live.isEmpty()) return Next.Stop("Every check was removed, so nothing can prove this app.")
 
