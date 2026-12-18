@@ -28,20 +28,21 @@ internal data class Due(val at: Long, val title: String = "", val text: String =
 
 /** An app's name as Toli shows it in its own question and notification: no quotes or line breaks that could end Toli's sentence, no marks that turn text around. */
 internal fun plainName(name: String) =
-    name.replace(Regex("\\p{Cc}"), " ").replace(Regex("[\"\u201C\u201D\u201E\u201F\u00AB\u00BB\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]"), "").trim()
+    name.replace(Regex("[\\p{Cc}\u2028\u2029]"), " ").replace(Regex("[\"\u201C\u201D\u201E\u201F\u00AB\u00BB\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]"), "").trim()
 
 /**
  * The one door from a built app to the phone: vibrate, set a reminder, cancel one. Nothing else passes, and nothing before the owner allows it.
  * Every limit is kept here, on Toli's side; the page's script only carries the calls. No Android in this file, so the limits are tested on a computer.
  *
- * [load] and [keep] hold the app's [Grant]. [question] asks the owner and hears yes, no, or null for no answer (closed, or another question was open);
- * only a yes or a no is kept, and no answer counts as no until this bridge is gone, which is when the app closes.
+ * [load] and [keep] hold the app's [Grant]. [question] asks the owner, false when it cannot now (another question is open), and hears yes, no,
+ * or null when the question was closed without a button. Only a yes or a no is kept; a closed question counts as no until this bridge is gone,
+ * which is when the app closes. A question that could not be shown is asked on the next call.
  * [phone] does what was allowed and says whether it could: on a test phone it only writes it down.
  */
 internal class Bridge(
     private val load: () -> Grant,
     private val keep: (Grant) -> Unit,
-    private val question: (answer: (Boolean?) -> Unit) -> Unit,
+    private val question: (answer: (Boolean?) -> Unit) -> Boolean,
     private val phone: (Ask) -> Boolean,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -57,14 +58,16 @@ internal class Bridge(
             false -> reply(false)
             null -> if (unanswered) reply(false) else waiting?.let { if (it.size < WAITING) it += ask to reply else reply(false) } ?: run {
                 waiting = mutableListOf(ask to reply)
-                question { yes ->
-                    val all = waiting.orEmpty().also { waiting = null }
+                val shown = question { yes ->
                     if (yes != null) keep(load().copy(allowed = yes)) else unanswered = true
-                    for ((a, r) in all) r(yes == true && use(a))
+                    for ((a, r) in waited()) r(yes == true && use(a))
                 }
+                if (!shown) for ((_, r) in waited()) r(false)
             }
         }
     }
+
+    private fun waited() = waiting.orEmpty().also { waiting = null }
 
     private fun use(ask: Ask): Boolean {
         val t = now()

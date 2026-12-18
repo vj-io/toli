@@ -540,7 +540,7 @@ class WebAppDriver(context: Context) : AppDriver {
         val asked = CopyOnWriteArrayList<Ask>()
         private var granted = Grant(allowed = true)
         private var bridge = onPaper()
-        private fun onPaper() = Bridge({ granted }, { granted = it }, { it(true) }, { if (asked.size < ASKED) asked += it; true })
+        private fun onPaper() = Bridge({ granted }, { granted = it }, { it(true); true }, { if (asked.size < ASKED) asked += it; true })
 
         init {
             WebViewCompat.addWebMessageListener(web, "toliLog", ORIGINS) { _, m, _, _, _ ->

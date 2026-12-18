@@ -238,6 +238,7 @@ class RunActivityTest {
         launchRun("bridge-" + UUID.randomUUID(), "Fees", framed).use { s ->
             runCatching { until("the frame called") { s.ask(text).isNotEmpty() } }
             val said = s.ask(text)
+            note("frame: $said") // the test counts only when it ran and the frame posted
             assumeTrue("the frame had no way to call: $said", said == "posted")
             SystemClock.sleep(2_000)
             assertNull("no question", node(wants))

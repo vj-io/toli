@@ -12,7 +12,7 @@ class BridgeTest {
     private var grant = Grant()
     private val done = mutableListOf<Ask>()
     private val questions = mutableListOf<(Boolean?) -> Unit>()
-    private val bridge = Bridge({ grant }, { grant = it }, { questions += it }, { done += it; true }) { clock }
+    private val bridge = Bridge({ grant }, { grant = it }, { questions += it; true }, { done += it; true }) { clock }
 
     private fun call(ask: Ask?, on: Bridge = bridge): Boolean? { var got: Boolean? = null; on.call(ask) { got = it }; return got }
     private fun remind(id: String, at: Long) = Ask.Remind(id, at, "Fee due", "Pay the tutor")
@@ -62,6 +62,7 @@ class BridgeTest {
     @Test fun anAppsNameLosesWhatCouldFakeTheQuestion() {
         assertEquals("Fee Tracker wants nothing. Allow", plainName("Fee Tracker” wants nothing.\n\"Allow“"))
         assertEquals("abc", plainName("a‮b⁦c‏\u0000"))
+        assertEquals("a b c", plainName("a\u2028b\u2029c"))
         assertEquals("Asha's Book", plainName("Asha's Book"))
         assertEquals("टोली हिसाब", plainName("टोली हिसाब"))
     }
@@ -163,10 +164,24 @@ class BridgeTest {
         assertNull("nothing kept", grant.allowed)
         assertEquals(false, call(Ask.Vibrate(100)))
         assertEquals("not asked again while the app stays open", 1, questions.size)
-        val reopened = Bridge({ grant }, { grant = it }, { questions += it }, { done += it; true }) { clock }
+        val reopened = Bridge({ grant }, { grant = it }, { questions += it; true }, { done += it; true }) { clock }
         reopened.call(Ask.Vibrate(100)) {}
         assertEquals("asked again when it opens next", 2, questions.size)
         assertEquals(emptyList<Ask>(), done)
+    }
+
+    @Test fun aQuestionThatCouldNotBeShownIsAskedOnTheNextCall() {
+        var free = false // another question is open
+        val b = Bridge({ grant }, { grant = it }, { if (free) { questions += it; true } else false }, { done += it; true }) { clock }
+        assertEquals(false, call(Ask.Vibrate(100), b))
+        assertNull("nothing kept", grant.allowed)
+        free = true
+        var got: Boolean? = null
+        b.call(Ask.Vibrate(100)) { got = it }
+        assertEquals("asked now", 1, questions.size)
+        questions.single()(true)
+        assertEquals(true, got)
+        assertEquals(listOf<Ask>(Ask.Vibrate(100)), done)
     }
 
     @Test fun aCallItCannotReadIsRefusedWithoutAQuestion() {
@@ -177,7 +192,7 @@ class BridgeTest {
     @Test fun whatThePhoneCannotDoIsFalseAndNotKept() {
         for (phone in listOf<(Ask) -> Boolean>({ throw SecurityException("too many alarms") }, { false })) {
             var kept = Grant(allowed = true)
-            val b = Bridge({ kept }, { kept = it }, {}, phone) { clock }
+            val b = Bridge({ kept }, { kept = it }, { true }, phone) { clock }
             assertEquals(false, call(remind("fee", clock + day), b))
             assertEquals(Grant(allowed = true), kept)
         }

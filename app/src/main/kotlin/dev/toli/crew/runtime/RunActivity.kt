@@ -138,8 +138,8 @@ class RunActivity : ComponentActivity() {
      * Asks once for the bridge, and the answer is kept. Null when there is no answer: another question is open, or this one was closed without a button.
      * After a yes, Android asks whether Toli may post notifications before the app's waiting calls run, so that a reminder hears whether it can show.
      */
-    private fun askOnce(answer: (Boolean?) -> Unit) {
-        if (asking || isFinishing) return answer(null)
+    private fun askOnce(answer: (Boolean?) -> Unit): Boolean {
+        if (asking || isFinishing) return false
         asking = true
         var said: Boolean? = null
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -155,6 +155,7 @@ class RunActivity : ComponentActivity() {
                 } else answer(said)
             }
             .show()
+        return true
     }
 
     private fun refused(said: String) = runOnUiThread { say(resources.said(said)) }
