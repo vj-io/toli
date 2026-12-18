@@ -28,4 +28,14 @@ class GpuForTest {
         assertFalse(gpuFor(null, null, forJobs = true, jobsOnGpu = true))
         assertEquals(false, gpuFor(null, null, forJobs = false))
     }
+
+    /** Text pin, like SpecWiringTest: LiteRT classes cannot load in a JVM test, so swapping the two call sites is only seen in the source. */
+    @Test fun answersCallGpuForWithForJobsAndReadingWithout() {
+        val lines = java.io.File("src/main/kotlin/dev/toli/crew/model/LocalModel.kt").readLines().map { it.trim() }
+            .filterNot { it.startsWith("*") || it.startsWith("/*") || it.startsWith("//") }.filter { "gpuFor(" in it && "fun gpuFor" !in it }
+        assertEquals(listOf(
+            "val eng = load(useGpu = gpuFor(forceGpu, gpuVerdict, forJobs = true))",
+            "val gpu = gpuFor(forceGpu, gpuVerdict, forJobs = false)",
+        ), lines)
+    }
 }

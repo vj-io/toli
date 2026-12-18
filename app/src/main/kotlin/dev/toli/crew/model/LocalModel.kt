@@ -100,7 +100,7 @@ class LocalModel(
     val file: File get() = File(modelDir(app), spec.fileName)
 
     /**
-     * Null until [selfTestGpu] ran for this model, app version and [SELFTEST_VERSION]; then whether the GPU passed and is faster. Kept in a file, read fresh
+     * Null until [selfTestGpu] ran for this model, app version and [SELFTEST_VERSION]; then whether the GPU passed and is faster. It now decides photo reading only; jobs follow [JOBS_ON_GPU]. Kept in a file, read fresh
      * each time, because the test runs in another process and SharedPreferences are cached per process.
      */
     val gpuVerdict: Boolean? get() = readVerdict(File(app.filesDir, "speed"), spec.id, BuildConfig.VERSION_CODE)
@@ -225,7 +225,7 @@ class LocalModel(
     }
 
     /**
-     * Decides once per model and app version whether the GPU should be used. First the same copy-this-text prompt runs greedily on
+     * Decides once per model and app version whether the GPU should be used for reading photos (jobs follow [JOBS_ON_GPU], not this verdict). First the same copy-this-text prompt runs greedily on
      * CPU and GPU with speculative decoding off on both, and the texts must be identical: this tests the GPU's arithmetic, not the
      * drafter (GPU output is known to be silently wrong on some phones). Then both backends run a prompt of about 800 tokens with
      * speculative decoding as each will really use it ([specMode], on the GPU only if [gpuSpec]), and the GPU is kept only if it
