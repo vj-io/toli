@@ -192,10 +192,11 @@ $APP_RULES
         "Look at order and timing: when data is saved, when it is loaded, when the screen is drawn again.",
     )
     const val REPAIR_STRATEGY = "The app has errors while it starts. Fix every one of them."
+    const val IDS_STRATEGY = "Elements lack their data-testid. Add every one named above."
 
     fun fix(
         requests: List<String>, lang: String, ui: List<UiId>, app: AppBundle,
-        failed: List<Pair<Check, CheckResult>>, consoleErrors: List<String>, strategy: String, rules: String = "",
+        failed: List<Pair<Check, CheckResult>>, consoleErrors: List<String>, strategy: String, rules: String = "", missing: List<UiId> = emptyList(),
     ): String = """
 What the user asked for (language: $lang):
 ${asked(requests)}
@@ -207,7 +208,7 @@ The app as it is now:
 ${files(app)}
 
 What went wrong on the phone:
-${(failed.map { (check, result) -> failure(check, result, ui, app) } + consoleErrors.take(8).map { "- Error in the console: ${it.take(400)}${lineOf(it, app)}" }).joinToString("\n")}
+${(missing.map { "- ${lacks(it.id, it)}" } + failed.map { (check, result) -> failure(check, result, ui, app, missing) } + consoleErrors.take(8).map { "- Error in the console: ${it.take(400)}${lineOf(it, app)}" }).joinToString("\n")}
 
 How to work: $strategy${houseRules(rules)}
 """.trim()
@@ -232,16 +233,34 @@ How to work: $strategy${houseRules(rules)}
 
     private fun files(app: AppBundle) = app.files.entries.joinToString("\n") { (name, text) -> "=== $name\n$text" } + "\n=== END"
 
-    /** Says everything a person who watched the test would say, also which fields stayed empty and what the page said. */
-    private fun failure(check: Check, result: CheckResult, ui: List<UiId>, app: AppBundle): String {
+    /**
+     * The elements [checks] use that the Prover would not find in [app], read from the text alone. Rows, and anything a check counts
+     * from 1 ("x#2"), need data-testid; any other element may also be found by its id. Both count in any form that gives the value:
+     * data-testid="x", setAttribute('data-testid', 'x'), dataset.testid = 'x', id=x, el.id = "x".
+     */
+    fun missingIds(ui: List<UiId>, checks: List<Check>, app: AppBundle): List<UiId> {
+        // ponytail: a text search, not a parsed page. A test id built from parts in code ("row-" + n) counts as missing and costs one repair;
+        // a row's id on the list around the rows counts as there. Parse the page if either shows up in job logs.
+        val targets = checks.flatMap { c -> c.steps.mapNotNull(::targetOf) }
+        val text = app.files.values.joinToString("\n")
+        return ui.filter { u -> targets.any { it.substringBefore('#') == u.id } }.filterNot { u ->
+            val attribute = if (u.kind != "row" && targets.none { it.startsWith(u.id + "#") }) """(testid|\bid)""" else "testid"
+            Regex("""$attribute["'`]?\s*[=,:]\s*["'`]?${Regex.escape(u.id)}(?![\w-])""").containsMatchIn(text)
+        }
+    }
+
+    // "It is not on the page" alone was not understood by a small model in seven versions in a row: the element was there, without its data-testid.
+    private fun lacks(id: String, u: UiId?) =
+        if (u?.kind == "row") "Not enough elements carry data-testid=\"$id\". Give it to every row, each one: ${u.purpose.ifEmpty { id }}. The list around the rows does not get it."
+        else "No element carries data-testid=\"$id\". Give it to the element that is: ${u?.purpose?.ifEmpty { null } ?: id}."
+
+    /** Says everything a person who watched the test would say, also which fields stayed empty and what the page said. An id in [named] was said once already. */
+    private fun failure(check: Check, result: CheckResult, ui: List<UiId>, app: AppBundle, named: List<UiId>): String {
         val steps = check.steps.take((result.failedStep ?: check.steps.lastIndex) + 1)
         val filled = steps.mapNotNullTo(HashSet()) { (it as? Step.Type)?.target?.substringBefore('#') ?: (it as? Step.Select)?.target?.substringBefore('#') }
         val empty = ui.filter { it.kind in FIELDS && it.id !in filled }.joinToString { it.id }
-        // "It is not on the page" alone was not understood by a small model in seven versions in a row: the element was there, without its data-testid.
-        val missing = if (result.got?.startsWith("It is not on the page") == true) steps.lastOrNull()?.let(::targetOf)?.substringBefore('#')?.let { id ->
-            ui.firstOrNull { it.id == id }.let { u -> if (u?.kind == "row") "\n  Not enough elements carry data-testid=\"$id\". Give it to every row, each one: ${u.purpose.ifEmpty { id }}. The list around the rows does not get it."
-            else "\n  No element carries data-testid=\"$id\". Give it to the element that is: ${u?.purpose?.ifEmpty { null } ?: id}." }
-        }.orEmpty() else ""
+        val missing = if (result.got?.startsWith("It is not on the page") == true) steps.lastOrNull()?.let(::targetOf)?.substringBefore('#')
+            ?.takeIf { id -> named.none { it.id == id } }?.let { id -> "\n  " + lacks(id, ui.firstOrNull { it.id == id }) }.orEmpty() else ""
         // The on-phone model added a "Calculate" button that no check presses, and three rounds of fixes did not see why the result stayed 0.
         val button = if (result.failedStep?.let { check.steps.getOrNull(it) } is Step.ExpectNumber && steps.none { it is Step.Tap } && app.files.values.any { "<button" in it })
             "\n  The check pressed no button. The result must appear while the user types and chooses: work it out on every input and change event." else ""

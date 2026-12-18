@@ -105,8 +105,8 @@ class OnePhoneTest {
     }
 
     @Test fun `never passes, three rounds, then it says so`() = runTest {
-        var n = 0
-        val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script("broken:total") { "=== app.js\nbroken:total ${n++}\n=== END" }))
+        var n = 0 // each fix shows another wrong number, so the rounds go on
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script("broken:total") { "=== app.js\nbroken:total:${n++}\n=== END" }))
         val job = a.engine.ask(REQUEST, "en")
         rig.ended(a, job)
         val events = a.events(job)
@@ -115,6 +115,110 @@ class OnePhoneTest {
         assertEquals(6, events.all<JobEvent.Built>().filter { it.round > 0 }.size)
         assertTrue(events.last() is JobEvent.Stopped && events.none { it is JobEvent.Done })
         assertTrue("3 rounds" in a.view(job).stopped!!)
+    }
+
+    @Test fun `the same failure in every fix of two rounds stops the job and names the check`() = runTest {
+        var n = 0 // every fix is a new version that still shows 700
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script("broken:total") { "=== app.js\nbroken:total ${n++}\n=== END" }))
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        val events = a.events(job)
+        assertEquals(listOf(1, 2), events.all<JobEvent.RaceStarted>().map { it.round }, "no third round")
+        assertEquals(4, n)
+        val why = a.view(job).stopped!!
+        assertContains(why, "“Shows the total”")
+        assertContains(why, "Expected: 900.0. Measured: 700.")
+        assertContains(why, "Checks screen")
+        rig.checkLogs("a")
+    }
+
+    @Test fun `a job stopped on a check that fails the same way goes on after a retry`() = runTest {
+        var n = 0; var fixable = false
+        val rig = Rig(this); val a = rig.phone("a", ScriptModel("m", answer = script("broken:total") { if (fixable) "=== app.js\ngood()\n=== END" else "=== app.js\nbroken:total ${n++}\n=== END" }))
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertContains(a.view(job).stopped!!, "“Shows the total”")
+        fixable = true
+        a.engine.retry(job)
+        rig.until("done after the retry") { a.view(job).phase == JobPhase.DONE }
+        assertEquals(listOf(1, 2, 1), a.events(job).all<JobEvent.RaceStarted>().map { it.round })
+        assertEquals(1, a.events(job).count { it is JobEvent.Stopped })
+        rig.checkLogs("a")
+    }
+
+    @Test fun `a retry tests the kept version as it is, only code no test has seen gets the ids repair`() = runTest {
+        // The repair gave every id but the row's (built from parts in code, say), so the scan calls the row missing every time.
+        var n = 0; var fixable = false
+        val base = script()
+        val model = ScriptModel("m") { r -> when {
+            r.kind == Ask.BUILD -> app("broken:total", "<html><body><input id=\"amount\"><button>Add</button><ul></ul><p></p><p></p></body></html>")
+            r.kind == Ask.FIX && r.strategy == -1 -> "=== index.html\n${PAGE.replace("<li data-testid=\"row\">", "<li>")}\n=== END"
+            r.kind == Ask.FIX -> if (fixable) "=== app.js\ngood()\n=== END" else "=== app.js\nbroken:total ${n++}\n=== END"
+            else -> base(r)
+        } }
+        val repairs = { model.asked.count { it.kind == Ask.FIX && it.strategy == -1 } }
+        val rig = Rig(this); val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertContains(a.view(job).stopped!!, "“Shows the total”")
+        assertEquals(1, repairs(), "a fresh request with missing ids is repaired once")
+        val kept = a.view(job).current!!
+        fixable = true
+        a.engine.retry(job)
+        rig.until("done after the retry") { a.view(job).phase == JobPhase.DONE }
+        val retried = a.events(job).let { e -> e.drop(e.indexOfLast { it is JobEvent.Pinned } + 1) }
+        assertEquals(1, repairs(), "no repair on the retry")
+        assertEquals(kept, (retried.first() as JobEvent.Proved).proof.version, "the kept version is tested first, as it is")
+        assertTrue(retried.none { it is JobEvent.Built && it.round == 0 })
+        a.engine.change(job, "Make it blue")
+        rig.until("the follow-up is done") { a.view(job).requests.size == 2 && a.view(job).phase == JobPhase.DONE }
+        assertEquals(2, repairs(), "the new code of a follow-up is not tested yet, so it gets its own repair")
+        rig.checkLogs("a")
+    }
+
+    @Test fun `every missing test id is named in one repair before any check runs`() = runTest {
+        // The on-phone model gave no element the ids the checks use; one proof after another failed on them, one id per round.
+        // "amount" is there as a plain id, which the Prover accepts. A row needs its test id on each row.
+        val bare = app("good()", "<html><body><input id=\"amount\"><button>Add</button><ul id=\"row\"></ul><p class=\"total\"></p><p></p></body></html>")
+        val repaired = "NOTE: gave them their ids\n=== index.html\n$PAGE\n=== END"
+        val base = script()
+        val model = ScriptModel("m") { r -> when { r.kind == Ask.BUILD -> bare; r.kind == Ask.FIX && r.strategy == -1 -> repaired; else -> base(r) } }
+        val rig = Rig(this); val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals(listOf("Pinned", "ChecksReady", "Planned", "Built", "Built", "Proved", "Done"), a.events(job).names())
+        val fix = model.asked.single { it.kind == Ask.FIX }.all
+        for (id in listOf("add", "total", "each")) assertContains(fix, "No element carries data-testid=\"$id\".")
+        assertContains(fix, "Not enough elements carry data-testid=\"row\".")
+        assertFalse("data-testid=\"amount\"" in fix, "found by its id")
+        assertEquals(4, a.driver.ran, "the checks ran once, on the repaired app")
+        assertTrue(a.events(job).all<JobEvent.Built>()[1].note.startsWith("Added the names the checks look for."))
+    }
+
+    @Test fun `ids the Prover can find need no repair`() = runTest {
+        // Test ids set in code, and plain ids for elements that are not rows, as the Prover finds them.
+        val page = "<html><body><input id=\"amount\"><button id='add'>Add</button><ul></ul><p id=total></p><p data-testid=\"each\"></p></body></html>"
+        val built = app("li.setAttribute('data-testid', 'row');", page)
+        val base = script()
+        val model = ScriptModel("m") { r -> if (r.kind == Ask.BUILD) built else base(r) }
+        val rig = Rig(this); val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        assertEquals(listOf("Pinned", "ChecksReady", "Planned", "Built", "Proved", "Done"), a.events(job).names())
+        assertTrue(model.asked.none { it.kind == Ask.FIX })
+    }
+
+    @Test fun `a fix round names every missing test id, not only the one a check stopped at`() = runTest {
+        val bare = app("broken:total", "<html><body><input><button>Add</button><ul></ul><p></p><p></p></body></html>")
+        val base = script()
+        val model = ScriptModel("m") { r -> when { r.kind == Ask.BUILD -> bare; r.kind == Ask.FIX && r.strategy == -1 -> "I cannot."; r.kind == Ask.FIX -> "=== app.js\ngood()\n=== END"; else -> base(r) } }
+        val rig = Rig(this); val a = rig.phone("a", model)
+        val job = a.engine.ask(REQUEST, "en")
+        rig.ended(a, job)
+        // Only "Shows the total" failed; the ids of the checks that passed were found.
+        val lane = model.asked.first { it.kind == Ask.FIX && it.strategy >= 0 }.all
+        for (id in listOf("amount", "add", "total")) assertContains(lane, "No element carries data-testid=\"$id\".")
+        assertFalse("data-testid=\"each\"" in lane || "data-testid=\"row\"" in lane)
     }
 
     @Test fun `Toli in the background is not a broken app, the test waits for the screen`() = runTest {

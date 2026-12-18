@@ -739,7 +739,9 @@ class CrewEngine(
     private suspend fun prove(view: JobView, next: Next.Prove, crew: Crew) {
         if (next.smokeOn != null) {
             val errors = proof(next.smokeOn, view, next.version, emptyList()).consoleErrors
-            if (errors.isNotEmpty() && repair(view, next.version, errors)) return
+            // Only code no test has seen: a retry tests the kept version as it is, and a repair would put a rewrite in its place.
+            val missing = if (view.proofs.any { it.version == next.version }) emptyList() else Prompts.missingIds(view.ui, view.live, view.versions.getValue(next.version))
+            if ((errors.isNotEmpty() || missing.isNotEmpty()) && repair(view, next.version, errors, missing)) return
         } else present(view.id, next.version)
         append(view.id, JobEvent.Proved(proof(next.by, view, next.version, view.live)))
         if (again.remove(view.id) && views.getValue(view.id).let { it.done == null && it.isProven(next.version) }) finish(view.id, next.version)
@@ -751,14 +753,19 @@ class CrewEngine(
         present(job, version)
     }
 
-    /** The one self-repair. False when the model has no answer; then the proof shows the error and the fix rounds get it. */
-    private suspend fun repair(view: JobView, version: Hash, errors: List<String>): Boolean {
+    /**
+     * The one self-repair, of errors at the start and of every test id the checks need that the app lacks, in one call.
+     * False when the model has no answer; then the proof shows the problem and the fix rounds get it.
+     */
+    private suspend fun repair(view: JobView, version: Hash, errors: List<String>, missing: List<UiId>): Boolean {
         val model = myModel() ?: return false
         val from = clock()
+        val strategy = listOfNotNull(Prompts.REPAIR_STRATEGY.takeIf { errors.isNotEmpty() }, Prompts.IDS_STRATEGY.takeIf { missing.isNotEmpty() }).joinToString(" ")
         val draft = try {
-            agent(model, view.id).fix(view.requests.map { it.request }, view.lang, view.ui, view.versions.getValue(version), emptyList(), errors, Prompts.REPAIR_STRATEGY, view.rules) { writing(view.id, it) }
+            agent(model, view.id).fix(view.requests.map { it.request }, view.lang, view.ui, view.versions.getValue(version), emptyList(), errors, strategy, view.rules, missing) { writing(view.id, it) }
         } catch (_: AgentFailure) { return false }
-        append(view.id, JobEvent.Built(draft.bundle.hash, draft.bundle, self, "Repaired an error at the start. ${draft.note}".trim(), model.name, clock() - from))
+        val note = if (errors.isEmpty()) "Added the names the checks look for." else "Repaired an error at the start."
+        append(view.id, JobEvent.Built(draft.bundle.hash, draft.bundle, self, "$note ${draft.note}".trim(), model.name, clock() - from))
         return true
     }
 
@@ -952,7 +959,8 @@ class CrewEngine(
                 val model = model(race = true)
                 val failed = req.failure.results.mapNotNull { r -> req.checks.firstOrNull { it.id == r.checkId }?.let { it to r } }
                 try {
-                    val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy, bound(req.rules)) { writing(req.job, it) }
+                    val missing = Prompts.missingIds(req.ui, req.checks, req.bundle)
+                    val draft = agent(model, req.job).fix(listOf(req.request), views[req.job]?.lang ?: "en", req.ui, req.bundle, failed, req.failure.consoleErrors, req.strategy, bound(req.rules), missing) { writing(req.job, it) }
                     CrewMsg.FixTried(req.id, draft.bundle, draft.note, model.name, clock() - since) to null
                 } catch (e: AgentFailure) { // The unchanged app says: tried, and nothing useful came out.
                     CrewMsg.FixTried(req.id, req.bundle, e.message.orEmpty(), model.name, clock() - since) to null
