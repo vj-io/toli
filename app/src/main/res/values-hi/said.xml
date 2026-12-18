@@ -345,5 +345,9 @@
         <item>आपने हटाई।</item>
         <item>The app must keep at least one check, so the last one cannot be removed.</item>
         <item>ऐप के पास कम से कम एक जाँच रहनी चाहिए, इसलिए आख़िरी जाँच हटाई नहीं जा सकती।</item>
+        <item>Tap Try again so the crew finishes your last request, then change the code.</item>
+        <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर कोड बदलिए।</item>
+        <item>Tap Try again so the crew finishes your last request, then change the checks.</item>
+        <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर जाँचें बदलिए।</item>
     </string-array>
 </resources>

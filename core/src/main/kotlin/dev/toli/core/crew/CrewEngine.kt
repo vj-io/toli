@@ -268,6 +268,7 @@ class CrewEngine(
      * `prev` is the last entry this phone knows, empty for a new job. A wish for `Done` asks for a new test run; it is never appended as it is.
      */
     private fun want(job: String, event: JobEvent) {
+        if (unstored.remove(job) != null) publish() // A new wish replaces the old refusal.
         val wish = LogEntry(job, -1, term, clock(), self, views[job]?.log?.last()?.hash.orEmpty(), event)
         if (lead == self) return grant(self, wish)
         if (event !is JobEvent.Stopped || views[job]?.over != true) pending += wish // Stopping a new test run leaves no trace in the log, so it is said once.
@@ -422,6 +423,7 @@ class CrewEngine(
             throw e
         }
         views[job] = view
+        unstored -= job // Only the Lead appends, so on the other phones a refusal goes when the job moves on.
         pending.removeAll { it.job == job && granted(it, view) }
         fresh.forEach { (it.event as? JobEvent.Proved)?.let { p -> partial -= p.proof.version } }
         publish()

@@ -5,6 +5,7 @@ import dev.toli.core.job.Check
 import dev.toli.core.job.CHECKS_NOT_TAKEN
 import dev.toli.core.job.CHECKS_WHILE_RUNNING
 import dev.toli.core.job.EDIT_FAILED
+import dev.toli.core.job.EDIT_NOT_TAKEN
 import dev.toli.core.job.EDIT_WHILE_RUNNING
 import dev.toli.core.job.Limits
 import dev.toli.core.job.JobEvent
@@ -34,6 +35,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CrewTest {
@@ -678,6 +680,33 @@ class CrewTest {
         assertTrue(a.state.waiting[job] == null, "the Lead's screen is not told about b's wish: ${a.state.waiting}")
         a.engine.edit(job, edited(a, job, "good() // from a"), "By hand")
         rig.until("a is told about its own") { a.state.waiting[job]?.contains("No space left") == true }
+    }
+
+    @Test fun `a refusal on a phone that does not lead clears when it saves again or the Lead adds to the job`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        suspend fun refused(change: String) {
+            // At the same moment, so that the Lead refuses b's edit: the app moved on. b says so when its wish expires.
+            b.engine.edit(job, edited(b, job, "good() // before $change"), "By hand")
+            a.engine.change(job, change)
+            rig.until("a ended $change") { a.view(job).let { it.over && it.request == change } }
+            delay(130_000)
+            assertEquals("This could not be saved: $EDIT_NOT_TAKEN", b.state.waiting[job], "control: b shows the refusal")
+        }
+        refused("make the button blue")
+        rig.net.silent += setOf("a", "b") // Nothing arrives from the Lead, so only saving again can clear it.
+        val mine = edited(b, job, "good() // mine")
+        b.engine.edit(job, mine, "By hand")
+        delay(1_000)
+        assertNull(b.state.waiting[job], "saving again clears the refusal at once")
+        rig.net.silent.clear()
+        rig.until("b's edit is proved on both") { a.view(job).done == mine.hash && b.view(job).done == mine.hash }
+        assertNull(b.state.waiting[job])
+        refused("make the button green")
+        a.engine.style(job, Theme("rose")) // b sends nothing: only the Lead's entry arrives.
+        rig.until("b has the new look") { b.view(job).theme.accent == "rose" }
+        assertNull(b.state.waiting[job], "a later entry for the job clears it too")
     }
 
     @Test fun `a log of large edits reaches a late phone in parts that fit one message`() = runTest {

@@ -43,6 +43,12 @@ class BaseStyleTest {
         assertEquals(1, b.files.size)
     }
 
+    @Test fun `no head keeps the doctype first`() {
+        assertEquals("<!doctype html>$link<body>x</body>", styled(app("<!doctype html><body>x</body>"), Theme()).files.getValue("index.html"))
+        assertEquals("""<!DOCTYPE html><html lang="hi">$link<body>x</body></html>""", styled(app("""<!DOCTYPE html><html lang="hi"><body>x</body></html>"""), Theme()).files.getValue("index.html"))
+        assertEquals("<html>$link<body>x</body></html>", styled(app("<html><body>x</body></html>"), Theme()).files.getValue("index.html"))
+    }
+
     @Test fun `header is not a head`() {
         assertEquals("$link<body><header>x</header></body>", styled(app("<body><header>x</header></body>"), Theme()).files.getValue("index.html"))
     }

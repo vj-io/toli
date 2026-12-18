@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.toli.crew.R
@@ -39,10 +41,15 @@ fun VersionsSheet(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Sheet
                 ).joinToString("  ·  "),
                 Type.label,
             )
+            // Each button names its version, so a screen reader tells the rows apart.
+            val open = stringResource(R.string.version_open_named, row.n)
+            val comparing = stringResource(R.string.version_compare_named, row.n)
+            val restore = stringResource(R.string.version_restore_named, row.n)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                DeskButton(stringResource(R.string.version_open), { actions.runApp(job.id, row.version) }, icon = R.drawable.ic_play)
-                if (before != null) DeskButton(stringResource(R.string.version_compare), { compare = if (compare == row.n) null else row.n })
-                if (row.version != job.version) DeskButton(stringResource(R.string.version_restore), { onClose(); actions.restore(row.version, row.n) }, icon = R.drawable.ic_again)
+                DeskButton(stringResource(R.string.version_open), { actions.runApp(job.id, row.version) }, Modifier.semantics { contentDescription = open }, icon = R.drawable.ic_play)
+                if (before != null) DeskButton(stringResource(R.string.version_compare), { compare = if (compare == row.n) null else row.n }, Modifier.semantics { contentDescription = comparing })
+                // Not while the crew works, nor on a stopped job whose last request was never built: the engine would refuse it.
+                if (row.version != job.version && job.changeable) DeskButton(stringResource(R.string.version_restore), { onClose(); actions.restore(row.version, row.n) }, Modifier.semantics { contentDescription = restore }, icon = R.drawable.ic_again)
             }
             if (compare == row.n && before != null) Compare(before.files, row.files)
         }

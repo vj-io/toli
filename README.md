@@ -93,6 +93,7 @@ To try the release build on a phone that already has Toli, build it as `dev.toli
 - A wrong check stops the crew, not the app. In [docs/bench/style.md](docs/bench/style.md) one job stopped because two of its checks expected the wrong numbers. The Checks screen is the way out: remove or edit them.
 - A person cannot remove the last check. A new request can still replace all of them.
 - House rules are a request to the model, not a guarantee. "All labels in Hindi" was followed in the one run we made of it; Hindi output quality is not claimed.
+- Every phone in a crew needs the same version of Toli. A phone with an older version is refused when it tries to join.
 - The release build accepts only `https://` model addresses. A model served on the same computer over plain `http://` works only in the debug build.
 
 ## Repository

@@ -358,6 +358,9 @@
     <string name="version_open">Open</string>
     <string name="version_compare">Compare</string>
     <string name="version_restore">Restore</string>
+    <string name="version_open_named">Open version %1$d</string>
+    <string name="version_compare_named">Compare version %1$d with the one before</string>
+    <string name="version_restore_named">Restore version %1$d</string>
     <string name="compare_same">No line changed since the version before.</string>
     <string name="diff_counts">+%1$d −%2$d</string>
     <string name="diff_more">%1$d more lines not shown</string>

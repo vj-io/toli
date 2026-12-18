@@ -4,8 +4,10 @@ import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.crew.NodeStatus
 import dev.toli.core.crew.Role
+import dev.toli.core.job.CHECKS_WHILE_RUNNING
 import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
+import dev.toli.core.job.EDIT_WHILE_RUNNING
 import dev.toli.core.job.Lane
 import dev.toli.core.job.Theme
 import dev.toli.core.job.LogEntry
@@ -88,7 +90,21 @@ data class JobUi(
     val freshFrom: Int = 0,
     /** The ui ids the checks refer to: the editor of the checks writes them back. */
     val ui: List<dev.toli.core.job.UiId> = emptyList(),
+    /** A person may save a hand edit of the code, or restore a version, now. False while the crew works and on a stopped job whose last request was never built. */
+    val changeable: Boolean = true,
+    /** The same for the checks. */
+    val checksChangeable: Boolean = true,
 )
+
+const val EDIT_FINISH_FIRST = "Tap Try again so the crew finishes your last request, then change the code."
+const val CHECKS_FINISH_FIRST = "Tap Try again so the crew finishes your last request, then change the checks."
+
+/** Why a hand change of the code, or with [checks] of the checks, cannot be saved now; null when it can. */
+fun JobUi.handEditRefusal(checks: Boolean = false): String? = when {
+    if (checks) checksChangeable else changeable -> null
+    phase.ended -> if (checks) CHECKS_FINISH_FIRST else EDIT_FINISH_FIRST
+    else -> if (checks) CHECKS_WHILE_RUNNING else EDIT_WHILE_RUNNING
+}
 
 /** One row of the Versions sheet. [passed] of [of] is null when the version was never tested. [model] is empty for a hand edit. */
 data class VersionUi(val n: Int, val version: Hash, val note: String, val model: String, val at: Long, val passed: Int?, val of: Int?, val files: Map<String, String>)

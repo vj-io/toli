@@ -80,5 +80,7 @@ private fun JobView.ui(now: EngineState, replay: Int?, words: LaneWords): JobUi 
         lanes = e.lanes(id).map { LaneUi(it.lane, names[it.lane.node].orEmpty(), words.of(it.state), it.passed, it.of, it.kept) },
         proofs = view.proofs, log = log, why = view.stopped ?: e.waiting[id], startedAt = since, endedAt = view.endedAt?.let { firstEndAfter(view.log, since) ?: it }, replay = step, theme = view.theme,
         history = view.history().map { VersionUi(it.n, it.version, it.note, it.model, it.at, it.passed, it.of, view.versions[it.version]?.files.orEmpty()) }, files = view.bundle?.files.orEmpty(), freshFrom = view.freshFrom, ui = view.ui,
+        // From the job as it is, not as replayed: a save goes to the job as it is, and the engine decides on that.
+        changeable = changeable, checksChangeable = checksChangeable,
     )
 }

@@ -433,7 +433,7 @@ class OnePhoneTest {
         a.engine.stop(job)
         delay(60_000)
         assertEquals(JobPhase.DONE, a.view(job).phase)
-        assertEquals("This could not be saved: $LAST_CHECK", a.state.waiting[job], "a stop that came after the end adds no reason of its own")
+        assertEquals(null, a.state.waiting[job], "a stop that came after the end adds no reason of its own, and as a new wish it clears the old one")
         rig.checkLogs("a")
     }
 

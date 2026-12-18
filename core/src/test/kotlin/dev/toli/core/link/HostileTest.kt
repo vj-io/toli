@@ -121,7 +121,9 @@ class HostileTest {
             assertTrue(it.refused())
         }
         Raw(a, b).use { it.send(Frame.HELLO) { put(99); put(ByteArray(40)) }; assertTrue(it.refused()) }
-        Raw(a, b).use { it.send(Frame.HELLO) { put(1) }; assertTrue(it.refused()) }
+        // The hello of Toli 0.1.0: right in every other way.
+        Raw(a, b).use { it.send(Frame.HELLO) { put(1); put(PathKind.LAN.ordinal.toByte()); putLong(77); putLong(0); putLong(0); putLong(0); putText("raw") }; assertTrue(it.refused()) }
+        Raw(a, b).use { it.send(Frame.HELLO) { put(PROTOCOL.toByte()) }; assertTrue(it.refused()) }
         assertNull(b.link(a))
     }
 

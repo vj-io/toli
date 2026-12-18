@@ -45,13 +45,19 @@ fun ChecksScreen(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Column
             DeskButton(stringResource(R.string.code_save), {
                 when (val edit = editChecks(json)) {
                     is CheckEdit.Refused -> reasons = edit.reasons
-                    is CheckEdit.Ok -> { onClose(); actions.setChecksJson(json) }
+                    is CheckEdit.Ok -> when (val no = job.handEditRefusal(checks = true)) {
+                        null -> { onClose(); actions.setChecksJson(json) }
+                        else -> reasons = listOf(no) // The screen and the text stay.
+                    }
                 }
             }, look = Look.MAIN, icon = R.drawable.ic_check)
             DeskButton(stringResource(R.string.code_discard), { reasons = emptyList(); editing = false })
         }
     } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Space.l).clearOfBar(), Arrangement.spacedBy(Space.m)) {
         Say(stringResource(R.string.checks_about))
+        // A stopped job whose last request was never built: the crew finishes it first. While it works, Remove and Add stay as they were.
+        val stuck = job.handEditRefusal(checks = true)?.takeIf { job.phase.ended }
+        stuck?.let { Say(said(it), Type.strong) }
         job.checks.forEachIndexed { i, row ->
             Tile(Modifier.fillMaxWidth()) {
                 Head(checkTitle(row.check.title), style = Type.strong)
@@ -60,12 +66,12 @@ fun ChecksScreen(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Column
                 // The engine keeps the last check: a job is never left with nothing to test.
                 if (job.checks.size > 1) {
                     val name = stringResource(R.string.checks_remove_named, checkTitle(row.check.title))
-                    DeskButton(stringResource(R.string.checks_remove), { actions.dropCheck(row.check.id, REMOVED_BY_YOU) }, Modifier.semantics { contentDescription = name }, Look.DANGER)
+                    DeskButton(stringResource(R.string.checks_remove), { actions.dropCheck(row.check.id, REMOVED_BY_YOU) }, Modifier.semantics { contentDescription = name }, Look.DANGER, enabled = stuck == null)
                 }
             }
         }
         LabelledField(add, { add = it }, stringResource(R.string.checks_add_label), hint = stringResource(R.string.checks_add_hint), lines = 2)
-        DeskButton(stringResource(R.string.checks_add_send), { onClose(); actions.addCheck(add) }, Modifier.fillMaxWidth(), Look.MAIN, R.drawable.ic_plus, enabled = add.isNotBlank())
+        DeskButton(stringResource(R.string.checks_add_send), { onClose(); actions.addCheck(add) }, Modifier.fillMaxWidth(), Look.MAIN, R.drawable.ic_plus, enabled = add.isNotBlank() && stuck == null)
         DeskButton(stringResource(R.string.checks_json), { json = checksJson(job.ui, job.checks.map { it.check }); reasons = emptyList(); editing = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_edit)
     }
 }

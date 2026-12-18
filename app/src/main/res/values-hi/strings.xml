@@ -358,6 +358,9 @@
     <string name="version_open">खोलें</string>
     <string name="version_compare">तुलना करें</string>
     <string name="version_restore">वापस लाएँ</string>
+    <string name="version_open_named">वर्शन %1$d खोलें</string>
+    <string name="version_compare_named">वर्शन %1$d की तुलना पिछले वर्शन से करें</string>
+    <string name="version_restore_named">वर्शन %1$d वापस लाएँ</string>
     <string name="compare_same">पिछले वर्शन से कोई पंक्ति नहीं बदली।</string>
     <string name="diff_counts">+%1$d −%2$d</string>
     <string name="diff_more">%1$d और पंक्तियाँ दिखाई नहीं गईं</string>
