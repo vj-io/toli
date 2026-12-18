@@ -47,7 +47,7 @@ class TranslatedTest {
         // ModelSheet takes the end off, because the model is on the other phone
         "◌ on this phone", "on this phone",
         // a commit status, read on GitHub
-        "◌ of ◌ checks proved on ◌",
+        "◌ of ◌ checks proved on ◌", "Testing on the phones",
     )
 
     private fun sentences(): List<Pair<String, String>> = listOf(File("src/main/kotlin"), File(app, "kotlin")).flatMap { root ->
@@ -62,7 +62,9 @@ class TranslatedTest {
     /** GitHub.kt is left out above. The sign-in, link and publish notices show its GitHubError messages, so those have their Hindi. */
     @Test fun theGitHubErrorsANoticeShowsHaveTheirHindi() {
         val shown = listOf(GitHubError.Unauthorized(), GitHubError.RateLimited(0), GitHubError.NotFound(), GitHubError.Conflict()).map { it.message.orEmpty() } +
-            "GitHub moved this repository." // what the client throws for a 3xx
+            "GitHub moved this repository." + // what the client throws for a 3xx
+            // the files of a laptop commit the client will not import (GitHubError.Unsupported), shown as the job's GitHub note
+            listOf("lib is a submodule.", "link is a symbolic link.", "tool is not an ordinary file.", "big.txt is over 1 MB.", "logo.png is not a text file.", "The file list is too large to read.")
         assertEquals(emptyList(), shown.filter { s -> translated(s, hindi).none { it in 'ऀ'..'ॿ' } })
     }
 

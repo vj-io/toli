@@ -10,6 +10,7 @@ import dev.toli.core.github.commitMessage
 import dev.toli.core.github.pullAction
 import dev.toli.core.github.repoFiles
 import dev.toli.core.github.toPush
+import dev.toli.core.job.AppBundle
 import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobView
 import dev.toli.core.job.Proof
@@ -34,7 +35,8 @@ private const val MAX_BACKOFF_MS = 600_000L
 private const val ACK_STEP_MS = 100L
 private const val ACK_STEPS = 100
 private const val MAX_ANCESTORS = 100
-private const val NOT_TAKEN = "GitHub has changes Toli does not take yet"
+/** The status of a laptop commit while the crew tests it. Read on GitHub, so English only. */
+private const val PENDING = "Testing on the phones"
 private const val TOO_MANY = "GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository."
 private const val GONE = "GitHub cannot find this repository. If it was deleted, unlink the app and link it again."
 private const val REFUSED = "GitHub refused this token for the repository. It needs the Contents, Commit statuses and Pages permissions; sign in again with them."
@@ -177,10 +179,13 @@ class Publisher(
  * Mirrors every job this phone linked to GitHub: each history row becomes one commit on the one before it, and each row's newest proof
  * a commit status. It writes only on a head the log knows, and never twice for one row: a commit whose Pushed did not reach the log is
  * found again from GitHub's head ([pullAction]). It runs on a change of a linked job and every minute while Toli is in front.
+ * A commit made on a laptop comes back as a hand edit once the job is over; a refused one gets a failure status saying why.
  */
 class GitHubSync(
     private val state: StateFlow<EngineState>,
     private val pushed: (job: String, n: Int, version: Hash, commit: String) -> Unit,
+    /** Sends a laptop commit to the crew as a hand edit made [from] that commit. */
+    private val edit: (job: String, bundle: AppBundle, note: String, from: String) -> Unit,
     /** Null while this phone is signed out. */
     private val client: () -> GitHubApi?,
     private val foreground: () -> Boolean,
@@ -207,6 +212,10 @@ class GitHubSync(
     private var token: GitHubApi? = null
     // ponytail: in memory, so a restart posts each status once more; GitHub keeps the newest of a context.
     private val posted = HashSet<Pair<String, Proof>>()
+    /** Statuses without a proof that GitHub took, as "sha description": a pending laptop edit, a refused head. */
+    private val told = HashSet<String>()
+    /** The newest refused head of each job, with the reason its failure status gives. */
+    private val refusal = HashMap<String, Pair<String, String>>()
 
     /** Runs until GitHub refuses the token. A job that fails waits on its own, so it never holds up another. */
     suspend fun run() = coroutineScope {
@@ -250,7 +259,7 @@ class GitHubSync(
     private fun forgetStale() {
         val now = mine(state.value).associate { it.id to "${it.repo} ${it.base}" }
         val stale = (linkOf.keys + retry.keys + refused.keys + heads.keys + held.keys + _notes.value.keys).filter { linkOf[it] != now[it] }
-        for (job in stale) { retry.remove(job); refused.remove(job); heads.remove(job); held.remove(job) }
+        for (job in stale) { retry.remove(job); refused.remove(job); heads.remove(job); held.remove(job); refusal.remove(job) }
         _notes.update { it - stale.toSet() }
         linkOf.clear()
         linkOf.putAll(now)
@@ -266,10 +275,15 @@ class GitHubSync(
         val head = readHead(api, job, view.repo)
         if (head !in known(view)) {
             held[job]?.let { if (it.sha == head && it.over == view.over) return }
-            when (val pull = pull(api, view, head)) {
+            val pull = pull(api, view, head)
+            // Unlinked, or linked anew, while GitHub answered: nothing of this head is taken.
+            if (mine(state.value).none { it.id == job && it.repo == view.repo && it.base == view.base }) return
+            when (pull) {
                 is Pull.Record -> if (!acked(job, pull.n, view.history().first { it.n == pull.n }.version, pull.commit)) return
-                is Pull.Refuse -> { say(job, pull.reason); held[job] = Held(head, view.over); return }
-                else -> { held[job] = Held(head, view.over); return } // Nothing: the job runs; looked at again when it is over
+                // The crew tests it like any hand edit; a wish the Lead does not take is not sent again until the job changes.
+                is Pull.Edit -> { say(job, refused[job]); edit(job, pull.bundle, pull.note, pull.from); held[job] = Held(head, view.over); return }
+                is Pull.Refuse -> { say(job, pull.reason); refusal[job] = head to pull.reason; held[job] = Held(head, view.over); return }
+                Pull.Nothing -> { held[job] = Held(head, view.over); return } // the job runs; looked at again when it is over
             }
             view = state.value.jobs[job] ?: return // with the Pushed just recorded, so that row is not sent again
         }
@@ -291,16 +305,13 @@ class GitHubSync(
         return now.sha
     }
 
-    /** What a head the log does not know means. Until laptop edits come back, an edit or a refusal stops the mirror with a note. */
+    /** What a head the log does not know means ([pullAction]). A history too long to search (Ruling G22) and files Toli cannot import (G14) are refused too. */
     private suspend fun pull(api: GitHubApi, view: JobView, head: String): Pull {
         val info = api.commit(view.repo, head)
         val ancestors = api.ancestors(view.repo, head, MAX_ANCESTORS)
-        val files = try { api.files(view.repo, info.tree) } catch (e: GitHubError.Unsupported) { null }
-        return when (val pull = files?.let { pullAction(view, info, ancestors, it) }) {
-            is Pull.Record -> pull
-            Pull.Nothing -> Pull.Nothing
-            else -> Pull.Refuse(if (ancestors.size >= MAX_ANCESTORS && ancestors.none { it in known(view) }) TOO_MANY else NOT_TAKEN)
-        }
+        if (ancestors.size >= MAX_ANCESTORS && ancestors.none { it in known(view) }) return Pull.Refuse(TOO_MANY)
+        val files = try { api.files(view.repo, info.tree) } catch (e: GitHubError.Unsupported) { return Pull.Refuse(e.reason) }
+        return pullAction(view, info, ancestors, files)
     }
 
     /** Sends the wish and waits a little for the Lead to append it. A lost one is found again from GitHub's head on a later pass. */
@@ -318,22 +329,33 @@ class GitHubSync(
         state.value.phones.firstOrNull { it.node == row.by }?.name ?: view.proofs.firstOrNull { it.by == row.by }?.device ?: row.by
 
     /**
-     * The newest proof of each row on GitHub, once, as the commit's status. A status never holds up the commits: one GitHub refuses
-     * for good is not asked again, and one lost on the way is tried on the next pass.
+     * The newest proof of each row on GitHub, once, as the commit's status; a laptop edit gets `pending` until its proof comes, and a
+     * refused head one failure. A status never holds up the commits: one GitHub refuses for good is not asked again, and one lost on
+     * the way is tried on the next pass.
      */
     private suspend fun statuses(api: GitHubApi, job: String) {
         if (job in refused) return
         val view = mine(state.value).firstOrNull { it.id == job } ?: return
+        suspend fun post(sha: String, kind: String, text: String): Boolean = try {
+            api.status(view.repo, sha, kind, text)
+            true
+        } catch (e: GitHubError) {
+            noteOf(e)?.let { refused[job] = it; say(job, it) }
+            false // a refused token or a lost answer shows on the next call, which the mirror makes too
+        }
+        refusal[job]?.let { (sha, why) -> if ("$sha $why" !in told) { if (!post(sha, "failure", why)) return; told += "$sha $why" } }
+        // A laptop edit is on its commit before its Pushed lands, if it came after the newest link: an older one's commit is in another repository (G20).
+        val linked = view.log.indexOfLast { it.event is JobEvent.Linked }
+        val older = view.copy(log = view.log.subList(0, linked + 1)).history().size
         for (row in view.history()) {
-            val commit = view.commits[row.n] ?: continue
-            val proof = view.proofs.lastOrNull { it.version == row.version } ?: continue
-            if (commit to proof in posted) continue
-            try {
-                api.status(view.repo, commit, if (proof.pass) "success" else "failure", "${proof.results.count { it.pass }} of ${proof.results.size} checks proved on ${proof.device}")
-            } catch (e: GitHubError) {
-                noteOf(e)?.let { refused[job] = it; say(job, it) }
-                return // a refused token or a lost answer shows on the next call, which the mirror makes too
+            val commit = view.commits[row.n] ?: row.from.takeIf { it.isNotEmpty() && row.n > older } ?: continue
+            val proof = view.proofs.lastOrNull { it.version == row.version }
+            if (proof == null) {
+                if (row.from == commit && "$commit $PENDING" !in told) { if (!post(commit, "pending", PENDING)) return; told += "$commit $PENDING" }
+                continue
             }
+            if (commit to proof in posted) continue
+            if (!post(commit, if (proof.pass) "success" else "failure", "${proof.results.count { it.pass }} of ${proof.results.size} checks proved on ${proof.device}")) return
             posted += commit to proof
         }
     }

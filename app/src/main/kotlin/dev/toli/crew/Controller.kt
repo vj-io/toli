@@ -156,7 +156,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     /** The client of this phone's token, made once, because reading the token opens the keystore. Null while signed out. */
     @Volatile private var api: GitHub? = null
     private fun client(): GitHub? = api ?: github.token().takeIf { it.isNotEmpty() }?.let(::GitHub)?.also { api = it }
-    private val sync = GitHubSync(engine.state, engine::pushed, ::client, foreground)
+    private val sync = GitHubSync(engine.state, engine::pushed, engine::edit, ::client, foreground)
     private val linker = Linker(engine.state, engine::link)
     private val publisher = Publisher(engine.state, { api }, engine::published)
     private var syncing: Job? = null

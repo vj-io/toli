@@ -14,6 +14,7 @@ import dev.toli.core.github.repoFiles
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
+import dev.toli.core.job.EDIT_FAILED
 import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobView
 import dev.toli.core.job.LogEntry
@@ -47,7 +48,9 @@ import kotlin.coroutines.resume
 private const val SELF = "me"
 private const val J = "j1"
 private const val FULL = "octo/counter"
-private const val NOT_TAKEN = "GitHub has changes Toli does not take yet"
+private const val PENDING = "Testing on the phones"
+private const val DIVERGED = "GitHub has commits Toli does not know. Toli only takes commits made on top of its own."
+private const val TOO_MANY = "GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository."
 private const val GONE = "GitHub cannot find this repository. If it was deleted, unlink the app and link it again."
 private const val REFUSED = "GitHub refused this token for the repository. It needs the Contents, Commit statuses and Pages permissions; sign in again with them."
 private const val K = "j2"
@@ -77,8 +80,8 @@ private class Time {
     private suspend fun settle() = repeat(300) { yield() }
 }
 
-/** One GitHub repository in memory that answers as GitHub does: a write whose parent is not the head is Moved. */
-private class Repo(private val time: Time, val root: String = "0".repeat(40)) : GitHubApi {
+/** One GitHub repository in memory that answers as GitHub does: a write whose parent is not the head is Moved. Its commits are numbered from [first]. */
+private class Repo(private val time: Time, val root: String = "0".repeat(40), private val first: Int = 0) : GitHubApi {
     class Commit(val parent: String?, val files: Map<String, String>, val message: String)
     val commits = linkedMapOf(root to Commit(null, mapOf("README.md" to "# counter\n"), "Initial commit"))
     var head = root
@@ -98,7 +101,7 @@ private class Repo(private val time: Time, val root: String = "0".repeat(40)) : 
     fun push(files: Map<String, String>, message: String): String = add(head, files, message)
 
     private fun add(parent: String, files: Map<String, String>, message: String) =
-        "%040x".format(commits.size).also { commits[it] = Commit(parent, files, message); head = it }
+        "%040x".format(first + commits.size).also { commits[it] = Commit(parent, files, message); head = it }
     private fun call(kind: String) { calls += time.now to kind; fail(kind)?.let { throw it } }
     private fun tag(sha: String) = "\"$sha\""
 
@@ -178,6 +181,17 @@ private class Crew(view: JobView, phones: List<PhoneState> = emptyList(), more: 
     }
 
     fun add(event: JobEvent, job: String = J) = state.update { it.copy(jobs = it.jobs + (job to it.jobs.getValue(job).plus(event))) }
+
+    /** Every edit asked for, as note to commit. */
+    val edits = ArrayList<Pair<String, String>>()
+    /** The Lead takes no edit, as when the app moved on meanwhile. */
+    var refuseEdits = false
+    /** Like CrewEngine.edit: the current version changes nothing, and only a finished app takes an edit. */
+    fun edit(job: String, bundle: AppBundle, note: String, from: String) {
+        edits += note to from
+        val v = view(job)
+        if (!refuseEdits && v.current != bundle.hash && v.changeable) add(JobEvent.Edited(bundle.hash, bundle, SELF, note.take(500), from), job)
+    }
 }
 
 private operator fun JobView.plus(event: JobEvent) = this + LogEntry(id, log.size, 0, 100L + log.size, "a", log.lastOrNull()?.hash ?: genesis(id), event)
@@ -209,7 +223,7 @@ class GitHubSyncTest {
     private val repo = Repo(time)
 
     private var inFront = true
-    private fun sync(crew: Crew, client: () -> GitHubApi? = { repo }) = GitHubSync(crew.state, crew::pushed, client, { inFront }, { time.now }, time::wait)
+    private fun sync(crew: Crew, client: () -> GitHubApi? = { repo }) = GitHubSync(crew.state, crew::pushed, crew::edit, client, { inFront }, { time.now }, time::wait)
 
     /** Runs one sync for [ms] of virtual time, then stops it the way a phone that is switched off does. */
     private suspend fun CoroutineScope.runFor(crew: Crew, ms: Long, client: () -> GitHubApi? = { repo }) {
@@ -397,46 +411,318 @@ class GitHubSyncTest {
         val crew = Crew(five(repo.root))
         val s = sync(crew)
         runBlocking { val job = launch { s.run() }; time.pass(5 * 60_000); job.cancel() }
-        assertEquals("GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository.", s.notes.value[J])
+        assertEquals(TOO_MANY, s.notes.value[J])
+        assertEquals(listOf("${repo.head} failure $TOO_MANY"), repo.statuses)
         assertEquals(0, repo.count("write"))
         assertEquals(1, repo.count("commit"))
         assertTrue(crew.view.commits.isEmpty())
     }
 
-    @Test fun aLaptopCommitStopsTheMirrorWithANoteAndIsReadOnce() {
+    /** The app of version 5 with app.js changed on a laptop. */
+    private val laptopApp = AppBundle(apps[4].files + ("app.js" to "// laptop"))
+    /** A commit made on a laptop on GitHub's head: the files of Toli's newest row, changed by [change]. */
+    private fun laptop(crew: Crew, message: String = "Change the label", change: (Map<String, String>) -> Map<String, String> = { it + ("app.js" to "// laptop") }) =
+        repo.push(change(repoFiles(crew.view, crew.view.history().last(), "Laptop")), message)
+    private fun statusesOf(sha: String) = repo.statuses.filter { it.startsWith("$sha ") }
+
+    @Test(timeout = 20_000) fun aLaptopCommitOnTheNewestPushedOneIsTestedAsAnEditWithPendingThenSuccess() {
+        val crew = Crew(five(repo.root))
+        lateinit var sha: String
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            sha = laptop(crew, "Change the label\n\nThe button said Add.")
+            time.pass(60_000) // the next poll
+            assertEquals(listOf("Change the label (from GitHub ${sha.take(7)})" to sha), crew.edits)
+            val row = crew.view.history().last()
+            assertEquals(6, row.n)
+            assertEquals(laptopApp.hash, row.version)
+            assertEquals(sha, row.from)
+            assertEquals("at once", listOf("$sha pending $PENDING"), statusesOf(sha))
+            crew.add(proved(laptopApp)) // the crew's test run
+            time.pass(1_000)
+            assertEquals(listOf("$sha pending $PENDING", "$sha success 4 of 4 checks proved on OnePlus 10T"), statusesOf(sha))
+            crew.add(JobEvent.Done(laptopApp.hash))
+            time.pass(1_000)
+            val calls = repo.calls.size
+            val notModified = repo.notModified
+            time.pass(5 * 60_000)
+            assertEquals("each poll is one head read", List(5) { "head" }, repo.calls.drop(calls).map { it.second })
+            assertEquals("sent with If-None-Match and answered 304", 5, repo.notModified - notModified)
+            job.cancel()
+        }
+        assertEquals(sha, crew.view.commits[6])
+        assertEquals("nothing is written on the laptop's commit", 5, repo.count("write"))
+        assertEquals(2, statusesOf(sha).size)
+    }
+
+    @Test(timeout = 20_000) fun aLaptopEditThatFailsItsChecksGetsAFailureStatusAndIsRecorded() {
+        val crew = Crew(five(repo.root))
+        lateinit var sha: String
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            sha = laptop(crew)
+            time.pass(60_000)
+            crew.add(proved(laptopApp, ok = false))
+            crew.add(JobEvent.Stopped(EDIT_FAILED)) // the crew does not rewrite a hand edit
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(listOf("$sha pending $PENDING", "$sha failure 0 of 4 checks proved on OnePlus 10T"), statusesOf(sha))
+        assertEquals(sha, crew.view.commits[6])
+    }
+
+    @Test(timeout = 20_000) fun aLaptopCommitWithTheCurrentVersionIsRecordedWithoutAnEdit() {
+        val crew = Crew(five(repo.root))
+        lateinit var sha: String
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            sha = laptop(crew, "Merge pull request #1") { it } // the same files in a new commit
+            time.pass(60_000)
+            job.cancel()
+        }
+        assertEquals(emptyList<Pair<String, String>>(), crew.edits)
+        assertEquals(5, crew.view.history().size)
+        assertEquals(sha, crew.view.commits[5])
+        assertEquals("the version's own proof, not a new test", listOf("$sha success 4 of 4 checks proved on OnePlus 10T"), statusesOf(sha))
+    }
+
+    @Test(timeout = 20_000) fun aLaptopCommitWithoutIndexHtmlGetsAFailureStatusWithTheReasonAndNoEdit() {
+        val crew = Crew(five(repo.root))
+        val s = sync(crew)
+        lateinit var sha: String
+        runBlocking {
+            val job = launch { s.run() }
+            time.pass(1_000)
+            sha = laptop(crew, "Remove the page") { it - "index.html" }
+            time.pass(60_000)
+            assertEquals(listOf("$sha failure index.html is missing"), statusesOf(sha))
+            assertEquals("index.html is missing", s.notes.value[J])
+            assertEquals(emptyList<Pair<String, String>>(), crew.edits)
+            assertEquals(5, crew.view.history().size)
+            crew.add(JobEvent.Linked(FULL, SELF, repo.head)) // the way out: linked again, from what GitHub holds now
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(null, s.notes.value[J])
+        assertEquals("every row is sent again on the laptop's commit", sha, repo.commits.getValue(repo.written[6]).parent)
+        assertEquals(5, crew.view.commits.size)
+    }
+
+    @Test(timeout = 20_000) fun aRefusedCommitGetsOneFailureStatusEvenWhenItIsReadAgainAfterTheJobRan() {
+        val crew = Crew(five(repo.root))
+        lateinit var sha: String
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            sha = laptop(crew, "Remove the page") { it - "index.html" }
+            time.pass(5 * 60_000) // five polls
+            assertEquals("read once while nothing changes", 1, repo.count("files"))
+            crew.add(JobEvent.Edited(apps[5].hash, apps[5], "a", "edit 6")) // a hand edit on a phone: the job runs, then ends
+            time.pass(1_000)
+            crew.add(proved(apps[5]))
+            crew.add(JobEvent.Done(apps[5].hash))
+            time.pass(60_000)
+            job.cancel()
+        }
+        assertEquals("read again after the job ran", 3, repo.count("files"))
+        assertEquals(listOf("$sha failure index.html is missing"), statusesOf(sha))
+    }
+
+    @Test(timeout = 20_000) fun aFixedCommitOnARefusedOneTakesTheNoteAwayWhenItsEditIsSent() {
         val crew = Crew(five(repo.root))
         val s = sync(crew)
         runBlocking {
             val job = launch { s.run() }
             time.pass(1_000)
-            repo.push(repoFiles(crew.view, crew.view.history().last(), "Laptop") + ("app.js" to "// laptop"), "laptop change")
-            crew.add(JobEvent.Edited(apps[5].hash, apps[5], "a", "edit 6")) // a sixth row that waits to be sent
-            crew.add(JobEvent.Done(apps[5].hash))
+            laptop(crew, "Remove the page") { it - "index.html" }
+            time.pass(60_000)
+            assertEquals("index.html is missing", s.notes.value[J])
+            val fixed = laptop(crew, "Put the page back")
+            time.pass(60_000)
+            assertEquals(fixed, crew.view.history().last().from)
+            assertEquals("while the crew tests it", null, s.notes.value[J])
+            job.cancel()
+        }
+    }
+
+    @Test(timeout = 20_000) fun aLaptopCommitWhileTheJobRunsGetsPendingOnlyWhenItsEditStarts() {
+        val crew = Crew(five(repo.root, done = false))
+        lateinit var sha: String
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000) // rows 1 to 5 are written while the job runs
+            sha = laptop(crew)
+            time.pass(5 * 60_000)
+            assertEquals(emptyList<Pair<String, String>>(), crew.edits)
+            assertEquals(emptyList<String>(), statusesOf(sha))
+            crew.add(JobEvent.Done(apps[4].hash))
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(sha, crew.view.history().last().from)
+        assertEquals(listOf("$sha pending $PENDING"), statusesOf(sha))
+    }
+
+    @Test(timeout = 20_000) fun anUnlinkWhileGitHubSendsTheLaptopsFilesTakesNoEdit() {
+        val crew = Crew(five(repo.root))
+        lateinit var sha: String
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            sha = laptop(crew)
+            repo.fail = { if (it == "files") crew.add(JobEvent.Unlinked(SELF)); null }
+            time.pass(60_000)
+            job.cancel()
+        }
+        assertEquals("the files were read", 1, repo.count("files"))
+        assertEquals(emptyList<Pair<String, String>>(), crew.edits)
+        assertEquals(emptyList<String>(), statusesOf(sha))
+    }
+
+    /** A laptop commit whose files GitHub is sending when the job is linked anew with [relink]: the edits the crew was asked for. */
+    private fun editsAfterARelinkDuringTheFiles(relink: JobEvent.Linked): List<Pair<String, String>> {
+        val crew = Crew(five(repo.root))
+        val hub = Hub(mapOf(FULL to repo, OTHER to Repo(time)))
+        runBlocking {
+            val job = launch { sync(crew, { hub }).run() }
+            time.pass(1_000)
+            laptop(crew)
+            repo.fail = { if (it == "files" && repo.count("files") == 1) { crew.add(JobEvent.Unlinked(SELF)); crew.add(relink) }; null }
+            time.pass(60_000)
+            job.cancel()
+        }
+        assertTrue("the files were read", repo.count("files") >= 1)
+        return crew.edits
+    }
+
+    @Test(timeout = 20_000) fun aRelinkToAnotherRepositoryWhileGitHubSendsTheLaptopsFilesTakesNoEdit() {
+        assertEquals(emptyList<Pair<String, String>>(), editsAfterARelinkDuringTheFiles(JobEvent.Linked(OTHER, SELF, repo.root)))
+    }
+
+    @Test(timeout = 20_000) fun aRelinkToTheSameNameMadeAgainWhileGitHubSendsTheLaptopsFilesTakesNoEdit() {
+        assertEquals(emptyList<Pair<String, String>>(), editsAfterARelinkDuringTheFiles(JobEvent.Linked(FULL, SELF, "1".repeat(40))))
+    }
+
+    @Test(timeout = 20_000) fun aLaptopEditTheLeadDoesNotTakeIsNotSentAgainAtEachPoll() {
+        val crew = Crew(five(repo.root))
+        crew.refuseEdits = true
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            laptop(crew)
             time.pass(5 * 60_000)
             job.cancel()
         }
-        assertEquals(NOT_TAKEN, s.notes.value[J])
-        assertEquals(5, repo.count("write"))
+        assertEquals(1, crew.edits.size)
         assertEquals(1, repo.count("files"))
+    }
+
+    @Test(timeout = 20_000) fun aRefusalOrPendingStatusLostOnTheWayIsPostedAgain() {
+        val crew = Crew(five(repo.root))
+        var lose = false
+        repo.fail = { if (it == "status" && lose) { lose = false; GitHubError.Failed(0, "The connection to GitHub was lost.") } else null }
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            val refused = laptop(crew, "Remove the page") { it - "index.html" }
+            lose = true
+            time.pass(60_000)
+            assertFalse("the failure status was lost", lose)
+            assertEquals(emptyList<String>(), statusesOf(refused))
+            time.pass(60_000) // the next poll
+            assertEquals(listOf("$refused failure index.html is missing"), statusesOf(refused))
+            val fixed = laptop(crew, "Put the page back")
+            lose = true
+            time.pass(60_000) // the edit is sent, its pending status is lost, and the pass the Edited wakes posts it
+            assertFalse("the pending status was lost", lose)
+            assertEquals(listOf("$fixed pending $PENDING"), statusesOf(fixed))
+            job.cancel()
+        }
+    }
+
+    @Test(timeout = 20_000) fun aLaptopEditFromAnOlderRepositoryGetsNoStatusOnItsCommitInTheNewOne() {
+        val other = Repo(time, root = "1".repeat(40), first = 0x100) // commits of two repositories never share a sha
+        val crew = Crew(five(repo.root))
+        val hub = Hub(mapOf(FULL to repo, OTHER to other))
+        lateinit var sha: String
+        runBlocking {
+            val job = launch { sync(crew, { hub }).run() }
+            time.pass(1_000)
+            sha = laptop(crew)
+            time.pass(60_000) // taken as row 6, and its pending status is on the old repository
+            crew.add(JobEvent.Unlinked(SELF))
+            crew.lose = { n -> n == 6 } // row 6's Pushed in the new repository never reaches the Lead
+            crew.add(JobEvent.Linked(OTHER, SELF, other.root))
+            time.pass(15_000) // past the ten seconds the lost Pushed is waited for
+            crew.add(proved(laptopApp)) // its test run ends after the new link
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals("row 6 goes to the new repository too (G20)", 6, other.written.size)
         assertEquals(null, crew.view.commits[6])
+        assertEquals("rows 1, 3 and 5, nothing on the old repository's commit", 3, other.statuses.size)
+    }
+
+    @Test(timeout = 20_000) fun aRefusalNotPostedYetIsNotPostedToTheRepositoryLinkedAfterIt() {
+        val other = Repo(time, root = "1".repeat(40), first = 0x100)
+        val crew = Crew(five(repo.root))
+        val hub = Hub(mapOf(FULL to repo, OTHER to other))
+        runBlocking {
+            val job = launch { sync(crew, { hub }).run() }
+            time.pass(1_000)
+            laptop(crew, "Remove the page") { it - "index.html" }
+            repo.fail = { if (it == "status") GitHubError.Failed(0, "The connection to GitHub was lost.") else null }
+            time.pass(60_000) // refused; its failure status is lost on the way
+            crew.add(JobEvent.Unlinked(SELF))
+            crew.add(JobEvent.Linked(OTHER, SELF, other.root))
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(5, other.written.size)
+        assertEquals("rows 1, 3 and 5 only", 3, other.statuses.size)
+        assertTrue(other.statuses.none { "index.html is missing" in it })
+    }
+
+    @Test(timeout = 20_000) fun aLaptopCommitWinsOverAPhoneRowNotSentYetWhichIsLeftOffGitHub() {
+        val crew = Crew(five(repo.root))
+        val s = sync(crew)
+        lateinit var sha: String
         runBlocking {
             val job = launch { s.run() }
             time.pass(1_000)
-            crew.add(JobEvent.Linked(FULL, SELF, repo.head)) // linked again, from what GitHub holds now
+            sha = laptop(crew)
+            crew.add(JobEvent.Edited(apps[5].hash, apps[5], "a", "edit 6")) // a sixth row on a phone, not sent yet
+            crew.add(JobEvent.Done(apps[5].hash))
+            time.pass(1_000)
+            crew.add(proved(laptopApp))
+            crew.add(JobEvent.Done(laptopApp.hash))
             time.pass(1_000)
             job.cancel()
         }
         assertEquals(null, s.notes.value[J])
-        assertEquals(6, crew.view.commits.size)
+        assertEquals(sha, crew.view.history()[6].from)
+        assertEquals("row 6 is below the newest commit and has none: Not sent to GitHub", (1..5).associateWith { repo.written[it - 1] } + (7 to sha), crew.view.commits)
+        assertEquals(5, repo.count("write"))
+        val c = repo.written
+        assertEquals(
+            "row 6 has no commit, so it gets no status",
+            listOf("${c[0]} success 4 of 4 checks proved on OnePlus 10T", "${c[2]} failure 0 of 4 checks proved on OnePlus 10T", "${c[4]} success 4 of 4 checks proved on OnePlus 10T", "$sha pending $PENDING", "$sha success 4 of 4 checks proved on OnePlus 10T"),
+            repo.statuses,
+        )
     }
 
-    @Test fun aShortHistoryWithoutAKnownCommitIsNotTakenYet() {
+    @Test(timeout = 20_000) fun aHistoryWithoutACommitToliKnowsGetsAFailureStatusWithTheReason() {
         repeat(3) { repo.push(mapOf("index.html" to "elsewhere $it"), "elsewhere $it") }
         val crew = Crew(five("f".repeat(40))) // linked to a first commit this repository does not have
         val s = sync(crew)
         runBlocking { val job = launch { s.run() }; time.pass(1_000); job.cancel() }
-        assertEquals(NOT_TAKEN, s.notes.value[J])
+        assertEquals(DIVERGED, s.notes.value[J])
+        assertEquals(listOf("${repo.head} failure $DIVERGED"), repo.statuses)
         assertEquals(0, repo.count("write"))
+        assertEquals(emptyList<Pair<String, String>>(), crew.edits)
     }
 
     @Test fun pollsRunOnlyWhileToliIsInFront() {
@@ -456,7 +742,7 @@ class GitHubSyncTest {
         assertTrue(repo.notModified >= 1)
     }
 
-    @Test fun aHundredLaptopCommitsOnAKnownOneAreNotTakenYetRatherThanTooMany() {
+    @Test(timeout = 20_000) fun aHundredLaptopCommitsOnAKnownOneAreTakenAsOneEditRatherThanTooMany() {
         val crew = Crew(five(repo.root))
         val s = sync(crew)
         runBlocking {
@@ -467,18 +753,21 @@ class GitHubSyncTest {
             time.pass(60_000)
             job.cancel()
         }
-        assertEquals(NOT_TAKEN, s.notes.value[J])
+        assertEquals(null, s.notes.value[J])
+        assertEquals(listOf("laptop 99 (from GitHub ${repo.head.take(7)})" to repo.head), crew.edits)
     }
 
-    @Test fun filesToliCannotReadStopTheMirrorWithANote() {
+    @Test(timeout = 20_000) fun filesToliCannotReadGetAFailureStatusWithTheReason() {
         val crew = Crew(five(repo.root))
         val s = sync(crew)
         repo.push(mapOf("link" to "x"), "a symbolic link")
         repo.fail = { if (it == "files") GitHubError.Unsupported("link is a symbolic link.") else null }
         runBlocking { val job = launch { s.run() }; time.pass(5 * 60_000); job.cancel() }
-        assertEquals(NOT_TAKEN, s.notes.value[J])
+        assertEquals("link is a symbolic link.", s.notes.value[J])
+        assertEquals(listOf("${repo.head} failure link is a symbolic link."), repo.statuses)
         assertEquals(0, repo.count("write"))
         assertEquals(1, repo.count("files"))
+        assertEquals(emptyList<Pair<String, String>>(), crew.edits)
     }
 
     @Test fun aHeadSkippedWhileTheJobRunsIsLookedAtAgainWhenItEnds() {
