@@ -32,6 +32,9 @@ class CostShownTest : OnScreen() {
             open("model_ready")
             assertEquals(1, shown(s(R.string.spent_so_far, "2", number(cap), rupees(2.0 * USD_TO_INR))))
             assertEquals(1, shown(s(R.string.spent_guessed)))
+            file.writeText("""{"usd":0.5,"unknownTokens":0,"listed":true}""") // priced from the service's list, not reported
+            open("model_ready")
+            assertEquals(1, shown(s(R.string.spent_guessed)))
         } finally {
             if (was == null) file.delete() else file.writeText(was)
         }

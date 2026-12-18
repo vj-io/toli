@@ -55,6 +55,7 @@ import dev.toli.core.model.ModelClient
 import dev.toli.core.model.ModelDelta
 import dev.toli.core.model.ModelError
 import dev.toli.core.model.ModelRequest
+import dev.toli.core.model.OneTask
 import dev.toli.core.prove.AppDriver
 import dev.toli.core.prove.NoScreen
 import dev.toli.core.prove.prove
@@ -103,7 +104,7 @@ class CrewEngine(
     private val link: CrewLink,
     private val store: LogStore,
     private val driver: AppDriver,
-    private val myModel: () -> ModelClient?,
+    private val models: () -> ModelClient?,
     private val myStatus: () -> NodeStatus,
     private val clock: () -> Long,
     scope: CoroutineScope,
@@ -852,6 +853,9 @@ class CrewEngine(
     /** Work another phone did with its own model. Borrowed thinking was counted when it was lent. */
     private fun chargeFor(view: JobView, node: NodeId, race: Boolean, calls: Int, tokens: Int) { if (node != self && !borrows(node, race)) charge(view.id, calls, tokens) }
 
+    /** A fresh view of this phone's model for each piece of work, so the model name in its events is the one that did that work. */
+    private fun myModel(): ModelClient? = models()?.let(::OneTask)
+
     private fun agent(model: ModelClient, job: String) = Agent(model, io) { calls, tokens -> if (lead == self) charge(job, calls, tokens) }
 
     private fun model(race: Boolean): ModelClient =
@@ -965,7 +969,7 @@ class CrewEngine(
                 val model = myModel() ?: throw AgentFailure(NO_MODEL)
                 lent++
                 try {
-                    val answer = agent(model, busy?.job.orEmpty()).ask(ModelRequest(req.system, req.messages, req.temperature, req.maxTokens.coerceIn(1, 16_000), req.json))
+                    val answer = agent(model, busy?.job.orEmpty()).ask(ModelRequest(req.system, req.messages, req.temperature, req.maxTokens.coerceIn(1, 16_000), req.json, borrowed = true))
                     if (answer.cutOff) throw AgentFailure("The answer is too long for this model.")
                     CrewMsg.Thought(req.id, answer.text, model.name) to null
                 } finally { lent-- }

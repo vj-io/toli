@@ -86,6 +86,16 @@ class AppCostTest {
         assertEquals(10.0, spendIn(f, 10.0).usd, "a damaged record counts as the cap reached, as in the guard")
     }
 
+    @Test fun `spend priced from the service's list counts as estimated`() {
+        val f = file()
+        runBlocking { SpendGuard(Scripted(script = listOf(end(c = 1.25))), 10.0, f).stream(ASK).toList() }
+        assertEquals(false, spendIn(f, 10.0).estimated)
+        runBlocking { SpendGuard(Scripted(script = listOf(end(1_000, 1_000, null))), 10.0, f, { mapOf("m" to Price(1.0, 2.0)) }).stream(ASK).toList() }
+        val s = spendIn(f, 10.0)
+        assertEquals(1.25 + 0.001 + 0.002, s.usd, 1e-9)
+        assertEquals(0L to true, s.unknownTokens to s.estimated)
+    }
+
     /** Runs only when TOLI_STANDIN_URL names a stand-in server, for example http://127.0.0.1:8792/v1. They send no usage. */
     @Test fun `a stand-in server that sends no usage is counted in tokens`() {
         val url = System.getenv("TOLI_STANDIN_URL") ?: return

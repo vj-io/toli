@@ -12,15 +12,19 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Money spent so far. [unknownTokens] counts tokens of calls whose cost had to be guessed with [ASSUMED_PRICE], so [usd] is then an estimate. */
-data class SpendStatus(val usd: Double, val capUsd: Double, val unknownTokens: Long) {
+/**
+ * Money spent so far. [unknownTokens] counts tokens of calls whose cost had to be guessed with [ASSUMED_PRICE]; [listed] says some
+ * calls were priced from the service's price list. Either way [usd] is then an estimate.
+ */
+data class SpendStatus(val usd: Double, val capUsd: Double, val unknownTokens: Long, val listed: Boolean = false) {
     val costKnown get() = unknownTokens == 0L
+    val estimated get() = listed || !costKnown
 }
 
 /** For a model with no known price. Set high on purpose: a cap that counts nothing would never stop anything. */
 val ASSUMED_PRICE = Price(inPerMTok = 5.0, outPerMTok = 25.0)
 
-@Serializable private data class Ledger(val usd: Double = 0.0, val unknownTokens: Long = 0, val warnedAtCap: Double = 0.0)
+@Serializable private data class Ledger(val usd: Double = 0.0, val unknownTokens: Long = 0, val warnedAtCap: Double = 0.0, val listed: Boolean = false)
 
 /**
  * Wraps a client and keeps a running total in [file]. Several guards on one file share the total.
@@ -57,12 +61,13 @@ class SpendGuard(
         var warn: SpendStatus? = null
         synchronized(lockFor(file)) {
             val l = readLedger(file, capUsd)
-            val known = cost?.takeIf { it.isFinite() && it >= 0 } ?: prices()[name]?.of(inTok, outTok)
-            var n = if (known != null) l.copy(usd = l.usd + known)
+            val reported = cost?.takeIf { it.isFinite() && it >= 0 }
+            val known = reported ?: prices()[name]?.of(inTok, outTok)
+            var n = if (known != null) l.copy(usd = l.usd + known, listed = l.listed || reported == null)
             else l.copy(usd = l.usd + ASSUMED_PRICE.of(inTok, outTok), unknownTokens = l.unknownTokens + inTok + outTok)
             if (n.usd >= 0.8 * capUsd && n.warnedAtCap != capUsd) {
                 n = n.copy(warnedAtCap = capUsd)
-                warn = SpendStatus(n.usd, capUsd, n.unknownTokens)
+                warn = SpendStatus(n.usd, capUsd, n.unknownTokens, n.listed)
             }
             write(n)
         }
@@ -119,7 +124,7 @@ private fun counted(req: ModelRequest, calls: Flow<ModelDelta>, onCall: (inTok: 
 const val USD_TO_INR = 92.14
 
 /** What [file] holds, as a guard with [capUsd] sees it. */
-fun spendIn(file: File, capUsd: Double): SpendStatus = synchronized(lockFor(file)) { readLedger(file, capUsd).let { SpendStatus(it.usd, capUsd, it.unknownTokens) } }
+fun spendIn(file: File, capUsd: Double): SpendStatus = synchronized(lockFor(file)) { readLedger(file, capUsd).let { SpendStatus(it.usd, capUsd, it.unknownTokens, it.listed) } }
 
 /** Model work for one app on this phone. [usd] adds up only what endpoints reported as `usage.cost`; [unpriced] counts the calls without it. */
 @Serializable data class AppCost(val inTokens: Long = 0, val outTokens: Long = 0, val usd: Double = 0.0, val unpriced: Int = 0) {
@@ -139,6 +144,7 @@ class JobSpend(private val file: File) {
     fun meter(inner: ModelClient, job: () -> String?): ModelClient = object : ModelClient {
         override val name get() = inner.name
         override val local get() = inner.local
+        override fun nameFor(req: ModelRequest) = inner.nameFor(req)
         override fun stream(req: ModelRequest): Flow<ModelDelta> = flow {
             val id = job()
             emitAll(if (id == null || inner.local) inner.stream(req) else counted(req, inner.stream(req)) { i, o, usd -> add(id, i, o, usd) })

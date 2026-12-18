@@ -126,7 +126,7 @@ private fun SpendLimit(actions: CrewActions) {
     val store = remember { BrainStore(context) }
     val spent = remember { spendIn(spendFile(context), store.spendCapUsd) }
     Say(stringResource(R.string.spent_so_far, number(cents(spent.usd)), number(spent.capUsd), rupees(spent.usd * USD_TO_INR)), Type.strong)
-    if (!spent.costKnown) Say(stringResource(R.string.spent_guessed), Type.small)
+    if (spent.estimated) Say(stringResource(R.string.spent_guessed), Type.small)
     var limit by rememberSaveable { mutableStateOf(number(store.spendCapUsd)) }
     val usd = limit.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
     LabelledField(limit, { limit = it }, stringResource(R.string.spend_limit), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),

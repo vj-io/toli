@@ -1,7 +1,6 @@
 package dev.toli.crew.model
 
 import android.content.Context
-import dev.toli.core.agent.Prompts
 import dev.toli.core.model.AppCost
 import dev.toli.core.model.DownloadEvent
 import dev.toli.core.model.JobSpend
@@ -34,6 +33,10 @@ import java.net.URI
 
 /** What all cloud models of this phone have spent, shared by every guard. */
 fun spendFile(context: Context) = File(context.filesDir, "spend.json")
+
+/** The cloud client: [main] alone, or with [cheap] for checks and first versions. [guard] wraps each one. */
+internal fun cloudModels(main: OpenAiClient, cheap: OpenAiClient?, guard: (OpenAiClient) -> ModelClient): ModelClient =
+    if (cheap == null) guard(main) else TwoModels.forCrew(cheap = guard(cheap), main = guard(main))
 
 /** The one model this phone thinks with: a cloud endpoint (maybe with a cheaper second model), the model on the phone, or none. */
 class Brains(
@@ -101,7 +104,7 @@ class Brains(
         // Each model has its own guard, which prices calls by its model's name; all of them add to one total.
         fun guarded(c: OpenAiClient) = if (isLoopback(store.baseUrl)) c else SpendGuard(c, store.spendCapUsd, spendFile(context), { prices }, onSpendWarning)
         val cheap = store.cheapModel.takeIf { it.isNotEmpty() && it != store.modelName }?.let { OpenAiClient(store.baseUrl, it, store::key, BuildConfig.DEBUG) }
-        client = spend.meter(if (cheap == null) guarded(cloud) else TwoModels(guarded(cheap), guarded(cloud)) { it.system == Prompts.FIX }, job)
+        client = spend.meter(cloudModels(cloud, cheap, ::guarded), job)
         ui.value = BrainUi.Ready(cloud.name, local = false)
         loading = scope.launch {
             try {

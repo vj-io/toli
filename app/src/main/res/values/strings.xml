@@ -389,9 +389,9 @@
     <string name="rules_count">%1$d/%2$d</string>
     <!-- What the cloud costs: spent of the limit, a cheaper second model, and what one app cost -->
     <string name="spent_so_far">Spent so far: $%1$s of $%2$s, about ₹%3$s.</string>
-    <string name="spent_guessed">Part of it is estimated from tokens at a high price, so the real cost is likely lower.</string>
+    <string name="spent_guessed">Part of it is estimated from tokens, because the service did not report what it cost.</string>
     <string name="cheap_model">Cheaper model for checks and first versions (optional)</string>
-    <string name="cheap_model_about">Fixes use the model above. Same address and key. Leave it empty to use one model.</string>
+    <string name="cheap_model_about">Everything else uses the model above. Same address and key. Leave it empty to use one model.</string>
     <string name="cheap_model_save">Save cheaper model</string>
     <string name="app_cost">This app cost about ₹%1$s</string>
     <string name="app_tokens">This app used about %1$s cloud tokens</string>
