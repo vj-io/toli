@@ -1,0 +1,45 @@
+package dev.toli.core.job
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class BaseStyleTest {
+    private val link = """<link rel="stylesheet" href="toli.css">"""
+    private fun app(html: String, vararg more: Pair<String, String>) = AppBundle(mapOf("index.html" to html) + more)
+
+    @Test fun `link goes first in head, once`() {
+        val once = styled(app("<html><head><title>a</title></head><body></body></html>"), Theme())
+        assertTrue(once.files.getValue("index.html").contains("<head>$link<title>"))
+        val twice = styled(once, Theme())
+        assertEquals(1, Regex(Regex.escape(link)).findAll(twice.files.getValue("index.html")).count())
+    }
+
+    @Test fun `no head`() {
+        assertEquals("$link<body>x</body>", styled(app("<body>x</body>"), Theme()).files.getValue("index.html"))
+    }
+
+    @Test fun `replaces a model toli css`() {
+        assertTrue(styled(app("<body></body>", "toli.css" to "x"), Theme()).files.getValue(BASE_CSS_NAME).contains("--accent"))
+    }
+
+    @Test fun `theme sets variables`() {
+        val css = styled(app("<body></body>"), Theme(accent = "rose", mode = "dark", large = true, square = true)).files.getValue(BASE_CSS_NAME)
+        assertTrue(css.contains("#be123c"))
+        assertTrue(css.contains("--bg: #0f172a"))
+        assertTrue(css.contains("--scale: 1.15"))
+        assertTrue(css.contains("--radius: 0"))
+    }
+
+    @Test fun `unknown theme values fall back`() {
+        assertEquals(Theme(), Theme("pink", "night").safe())
+    }
+
+    @Test fun `version hash unchanged`() {
+        val b = app("<html><head></head></html>")
+        val before = b.hash
+        styled(b, Theme())
+        assertEquals(before, b.hash)
+        assertEquals(1, b.files.size)
+    }
+}

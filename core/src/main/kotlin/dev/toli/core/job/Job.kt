@@ -13,6 +13,15 @@ data class AppBundle(val files: Map<String, String>) {
     val hash: Hash by lazy { sha256(ToliJson.encodeToString(serializer(), AppBundle(files.toSortedMap()))) }
 }
 
+/** How a shown app looks. Unknown [accent] or [mode] values mean the defaults, see [safe]. */
+@Serializable
+data class Theme(val accent: String = "teal", val mode: String = "auto", val large: Boolean = false, val square: Boolean = false) {
+    fun safe() = copy(
+        accent = if (accent in ACCENTS) accent else "teal",
+        mode = if (mode in MODES) mode else "auto",
+    )
+}
+
 /** An element the app must expose as data-testid="[id]". The Lead sees these, never the expected values. */
 @Serializable
 data class UiId(val id: String, val kind: String, val purpose: String)
