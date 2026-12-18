@@ -387,4 +387,12 @@
     <string name="rules_label">आपके नियम</string>
     <string name="rules_hint">हर ऐप को क्या मानना चाहिए</string>
     <string name="rules_count">%1$d/%2$d</string>
+    <!-- What the cloud costs: spent of the limit, a cheaper second model, and what one app cost -->
+    <string name="spent_so_far">अब तक खर्च: $%2$s में से $%1$s, लगभग ₹%3$s।</string>
+    <string name="spent_guessed">इसका कुछ हिस्सा टोकन से ऊँचे दाम पर अनुमानित है, असली खर्च शायद कम है।</string>
+    <string name="cheap_model">चेक और पहले वर्ज़न के लिए सस्ता मॉडल (ज़रूरी नहीं)</string>
+    <string name="cheap_model_about">सुधार ऊपर वाले मॉडल से होंगे। पता और key वही। एक ही मॉडल चलाना हो तो खाली छोड़ें।</string>
+    <string name="cheap_model_save">सस्ता मॉडल सेव करें</string>
+    <string name="app_cost">इस ऐप पर लगभग ₹%1$s खर्च हुए</string>
+    <string name="app_tokens">इस ऐप में क्लाउड मॉडल के लगभग %1$s टोकन लगे</string>
 </resources>

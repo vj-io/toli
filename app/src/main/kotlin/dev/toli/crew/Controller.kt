@@ -97,7 +97,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val connector = Connector(app, link, links)
     private val voice = Voice(app)
     val driver = WebAppDriver(app)
-    val brains: Brains = Brains(app, scope, busy = { jobRunning() }) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
+    val brains: Brains = Brains(app, scope, busy = { jobRunning() }, job = { engine.state.value.working() }) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
     private val started = System.currentTimeMillis() - SystemClock.elapsedRealtime() // A correction of the phone's clock must not make other phones look gone.
     private val engine = CrewEngine(
         link.self, if (BuildConfig.DEBUG) Traced(link) else link, FileLogStore(jobsFolder(app)), driver, { brains.client },
@@ -112,7 +112,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val rules get() = cleanRules(prefs.getString("rules", "").orEmpty())
     private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules))
     private val words = Words(app)
-    val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state) { e, l, b, v -> crewUi(e, l, b, v, words) }
+    val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state, brains.costs) { e, l, b, v, c -> crewUi(e, l, b, v, c, words) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, CrewUiState(link.self, device.name))
 
     private var asked: PairRequest? = null
@@ -304,6 +304,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     // ---- Model, voice, the rest ----
 
     override fun setCloudModel(baseUrl: String, model: String, key: String) = brains.setCloud(baseUrl, model, key)
+    override fun setCheapModel(model: String) = brains.setCheap(model)
     override fun downloadLocalModel() = brains.download()
     override fun pauseDownload() = brains.pause()
     override fun useLocalModel() = brains.useLocal()

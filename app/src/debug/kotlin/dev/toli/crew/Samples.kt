@@ -214,6 +214,8 @@ object Samples {
         "prover_paused" to Sample(of(solo, job = job(Phase.PROVE, rows(4, 4, "c3", "Galaxy A17"), v1, why = "This phone cannot store the next step: No space left on device")), step = 1),
 
         "card_proven" to Sample(of(solo, job = soloDone)),
+        "card_cost" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.05, 0)))),
+        "card_tokens" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.0, 3)))),
         "card_versions" to Sample(of(solo, job = soloDone), Opening(Over.VERSIONS)),
         "card_code" to Sample(of(solo, job = soloDone), Opening(Over.CODE)),
         "card_two" to Sample(of(leadOf2, job = soloDone.copy(proofs = listOf(bad, proof(v3, O, "OnePlus 10T"), proof(v3, A, "Galaxy A17"))))),

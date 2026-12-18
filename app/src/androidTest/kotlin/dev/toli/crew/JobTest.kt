@@ -28,7 +28,7 @@ import java.io.File
  * Screenshots of every phase land in files/shots.
  *
  * With two phones, run it on both: `-e toliCrew host` pairs first and then asks, `-e toliCrew join -e toliInvite <text>` joins and helps.
- * `-e toliCrew alone` leaves the crew first.
+ * `-e toliCrew alone` leaves the crew first. `-e toliCheap <model>` sets a cheaper model for checks and first versions on the same address.
  * The host prints its invitation as "invite <text>". Both phones must end with the same finished job.
  */
 @RunWith(AndroidJUnit4::class)
@@ -44,7 +44,7 @@ class JobTest {
         val toli = (ins.targetContext.applicationContext as Toli).let { app -> lateinit var c: Controller; ins.runOnMainSync { c = app.controller }; c }
         ActivityScenario.launch(MainActivity::class.java).use {
             val crew = args.getString("toliCrew")
-            if (url != "none") ins.runOnMainSync { if (url == "local") { if (args.getString("toliModel") == "E4B") toli.brains.useLocal(LocalModels.E4B) else toli.useLocalModel() } else toli.setCloudModel(url!!, args.getString("toliModel") ?: "codex", "none") }
+            if (url != "none") ins.runOnMainSync { if (url == "local") { if (args.getString("toliModel") == "E4B") toli.brains.useLocal(LocalModels.E4B) else toli.useLocalModel() } else { toli.setCheapModel(args.getString("toliCheap").orEmpty()); toli.setCloudModel(url!!, args.getString("toliModel") ?: "codex", "none") } }
             if (url != "none") waitFor(120_000) { toli.state.value.brain is BrainUi.Ready }
             for (old in toli.state.value.history.filterNot { it.phase.ended }) { // A run that was cut off leaves its job behind.
                 ins.runOnMainSync { toli.openJob(old.id); toli.stopJob() }

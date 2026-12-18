@@ -4,8 +4,10 @@ import android.content.Context
 import dev.toli.core.crew.EngineState
 import dev.toli.core.crew.LaneState
 import dev.toli.core.crew.PhoneState
+import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobView
 import dev.toli.core.job.history
+import dev.toli.core.model.AppCost
 import dev.toli.crew.ui.BrainUi
 import dev.toli.crew.ui.CheckRow
 import dev.toli.crew.ui.CrewUiState
@@ -36,7 +38,7 @@ class Words(private val context: Context) : LaneWords {
 }
 
 /** Everything on screen, from the engine's state and what only this phone knows. Pure. */
-fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, words: LaneWords): CrewUiState {
+fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, costs: Map<String, AppCost> = emptyMap(), words: LaneWords): CrewUiState {
     val lender = e.phones.firstOrNull { it.node == e.lead && it.node != e.self }?.takeIf { it.status?.brain != null }
     return CrewUiState(
         self = e.self,
@@ -45,7 +47,7 @@ fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, words: 
         lead = e.lead,
         brain = if (brain == BrainUi.None && lender != null) BrainUi.Ready(lender.status?.brain.orEmpty(), lender.status?.brainIsLocal == true, lender.name) else brain,
         pairing = (local.pairing as? PairingUi.Showing)?.copy(joined = e.phones.drop(1).map { it.name }) ?: local.pairing,
-        job = local.open?.let { e.jobs[it] }?.ui(e, local.replay, words),
+        job = local.open?.let { e.jobs[it] }?.ui(e, local.replay, words)?.copy(cost = costs[local.open]),
         history = e.jobs.values.sortedByDescending { it.startedAt }.map { it.row(it.id in local.examples) },
         voice = voice,
         notice = local.notice,
@@ -55,6 +57,13 @@ fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, words: 
 
 private fun PhoneState.ui(e: EngineState) =
     PhoneUi(node, name, node == e.self, roles, status, link?.path, link?.rttMs, link?.moves ?: 0, doing.text)
+
+/**
+ * The job this phone's model most likely works for: the one the Lead's loop takes first (not over, not waiting, oldest request).
+ * ponytail: a guess from the state, not a tag on the call; exact while one job runs at a time, which is how the Lead works.
+ */
+internal fun EngineState.working(): String? =
+    jobs.values.filter { !it.over && it.id !in waiting }.minByOrNull { v -> v.log.lastOrNull { it.event is JobEvent.Pinned }?.at ?: Long.MAX_VALUE }?.id
 
 /** The title, or the start of the request until there is one. */
 private val JobView.name get() = title.ifBlank { if (request.length <= 60) request else request.take(60).substringBeforeLast(' ') + "…" }
