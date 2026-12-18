@@ -58,7 +58,9 @@ JDK 17 and the Android SDK (platform 36) are enough.
 
 Without a `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword) next to `settings.gradle.kts`, the release APK is signed with the debug key.
 
-Tests on a phone: `./gradlew :app:connectedDebugAndroidTest`.
+Tests on a phone: `./gradlew :app:connectedDebugAndroidTest`. The test driver's list choice has a headless check: `python3 tools/probe_select_check.py` (needs Playwright).
+
+To try the release build on a phone that already has Toli, build it as `dev.toli.crew.rc` with `./gradlew :app:assembleRelease -Prc`; it installs beside the other copy. The release build accepts only `https://` cloud model addresses.
 
 ## Measured, not promised
 
@@ -68,6 +70,14 @@ Tests on a phone: `./gradlew :app:connectedDebugAndroidTest`.
 | [docs/bench/model.md](docs/bench/model.md) | Speed and memory of the models that run on the phone |
 | [bench/README.md](bench/README.md) | 20 app requests, the rules of the benchmark and its results |
 | [bench/results/2026-12-18-codex-oneplus-40b651b](bench/results/2026-12-18-codex-oneplus-40b651b/README.md) | First scored run: 15 of 16 requests finished on a OnePlus 10T with a cloud model, every check read afterwards |
+| [docs/bench/film-runs.md](docs/bench/film-runs.md) | The five runs in the Round 2 film, with times, including one whole job on the phone's own model in 334 s. One scene is staged and marked as such |
+
+## Known limits
+
+- While the lead phone repairs an app that fails to start, the testing phone only shows "Opening the app for the first check". The repair is in the log, but not on that screen.
+- After a takeover the new lead stays lead for later jobs, even when the phone that left comes back with a stronger on-phone model. Leaving the crew and pairing again resets the roles.
+- Checks mostly type, choose and read the screen. They seldom press a button such as "Calculate", so that path is tested less.
+- The release build accepts only `https://` model addresses. A model served on the same computer over plain `http://` works only in the debug build.
 
 ## Repository
 
