@@ -88,7 +88,7 @@ class RunActivity : ComponentActivity() {
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 root.removeView(web)
                 web.destroy()
-                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { say(getString(R.string.run_stopped, title)); finish() } else recreate()
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { say(getString(R.string.run_stopped, shown(this@RunActivity, title.toString()))); finish() } else recreate()
                 return true
             }
         }

@@ -117,7 +117,7 @@ class RunActivityTest {
     private val shaker = page("<p>0</p><b></b><script>let n=0;DeviceMotionEvent.requestPermission().then(r=>{document.querySelector('b').textContent=r});addEventListener('devicemotion',()=>{document.querySelector('p').textContent=++n})</script>")
 
     @Test fun motionSensorsNeedTheOwner() {
-        launchRun("shake", "Shake", shaker).use { s ->
+        launchRun("shake", "Sh\u200Bake", shaker).use { s -> // Toli shows the name cleaned
             until("question") { node("Let “Shake” use the motion sensors?") != null }
             s.press("Don't allow")
             until("answer") { s.ask("document.querySelector('b').textContent") == "denied" }
@@ -166,7 +166,7 @@ class RunActivityTest {
         notifications()
         val id = "bridge-" + UUID.randomUUID()
         val key = RunActivity.key(id)
-        launchRun(id, "Fees", reminding(3_600_000)).use { s ->
+        launchRun(id, "Fe\u202Ees\u201D", reminding(3_600_000)).use { s -> // Toli shows the name cleaned
             until("question") { node(wants) != null }
             assertEquals("nothing happens before the answer", "", s.ask(text))
             assertNull(alarm(key, "fee"))
@@ -208,7 +208,7 @@ class RunActivityTest {
         notifications()
         val id = "bridge-" + UUID.randomUUID()
         val key = RunActivity.key(id)
-        launchRun(id, "Fees", reminding(8_000)).use { s ->
+        launchRun(id, "Fe\u202Ees\u201D", reminding(8_000)).use { s -> // Toli shows the name cleaned
             s.press("Allow")
             until("set") { s.ask(text) == "true true" }
             until("shown", seconds = 90) { shown(key) != null }
