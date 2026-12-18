@@ -55,7 +55,7 @@ private const val MAX_REQUEST = 2_000
 @Composable
 fun HomeScreen(
     crew: Crew, history: List<JobRow>, voice: VoiceUi, draft: MutableState<String>, ring: Ring, actions: CrewActions,
-    onAsk: () -> Unit, onModel: () -> Unit, onRules: () -> Unit, onPhone: (NodeId) -> Unit, onAdd: () -> Unit,
+    onAsk: () -> Unit, onModel: () -> Unit, onRules: () -> Unit, onGithub: () -> Unit, onPhone: (NodeId) -> Unit, onAdd: () -> Unit,
 ) {
     val side = Modifier.padding(horizontal = Space.l)
     TwoPane(gap = Space.l, last = true, start = {
@@ -65,6 +65,7 @@ fun HomeScreen(
             RequestTile(draft, voice, ring, actions, onAsk)
             BrainLine(crew.brain, onModel)
             DeskButton(stringResource(R.string.rules_title), onRules, Modifier.fillMaxWidth(), icon = R.drawable.ic_edit)
+            DeskButton(stringResource(R.string.github_title), onGithub, Modifier.fillMaxWidth())
         }
         Column(side, Arrangement.spacedBy(Space.s)) {
             Say(stringResource(R.string.home_try), Type.small)

@@ -29,8 +29,11 @@ import dev.toli.core.agent.CheckEdit
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.checksJson
 import dev.toli.core.job.editProblem
+import dev.toli.core.github.GitHub
+import dev.toli.core.github.GitHubError
 import dev.toli.core.link.PairRequest
 import dev.toli.core.store.FileLogStore
+import dev.toli.crew.github.GitHubStore
 import dev.toli.crew.link.Connector
 import dev.toli.crew.link.LinkFailed
 import dev.toli.crew.link.LinkService
@@ -43,6 +46,7 @@ import dev.toli.crew.runtime.exportZip as zipOf
 import dev.toli.crew.runtime.picture
 import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.CrewUiState
+import dev.toli.crew.ui.GitHubUi
 import dev.toli.crew.ui.Ink
 import dev.toli.crew.ui.PairingUi
 import dev.toli.crew.ui.addCheckRequest
@@ -86,7 +90,7 @@ private fun jobsFolder(app: Application) = File(app.filesDir, "crew").also { job
 }
 
 /** What only this phone's screen knows. */
-data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "")
+data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "", val github: GitHubUi = GitHubUi())
 
 /** Joins the link, the crew engine, the sandbox and the models, and turns their state into what the screens draw. Use it from the main thread. */
 class Controller(private val app: Application, private val foreground: () -> Boolean) : CrewActions {
@@ -110,7 +114,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
 
     private val prefs = app.getSharedPreferences("toli_brain", Context.MODE_PRIVATE) // the phone's one settings file; the house rules are the key "rules"
     private val rules get() = cleanRules(prefs.getString("rules", "").orEmpty())
-    private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules))
+    private val github = GitHubStore(app)
+    private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules, github = GitHubUi(login = github.login(), deviceFlow = BuildConfig.GITHUB_CLIENT_ID.isNotEmpty())))
     private val words = Words(app)
     val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state) { e, l, b, v -> crewUi(e, l, b, v, words) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, CrewUiState(link.self, device.name))
@@ -185,6 +190,42 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         prefs.edit().putString("rules", clean).apply()
         local.update { it.copy(rules = clean) }
     }
+    // ---- GitHub ----
+
+    private fun signedOut() = GitHubUi(deviceFlow = BuildConfig.GITHUB_CLIENT_ID.isNotEmpty())
+    private fun githubUi(change: (GitHubUi) -> GitHubUi) = local.update { it.copy(github = change(it.github)) }
+
+    override fun githubSignIn() {
+        if (BuildConfig.GITHUB_CLIENT_ID.isEmpty()) return
+        // ponytail: the calls that ask GitHub for a code wait for the recorded answers (Ruling G25); the loop that follows them is core's awaitToken.
+        githubUi { it.copy(problem = app.getString(R.string.github_code_later)) }
+    }
+
+    /** GitHub checks the token first. It is kept, encrypted, only when GitHub knows it. It is in no message: a refusal says only what GitHubError says. */
+    override fun githubToken(token: String) {
+        val t = token.trim()
+        if (t.isEmpty() || local.value.github.waiting) return
+        githubUi { it.copy(waiting = true, problem = "") }
+        scope.launch {
+            try {
+                val login = GitHub(t).user()
+                withContext(Dispatchers.IO) { github.save(t, login) }
+                githubUi { GitHubUi(login = login, deviceFlow = it.deviceFlow) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GitHubError) {
+                githubUi { it.copy(waiting = false, problem = app.resources.said(e.message.orEmpty())) }
+            } catch (e: Exception) { // nothing of it is shown: a text of a failed call could hold what was sent
+                githubUi { it.copy(waiting = false, problem = app.getString(R.string.github_unchecked)) }
+            }
+        }
+    }
+
+    override fun githubSignOut() {
+        github.clear()
+        local.update { it.copy(github = signedOut()) }
+    }
+
     private fun onJob(act: (String) -> Unit) { local.value.open?.let { local.update { l -> l.copy(replay = null) }; act(it) } }
     private fun languageOf(text: String) = if (isDevanagari(text)) "hi" else "en"
 

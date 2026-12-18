@@ -349,5 +349,18 @@
         <item>आपने हटाई।</item>
         <item>The app must keep at least one check, so the last one cannot be removed.</item>
         <item>ऐप के पास कम से कम एक जाँच रहनी चाहिए, इसलिए आख़िरी जाँच हटाई नहीं जा सकती।</item>
+        <!-- GitHub sign-in -->
+        <item>GitHub refused the sign-in.</item>
+        <item>GitHub ने साइन इन नहीं माना।</item>
+        <item>GitHub\'s request limit is used up.</item>
+        <item>GitHub की अनुरोध सीमा खत्म हो गई है।</item>
+        <item>The connection to GitHub was lost.</item>
+        <item>GitHub से कनेक्शन टूट गया।</item>
+        <item>GitHub\'s answer was not understood.</item>
+        <item>GitHub का जवाब समझ नहीं आया।</item>
+        <item>GitHub\'s answer was too large.</item>
+        <item>GitHub का जवाब बहुत बड़ा था।</item>
+        <item>GitHub answered %1$s.</item>
+        <item>GitHub ने %1$s जवाब दिया।</item>
     </string-array>
 </resources>

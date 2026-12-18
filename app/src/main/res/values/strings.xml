@@ -388,4 +388,22 @@
     <string name="rules_label">Your rules</string>
     <string name="rules_hint">What every app should follow</string>
     <string name="rules_count">%1$d/%2$d</string>
+    <string name="github_title">GitHub</string>
+    <string name="github_about">Toli keeps your GitHub token on this phone only, encrypted. It is never sent to another phone or written to the log.</string>
+    <string name="github_sign_in">Sign in with GitHub</string>
+    <string name="github_paste">Paste a token</string>
+    <string name="github_paste_button">Paste the token</string>
+    <string name="github_token_safe">The token is checked with GitHub, then kept encrypted on this phone.</string>
+    <string name="github_save">Save</string>
+    <string name="github_checking">Checking the token with GitHub</string>
+    <string name="github_unchecked">The token could not be checked. Try again.</string>
+    <string name="github_code_later">Signing in with a code is not ready yet. Paste a token instead.</string>
+    <string name="github_signed_in">Signed in as %1$s</string>
+    <string name="github_kept">The token is kept encrypted on this phone only.</string>
+    <string name="github_scope">A token limited to chosen repositories is the narrower choice.</string>
+    <string name="github_revoke">You can also revoke a token on GitHub.</string>
+    <string name="github_sign_out">Sign out</string>
+    <string name="github_code_about">Type this code on GitHub, then approve Toli.</string>
+    <string name="github_open">Open GitHub</string>
+    <string name="github_waiting">Waiting for you to approve</string>
 </resources>

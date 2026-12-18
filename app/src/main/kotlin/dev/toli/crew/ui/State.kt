@@ -26,7 +26,15 @@ data class CrewUiState(
     val notice: String? = null,                    // one line, plain words, dismissible
     val permissionAsk: PermissionAsk? = null,      // a generated app wants camera, microphone or sensors
     val rules: String = "",                        // the house rules, as saved on this phone
+    val github: GitHubUi = GitHubUi(),             // sign-in to GitHub on this phone
 )
+
+/**
+ * [login] is who is signed in ("" when nobody). [code] is the code to type on GitHub while a sign-in with a code waits.
+ * [waiting] is true while a token is checked or while GitHub waits for the person. [problem] is one sentence for the sheet.
+ * [deviceFlow] is whether "Sign in with GitHub" is offered at all (this build knows the client id of Toli's GitHub app).
+ */
+data class GitHubUi(val login: String = "", val code: String = "", val waiting: Boolean = false, val problem: String = "", val deviceFlow: Boolean = false)
 
 data class PhoneUi(
     val node: NodeId, val name: String, val isSelf: Boolean, val roles: List<Role>,
@@ -116,6 +124,9 @@ interface CrewActions {
     fun dropCheck(checkId: String, reason: String) // user disputes a check; recorded in the log
     fun addCheck(text: String)                     // open job: a new check in plain words; the crew writes it, tests the app and fixes it
     fun setChecksJson(text: String)                // open job: the checks as edited by hand; refused text is said in a notice
+    fun githubSignIn()                             // sign in with a code (only when this build has the client id)
+    fun githubToken(token: String)                 // sign in with a pasted token: GitHub checks it first, then it is kept encrypted on this phone
+    fun githubSignOut()                            // forget the token on this phone
     fun setRules(text: String)                     // the house rules: saved on this phone and sent with every build, change and retry
     fun runApp(id: String, version: Hash?)         // full screen, outside a job; null is the current version
     fun shareApp(id: String, version: Hash?)

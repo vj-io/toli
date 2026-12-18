@@ -19,6 +19,7 @@ import dev.toli.core.sha256
 import dev.toli.crew.ui.BrainUi
 import dev.toli.crew.ui.CheckRow
 import dev.toli.crew.ui.CrewUiState
+import dev.toli.crew.ui.GitHubUi
 import dev.toli.crew.ui.JobRow
 import dev.toli.crew.ui.JobUi
 import dev.toli.crew.ui.LaneUi
@@ -176,6 +177,9 @@ object Samples {
         "home_notice" to Sample(of(solo, null, local, notice = "Redmi Note 13 left the crew. Its work went to this phone.")),
         "home_four" to Sample(of(leadOf3 + phone("f4", "Pixel 8a", false, Role.HELPER) + phone("f5", "Moto G85", false, Role.HELPER))),
 
+        "github_signed_out" to Sample(of(solo, null, BrainUi.None).copy(github = GitHubUi(deviceFlow = true)), Opening(Over.GITHUB)),
+        "github_signed_in" to Sample(of(solo, null, BrainUi.None).copy(github = GitHubUi(login = "octocat")), Opening(Over.GITHUB)),
+        "github_code" to Sample(of(solo, null, BrainUi.None).copy(github = GitHubUi(code = "WDJB-MJHT", waiting = true, deviceFlow = true)), Opening(Over.GITHUB)),
         "model_new" to Sample(of(solo, null, BrainUi.None), Opening(Over.MODEL, REQUEST, true)),
         "model_downloading" to Sample(of(solo, null, BrainUi.Downloading("Gemma 4 E2B", 812, 2482)), Opening(Over.MODEL)),
         "model_paused" to Sample(of(solo, null, BrainUi.Downloading("Gemma 4 E2B", 812, 2482, true)), Opening(Over.MODEL)),
