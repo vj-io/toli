@@ -814,6 +814,50 @@ class GitHubSyncTest {
         assertEquals("posted once", listOf("$sha pending $PENDING", "$sha error $UNTESTED"), statusesOf(sha))
     }
 
+    @Test(timeout = 20_000) fun aLaptopRowWhoseRunEndedKeepsItsErrorStatusThroughARestartAndALaterRun() {
+        val crew = Crew(five(repo.root))
+        lateinit var sha: String
+        runBlocking {
+            val a = launch { sync(crew).run() }
+            time.pass(1_000)
+            sha = laptop(crew)
+            time.pass(60_000)
+            assertEquals(listOf("$sha pending $PENDING"), statusesOf(sha))
+            a.cancel() // the app is killed while the crew tests the laptop's commit
+            crew.add(JobEvent.Stopped("You stopped it."))
+            val b = launch { sync(crew).run() } // the app starts again, with nothing in memory
+            time.pass(1_000)
+            assertEquals("$sha error $UNTESTED", statusesOf(sha).last())
+            crew.add(JobEvent.Edited(apps[5].hash, apps[5], "a", "edit 7")) // a hand edit on a phone runs as row 7
+            time.pass(1_000)
+            crew.add(proved(apps[5]))
+            crew.add(JobEvent.Done(apps[5].hash))
+            time.pass(5 * 60_000)
+            b.cancel()
+        }
+        assertEquals(7, crew.view.commits.size)
+        assertEquals("never pending again", listOf("$sha pending $PENDING", "$sha error $UNTESTED"), statusesOf(sha))
+    }
+
+    @Test(timeout = 20_000) fun aLaptopCommitOnAJobStoppedBeforeItIsPendingWhileTheCrewTestsIt() {
+        val crew = Crew(five(repo.root, done = false))
+        lateinit var sha: String
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            crew.add(JobEvent.Stopped("You stopped it.")) // the person stops the crew, then fixes the app on a laptop
+            time.pass(1_000)
+            sha = laptop(crew, "Fix it by hand")
+            time.pass(60_000)
+            assertEquals(listOf("$sha pending $PENDING"), statusesOf(sha))
+            crew.add(proved(laptopApp))
+            crew.add(JobEvent.Done(laptopApp.hash))
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(listOf("$sha pending $PENDING", "$sha success 4 of 4 checks proved on OnePlus 10T"), statusesOf(sha))
+    }
+
     @Test(timeout = 20_000) fun aRefusalStatusGitHubRefusesForGoodIsTheLastStatusAsked() {
         val crew = Crew(five(repo.root))
         val s = sync(crew)

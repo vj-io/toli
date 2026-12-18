@@ -360,11 +360,14 @@ class GitHubSync(
         val older = view.copy(log = view.log.subList(0, linked + 1)).history().size
         for (row in view.history()) {
             val commit = view.commits[row.n] ?: row.from.takeIf { it.isNotEmpty() && row.n > older } ?: continue
-            // A laptop row counts only proofs after its Edited, so it is pending until the crew tests it: an older proof of that version may hold other checks.
-            val proofs = if (row.from.isEmpty()) view.proofs else view.log.drop(view.log.indexOfFirst { (it.event as? JobEvent.Edited)?.from == row.from }).mapNotNull { (it.event as? JobEvent.Proved)?.proof }
+            // A laptop row counts only what came after its Edited, so it is pending until the crew tests it: an older proof of that version may hold other checks.
+            val after = if (row.from.isEmpty()) emptyList() else view.log.drop(view.log.indexOfFirst { (it.event as? JobEvent.Edited)?.from == row.from })
+            val proofs = if (row.from.isEmpty()) view.proofs else after.mapNotNull { (it.event as? JobEvent.Proved)?.proof }
             val proof = proofs.lastOrNull { it.version == row.version }
             if (proof == null) {
-                if (row.from == commit && !(if (view.over) once(commit, "error", UNTESTED) else once(commit, "pending", PENDING))) return
+                // Without its own proof its run can only have ended with a Stopped (a Done needs a proof after the Edited), and then it is never pending again.
+                val ended = after.any { it.event is JobEvent.Stopped }
+                if (row.from == commit && !(if (ended) once(commit, "error", UNTESTED) else once(commit, "pending", PENDING))) return
                 continue
             }
             if (commit to proof in posted) continue
