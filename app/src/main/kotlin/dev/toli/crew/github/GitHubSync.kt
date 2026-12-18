@@ -131,8 +131,8 @@ fun publishable(view: JobView): Boolean =
     view.repo.isNotEmpty() && view.pageUrl.isEmpty() && view.history().lastOrNull()?.let { it.version == view.done && it.n in view.commits } == true
 
 /**
- * Puts a job's app on GitHub Pages. Pages is asked for on the private repository first (Ruling G5); only when GitHub refuses that and the
- * person says yes ([makePublic]) is the repository made public. The address is recorded once GitHub has built the page.
+ * Puts a job's app on GitHub Pages. Pages is always asked for on the private repository first (Ruling G5); only when GitHub refuses that
+ * and the person has said yes ([makePublic]) is the repository made public. The address is recorded once GitHub has built the page.
  */
 class Publisher(
     private val state: StateFlow<EngineState>,
@@ -141,15 +141,15 @@ class Publisher(
 ) {
     suspend fun publish(api: GitHubApi, job: String, makePublic: Boolean = false): Publish {
         val full = state.value.jobs[job]?.takeIf(::publishable)?.repo ?: return Publish.Stopped
-        if (makePublic) api.setPublic(full)
         try {
             api.enablePages(full)
         } catch (e: GitHubError.Conflict) {
             // Pages is on already: its page is read below.
         } catch (e: GitHubError.Invalid) {
             // ponytail: no refusal for a private repository is recorded (the owner's account allows it); a 422 is taken as one. A 403, a token without the Pages permission, is not.
-            if (makePublic) throw e
-            return Publish.Private
+            if (!makePublic) return Publish.Private
+            api.setPublic(full) // only after GitHub refused the private repository in this same call
+            api.enablePages(full) // a second refusal is GitHub's answer
         }
         repeat(PAGE_READS) { i ->
             if (i > 0) wait(PAGE_STEP_MS)

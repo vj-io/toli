@@ -800,10 +800,10 @@ class GitHubSyncTest {
         assertEquals(emptyList<String>(), published)
     }
 
-    @Test(timeout = 20_000) fun withAYesTheRepositoryIsMadePublicBeforePagesIsTurnedOn() {
+    @Test(timeout = 20_000) fun withAYesTheRepositoryIsMadePublicOnlyAfterGitHubRefusesItAgain() {
         repo.pagesFromPrivate = false
         assertEquals(Publish.Done, publish(Crew(onGitHub(repo.root)), makePublic = true)?.getOrThrow())
-        assertEquals(listOf("setPublic", "enablePages", "pages"), repo.calls.map { it.second })
+        assertEquals(listOf("enablePages", "setPublic", "enablePages", "pages"), repo.calls.map { it.second })
         assertFalse(repo.private)
         assertEquals(listOf("$J $PAGE"), published)
     }
@@ -812,8 +812,14 @@ class GitHubSyncTest {
         repo.fail = { if (it == "enablePages") GitHubError.Invalid("refused") else null }
         val e = publish(Crew(onGitHub(repo.root)), makePublic = true)?.exceptionOrNull()
         assertTrue("$e", e is GitHubError.Invalid)
-        assertEquals(listOf("setPublic", "enablePages"), repo.calls.map { it.second })
+        assertEquals(listOf("enablePages", "setPublic", "enablePages"), repo.calls.map { it.second })
         assertEquals(emptyList<String>(), published)
+    }
+
+    @Test(timeout = 20_000) fun aYesWhereGitHubServesThePrivateRepositoryKeepsItPrivate() {
+        assertEquals(Publish.Done, publish(Crew(onGitHub(repo.root)), makePublic = true)?.getOrThrow())
+        assertEquals(listOf("enablePages", "pages"), repo.calls.map { it.second })
+        assertTrue(repo.private)
     }
 
     @Test(timeout = 20_000) fun pagesThatAreOnAlreadyAreReadAndPublished() {
