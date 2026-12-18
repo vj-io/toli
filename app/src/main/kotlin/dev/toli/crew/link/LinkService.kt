@@ -182,14 +182,38 @@ fun rememberLinkPermission(onAnswer: (Boolean) -> Unit): () -> Unit {
     val prefs = remember { context.getSharedPreferences("link", Context.MODE_PRIVATE) }
     return {
         // The notification question is asked once: a phone that said no is not asked again each time Add a phone is tapped.
-        val asked = prefs.getBoolean("asked_notifications", false)
+        val asked = prefs.getBoolean(ASKED_NOTIFICATIONS, false)
         val missing = buildList {
             add(need)
             if (Build.VERSION.SDK_INT < 33) add(Manifest.permission.ACCESS_COARSE_LOCATION) // Android 12 wants both in one question
             else if (!asked) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filterNot(::has)
-        if (Manifest.permission.POST_NOTIFICATIONS in missing) prefs.edit().putBoolean("asked_notifications", true).apply()
+        if (Manifest.permission.POST_NOTIFICATIONS in missing) prefs.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
         if (missing.isEmpty()) answer(true) else ask.launch(missing.toTypedArray())
+    }
+}
+
+private const val ASKED_NOTIFICATIONS = "asked_notifications"
+
+/** Whether to ask now if Toli may show notifications: Android 13 or newer, not allowed yet, and never asked before (a no stays a no). */
+internal fun askNotifications(sdk: Int, granted: Boolean, asked: Boolean) = sdk >= 33 && !granted && !asked
+
+/**
+ * Returns a function to call when this phone asks for a job. The first time, it asks whether Toli may show notifications, then calls
+ * [then] whatever the answer. Only Add a phone and Join asked before, so a phone alone kept its job's notice hidden.
+ */
+@Composable
+fun rememberNotificationAsk(then: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val go by rememberUpdatedState(then)
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { go() }
+    val prefs = remember { context.getSharedPreferences("link", Context.MODE_PRIVATE) }
+    return {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (askNotifications(Build.VERSION.SDK_INT, granted, prefs.getBoolean(ASKED_NOTIFICATIONS, false))) {
+            prefs.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
+            ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else go()
     }
 }
 

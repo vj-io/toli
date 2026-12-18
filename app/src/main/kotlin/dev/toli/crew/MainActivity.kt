@@ -24,6 +24,7 @@ import dev.toli.crew.link.Invite
 import dev.toli.crew.link.KeepScreenOn
 import dev.toli.crew.link.QrScanner
 import dev.toli.crew.link.rememberLinkPermission
+import dev.toli.crew.link.rememberNotificationAsk
 import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.Question
 import dev.toli.crew.ui.ToliApp
@@ -45,12 +46,14 @@ class MainActivity : ComponentActivity() {
             val link = rememberUpdatedState(rememberLinkPermission { if (it) next() else toli.notice(getString(R.string.need_nearby)) })
             val mic = rememberLauncherForActivityResult(RequestPermission()) { if (it) next() else toli.notice(getString(R.string.need_microphone)) }
             val modelFile = rememberLauncherForActivityResult(OpenDocument()) { it?.let(toli::importModel) }
+            val notify = rememberUpdatedState(rememberNotificationAsk { next() }) // once, at the first job: the job starts whatever the answer
             val actions = remember {
                 object : CrewActions by toli {
                     override fun hostCrew() { next = toli::hostCrew; link.value() }
                     override fun scanToJoin() { next = toli::scanToJoin; link.value() }
                     override fun listen(lang: String) { next = { toli.listen(lang) }; mic.launch(Manifest.permission.RECORD_AUDIO) }
                     override fun importLocalModel() = modelFile.launch(arrayOf("*/*")) // a .litertlm file has no type of its own
+                    override fun ask(request: String) { next = { toli.ask(request) }; notify.value() }
                 }
             }
             KeepScreenOn(state.job?.phase?.ended == false)
