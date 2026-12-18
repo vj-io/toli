@@ -26,7 +26,7 @@ private val ways = listOf(
     Way("retryJob()", "card_stopped") { press(s(R.string.try_again), it) },
     Way("changeJob(larger text)", "card_proven") { press(s(R.string.change_app)); type("larger text"); press(s(R.string.change_send), it) },
     Way("setTheme(Theme(accent=blue, mode=auto, large=false, square=false))", "card_proven") { press(s(R.string.theme_title)); press(s(R.string.accent_blue), it) },
-    Way("editApp({index.html=<p>changed</p>, app.js=const owed = new Map();\n// shares\nreturn owed;}, Changed by hand)", "card_proven") {
+    Way("editApp({index.html=<p>changed</p>, app.js=const owed = new Map();\n// shares\nreturn owed;}, {note})", "card_proven") {
         press(s(R.string.code_title)); press(s(R.string.code_edit)); type("<p>changed</p>"); press(s(R.string.code_save), it)
     },
     Way("restore(${sha256("version 1")}, 1)", "card_proven") { press(s(R.string.versions_title)); press(s(R.string.version_restore), it) },
@@ -63,8 +63,10 @@ private val ways = listOf(
 
 @RunWith(Parameterized::class)
 class ActionsTest(private val way: Way) : OnScreen() {
-    @Test fun oneTapAsksOnce() { open(way.screen); way.steps(this, false); expect(way.call) }
-    @Test fun aDoubleTapAsksOnce() { open(way.screen); way.steps(this, true); expect(way.call) }
+    @Test fun oneTapAsksOnce() { open(way.screen); way.steps(this, false); expect(call()) }
+    @Test fun aDoubleTapAsksOnce() { open(way.screen); way.steps(this, true); expect(call()) }
+    /** "{note}" stands for the note of a hand edit, in the language of the screen. */
+    private fun call() = way.call.replace("{note}", s(R.string.changed_by_hand))
 
     companion object { @JvmStatic @Parameterized.Parameters(name = "{0}") fun all() = ways }
 }

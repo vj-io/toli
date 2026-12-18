@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.editProblem
@@ -76,20 +79,26 @@ fun CodeScreen(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Column(M
     val note = stringResource(R.string.changed_by_hand)
     val context = LocalContext.current
     TopRow(onClose, label = stringResource(R.string.back), title = stringResource(R.string.code_title))
+    // Not DeskButton: its weighted text gets no width inside a scrolling row, and it is taller than a tab needs to be.
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.l), Arrangement.spacedBy(Space.s)) {
         names.forEach { name ->
             val on = name == tab
-            DeskButton(name, { tab = name }, Modifier.semantics { selected = on }, if (on) Look.MAIN else Look.PLAIN)
+            Box(Modifier.defaultMinSize(Space.touch, Space.touch).clickable(role = Role.Tab) { tab = name }.semantics { selected = on }, Alignment.Center) {
+                Box(Modifier.background(if (on) Ink.fixed else Ink.tile, Shapes.chip).border(Edge.line, Ink.ink, Shapes.chip).padding(horizontal = Space.m, vertical = Space.xs)) { Say(name, Type.strong, maxLines = 1) }
+            }
         }
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(Space.l).background(Ink.tile, Shapes.button).border(Edge.line, Ink.ink, Shapes.button)) {
-        if (editing) {
+        key(tab) { if (editing) {
             var field by remember(tab) { mutableStateOf(TextFieldValue(now)) }
             val put = { v: TextFieldValue -> field = v; drafts = drafts + (tab to v.text); problem = null }
             Column(Modifier.fillMaxSize()) {
                 BasicTextField(
-                    field, put, Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(Space.s).semantics { contentDescription = tab },
+                    field, put, Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).semantics { contentDescription = tab },
                     textStyle = codeStyle, cursorBrush = SolidColor(Ink.ink),
+                    // The code is not prose: no corrections, and a keyboard that types plain characters.
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+                    decorationBox = { text -> Box(Modifier.padding(Space.m)) { text() } },
                 )
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).semantics { contentDescription = context.getString(R.string.code_symbols) }) {
                     symbols.forEach { s ->
@@ -103,9 +112,10 @@ fun CodeScreen(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Column(M
                     }
                 }
             }
-        } else Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(Space.s)) {
-            BasicText(remember(tab, now) { coloured(tab, now) }, style = codeStyle)
-        }
+        } else Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())) {
+            // ponytail: one Text for the whole file, coloured in one go when the file or tab changes (200 KB at most). Lazy lines if files ever grow.
+            BasicText(remember(tab, now) { coloured(tab, now) }, Modifier.padding(Space.m), style = codeStyle)
+        } }
     }
     problem?.let { Say(said(it), Type.strong, Modifier.padding(horizontal = Space.l)) }
     FlowRow(Modifier.fillMaxWidth().padding(Space.l).clearOfBar(), Arrangement.spacedBy(Space.s), Arrangement.spacedBy(Space.s)) {

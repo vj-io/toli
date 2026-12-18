@@ -25,12 +25,13 @@ private const val SHOWN_LINES = 300
 fun VersionsSheet(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Sheet(onClose) {
     var compare by rememberSaveable { mutableStateOf<Int?>(null) }
     Head(stringResource(R.string.versions_title))
+    val newest = job.history.lastOrNull { it.version == job.version }?.n // after Try again or a restore, older rows can hold the same files
     job.history.asReversed().forEach { row ->
-        val now = row.version == job.version
+        val now = row.n == newest
         val before = job.history.firstOrNull { it.n == row.n - 1 }
         Tile(Modifier.fillMaxWidth()) {
             Say(stringResource(R.string.version_n, row.n) + if (now) "  ·  " + stringResource(R.string.version_current) else "", Type.strong)
-            if (row.note.isNotBlank()) Say(row.note)
+            if (row.note.isNotBlank()) Say(said(row.note))
             Say(
                 listOfNotNull(
                     if (row.passed != null && row.of != null) stringResource(R.string.version_checks, row.passed, row.of) else stringResource(R.string.version_untested),
@@ -41,7 +42,7 @@ fun VersionsSheet(job: JobUi, actions: CrewActions, onClose: () -> Unit) = Sheet
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 DeskButton(stringResource(R.string.version_open), { actions.runApp(job.id, row.version) }, icon = R.drawable.ic_play)
                 if (before != null) DeskButton(stringResource(R.string.version_compare), { compare = if (compare == row.n) null else row.n })
-                if (!now) DeskButton(stringResource(R.string.version_restore), { onClose(); actions.restore(row.version, row.n) }, icon = R.drawable.ic_again)
+                if (row.version != job.version) DeskButton(stringResource(R.string.version_restore), { onClose(); actions.restore(row.version, row.n) }, icon = R.drawable.ic_again)
             }
             if (compare == row.n && before != null) Compare(before.files, row.files)
         }

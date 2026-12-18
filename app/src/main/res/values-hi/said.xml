@@ -82,6 +82,16 @@
         <item>the app is larger than %1$s KB</item>
         <item>ऐप %1$s KB से बड़ा है</item>
 
+        <!-- The note beside a version -->
+        <item>First version</item>
+        <item>पहला वर्शन</item>
+        <item>Changed as asked</item>
+        <item>माँग के अनुसार बदला</item>
+        <item>Repaired an error at the start</item>
+        <item>शुरू की एक गड़बड़ी ठीक की</item>
+        <item>Repaired an error at the start.</item>
+        <item>शुरू की एक गड़बड़ी ठीक की।</item>
+
         <!-- How a phone tries to fix an app -->
         <item>Make the smallest change that fixes the cause. Touch nothing else.</item>
         <item>जितना कम हो सके उतना बदलकर असली वजह ठीक करें। और कुछ न छेड़ें।</item>

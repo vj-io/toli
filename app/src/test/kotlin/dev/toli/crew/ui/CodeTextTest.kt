@@ -39,8 +39,11 @@ class CodeTextTest {
 
     @Test fun otherFilesAndSortedSpans() {
         assertEquals(emptyList<Span>(), highlight("notes.txt", "const x"))
-        val spans = highlight("app.js", "let a = \"b\"; // c\nvar d")
-        assertTrue(spans.zipWithNext().all { (x, y) -> x.end <= y.start })
+        for ((file, text) in listOf("app.js" to "let a = \"b\"; // c\nvar d", "index.html" to "<!-- c --><a href=\"x\" id='y'>t</a><p class=z>")) {
+            val spans = highlight(file, text)
+            assertTrue("$file has spans", spans.size > 2)
+            assertTrue("$file spans are in order and apart", spans.zipWithNext().all { (x, y) -> x.end <= y.start })
+        }
     }
 
     @Test fun versionDiffCountsPerFile() {

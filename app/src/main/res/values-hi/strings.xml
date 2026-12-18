@@ -349,15 +349,15 @@
     <string name="add_proven">पिछला साबित वर्शन होम स्क्रीन पर जोड़ें</string>
     <string name="share_proven">पिछला साबित वर्शन शेयर करें</string>
     <!-- Versions and code -->
-    <string name="versions_title">संस्करण</string>
-    <string name="version_n">संस्करण %1$d</string>
+    <string name="versions_title">वर्शन</string>
+    <string name="version_n">वर्शन %1$d</string>
     <string name="version_checks">%1$d/%2$d जाँचें</string>
     <string name="version_untested">जाँचा नहीं गया</string>
     <string name="version_current">अभी का</string>
     <string name="version_open">खोलें</string>
     <string name="version_compare">तुलना करें</string>
     <string name="version_restore">वापस लाएँ</string>
-    <string name="compare_same">पिछले संस्करण से कोई पंक्ति नहीं बदली।</string>
+    <string name="compare_same">पिछले वर्शन से कोई पंक्ति नहीं बदली।</string>
     <string name="diff_counts">+%1$d −%2$d</string>
     <string name="diff_more">%1$d और पंक्तियाँ दिखाई नहीं गईं</string>
     <string name="code_title">कोड</string>

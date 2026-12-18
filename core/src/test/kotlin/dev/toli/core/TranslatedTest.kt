@@ -28,8 +28,8 @@ class TranslatedTest {
     private val notShown = setOf(
         // Doing.text: the screens have their own words for each
         "Writing the checks", "Writing the app", "Showing the app", "Testing the app", "Trying a fix", "Not reachable",
-        // why another phone leads, and the note beside a version: in the log, on no screen
-        "◌ left", "◌ stopped answering", "◌ is not here", "◌ has a model", "◌ is hot or low on battery", "A phone", "First version", "Changed as asked", "Repaired an error at the start. ◌",
+        // why another phone leads: in the log, on no screen
+        "◌ left", "◌ stopped answering", "◌ is not here", "◌ has a model", "◌ is hot or low on battery", "A phone",
         // a mistake in our own code, or text for a model or another computer
         "The request is empty", "only the Lead appends", "Message text of ◌ bytes is over the limit", "Blob of ◌ bytes is over the limit", "Hello without a session", "No answer from ◌ within ◌ ms",
         "Bearer ◌", "text/event-stream, application/json", "model address must be https", "cannot move the model into place", "cannot save spend total",

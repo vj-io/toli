@@ -19,5 +19,5 @@
     <string name="join_bad">यह न्योता काम नहीं करता</string>
     <string name="join_bad_about">दूसरे फ़ोन पर नया कोड माँगें।</string>
     <string name="dont_join">अभी नहीं</string>
-    <string name="restored_version">संस्करण %1$d वापस लाया गया</string>
+    <string name="restored_version">वर्शन %1$d वापस लाया गया</string>
 </resources>
