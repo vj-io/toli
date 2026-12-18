@@ -171,6 +171,8 @@ class WebAppDriverTest {
             assertFalse("$wanted in $page", shows(page, wanted))
         run(page("<p data-testid=s>Unpaid</p>"), ExpectText("s", "Paid")).fails(0, "“s” shows “Paid”", "It shows “Unpaid”")
         run(page("<p data-testid=s>Rent ₹1,200</p>"), ExpectText("s", "1200")).passes()
+        run(page("<p data-testid=s>Ravi owes Asha<span>300</span></p>"), ExpectText("s", "Asha"), ExpectText("s", "300")).passes()
+        run(page("<p data-testid=s>Ravi owes Asha300</p>"), ExpectText("s", "Ash")).fails(0, "“s” shows “Ash”", "It shows “Ravi owes Asha300”")
     }
 
     @Test fun datesAndTimesBecomeIso() {

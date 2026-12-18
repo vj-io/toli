@@ -64,7 +64,7 @@ private fun plain(text: String): Pair<String, BooleanArray> {
 private fun edge(p: String, gap: BooleanArray, i: Int, wanted: Char, before: Boolean): Boolean {
     if (!wanted.inWord() || i == 0 || i == p.length || gap[i]) return true
     val next = if (before) p[i - 1] else p[i]
-    if (next.inWord()) return false
+    if (next.inWord()) return next.isDigit() != wanted.isDigit() // "Asha" is in "Asha300": a name and its amount in two spans with no space
     if (!wanted.isDigit() || next != '.' && next != ',') return true
     if (before) return !(i >= 2 && !gap[i - 1] && p[i - 2].isDigit())
     if (gap[i + 1]) return true
