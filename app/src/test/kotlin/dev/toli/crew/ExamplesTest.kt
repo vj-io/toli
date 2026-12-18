@@ -38,4 +38,12 @@ class ExamplesTest {
         assertFalse(File(root, "work").exists())
         assertNotNull(assets.resolve("examples/jobs").list())
     }
+
+    @Test fun `the screenshots the examples name are known, so no peer is asked for them`() {
+        val texts = assets.resolve("examples/jobs").listFiles().orEmpty().map { it.readText() }
+        val named = Regex("\"shot\":\"([0-9a-f]{64})\"").findAll(texts.joinToString()).map { it.groupValues[1] }.toSet()
+        assertEquals("the logs name 11 different pictures", 11, named.size)
+        assertEquals(named, shippedShots(texts))
+        assertTrue("none of them ships", named.none { assets.resolve("examples/blobs/$it").exists() })
+    }
 }

@@ -91,6 +91,10 @@ internal fun seedExamples(jobs: File, work: File, list: (String) -> List<String>
     work.renameTo(jobs) // all or nothing: half a job would look like one to go on with
 }
 
+/** The proof screenshots named in example logs ([texts]). */
+internal fun shippedShots(texts: List<String>): Set<String> =
+    Regex("\"shot\":\"([0-9a-f]{64})\"").findAll(texts.joinToString("\n")).mapTo(HashSet()) { it.groupValues[1] }
+
 /** What only this phone's screen knows. */
 data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "")
 
@@ -105,8 +109,9 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     val driver = WebAppDriver(app)
     val brains: Brains = Brains(app, scope, busy = { jobRunning() }) { notice(app.getString(R.string.spend_warning, it.usd, it.capUsd)) }
     private val started = System.currentTimeMillis() - SystemClock.elapsedRealtime() // A correction of the phone's clock must not make other phones look gone.
+    private val store = FileLogStore(jobsFolder(app))
     private val engine = CrewEngine(
-        link.self, if (BuildConfig.DEBUG) Traced(link) else link, FileLogStore(jobsFolder(app)), driver, { brains.client },
+        link.self, if (BuildConfig.DEBUG) Traced(link) else link, store, driver, { brains.client },
         { device.status(link.self, null, false, foreground()) }, { started + SystemClock.elapsedRealtime() }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
         reach = { node -> connector.members().firstOrNull { it.node == node } },
     )
@@ -194,7 +199,10 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private fun onJob(act: (String) -> Unit) { local.value.open?.let { local.update { l -> l.copy(replay = null) }; act(it) } }
     private fun languageOf(text: String) = if (isDevanagari(text)) "hi" else "en"
 
-    suspend fun shot(hash: Hash): ImageBitmap? = engine.blob(hash)?.let { withContext(Dispatchers.Default) { picture(it)?.asImageBitmap() } }
+    /** The screenshots that the example logs name. They were never shipped, so no phone has them: asking each peer would wait 20 s per picture. */
+    private val shipped: Set<Hash> by lazy { shippedShots(app.assets.list("examples/jobs").orEmpty().map { app.assets.open("examples/jobs/$it").bufferedReader().use { r -> r.readText() } }) }
+
+    suspend fun shot(hash: Hash): ImageBitmap? = (if (hash in shipped) store.blob(hash) else engine.blob(hash))?.let { withContext(Dispatchers.Default) { picture(it)?.asImageBitmap() } }
 
     // ---- Finished apps ----
 
