@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 57.715
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:11:30.545 I/ToliTest(11679): job ae7529d4-af25-4014-951e-f7c83d780b89
+12-18 07:11:30.546 I/ToliTest(11679): 0 s CHECKS round 0 proofs 0 
+12-18 07:11:39.914 I/ToliTest(11679): 9 s PLAN round 0 proofs 0 
+12-18 07:11:44.918 I/ToliTest(11679): 14 s BUILD round 0 proofs 0 
+12-18 07:12:17.429 I/ToliTest(11679): 46 s PROVE round 0 proofs 0 
+12-18 07:12:24.027 I/ToliTest(11679): 53 s DONE round 0 proofs 1 
+12-18 07:12:25.458 I/ToliTest(11679): log 0 s Pinned 
+12-18 07:12:25.458 I/ToliTest(11679): log 9 s ChecksReady 9189 ms Starts a 25-minute work session | Pauses the timer | Resets to a work session | Includes a five-minute break
+12-18 07:12:25.458 I/ToliTest(11679): log 14 s Planned Study Timer: [Start with a 25-minute work session., Pause, resume, or reset the timer., Switch to a 5-minute break after work., Save the timer state on this device.]
+12-18 07:12:25.458 I/ToliTest(11679): log 46 s Built round 0 lane 0 37531 ms {index.html=812, style.css=1471, app.js=4082} First version
+12-18 07:12:25.458 I/ToliTest(11679): log 53 s Proved 4/4 [] [] Metrics(loadMs=41, jsHeapKb=null, appPssKb=174007, slowFrames=13, frames=303, thermalStatus=0, batteryTempC=25.0, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:12:25.458 I/ToliTest(11679): log 53 s Done 
+12-18 07:12:25.629 I/ToliTest(11679): network during the job: 64367 bytes sent, 195983 received

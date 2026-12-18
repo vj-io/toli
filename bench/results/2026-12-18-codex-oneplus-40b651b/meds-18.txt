@@ -1,0 +1,27 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 92.641
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:26:34.984 I/ToliTest(18607): job 4b10b8f8-6360-45d5-91ed-58d7542d93f7
+12-18 07:26:34.985 I/ToliTest(18607): 0 s CHECKS round 0 proofs 0 
+12-18 07:27:02.171 I/ToliTest(18607): 27 s PLAN round 0 proofs 0 
+12-18 07:27:07.420 I/ToliTest(18607): 32 s BUILD round 0 proofs 0 
+12-18 07:27:49.044 I/ToliTest(18607): 74 s PROVE round 0 proofs 0 
+12-18 07:27:55.072 I/ToliTest(18607): 80 s FIX round 1 proofs 1 
+12-18 07:28:03.716 I/ToliTest(18607): 88 s DONE round 1 proofs 2 
+12-18 07:28:05.115 I/ToliTest(18607): log 0 s Pinned 
+12-18 07:28:05.115 I/ToliTest(18607): log 27 s ChecksReady 27086 ms दवा का नाम और समय सूची में जोड़ें | दवा लेने का समय सूची में दिखे | आज ली का निशान लगाया जा सकता है | एक से अधिक दवाएँ सूची में जोड़ें | दवा की जानकारी दोबारा खोलने पर भी रहे
+12-18 07:28:05.115 I/ToliTest(18607): log 32 s Planned दादी की दवा सूची: [दवा का नाम और समय भरकर सूची में जोड़ें।, हर दवा के सामने आज ली या नहीं का निशान लगाएँ।, सूची और निशान अपने आप सुरक्षित रखें।, गलत जानकारी पर पेज पर छोटा संदेश दिखाएँ।]
+12-18 07:28:05.115 I/ToliTest(18607): log 74 s Built round 0 lane 0 46912 ms {index.html=1344, style.css=2817, app.js=3487} First version
+12-18 07:28:05.115 I/ToliTest(18607): log 79 s Proved 4/5 [c2 step 3: expected “medicine-row” shows “19:30”, got It shows “विटामिन शाम 7:30 आज ली”] [] Metrics(loadMs=48, jsHeapKb=null, appPssKb=181124, slowFrames=21, frames=273, thermalStatus=0, batteryTempC=25.8, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:28:05.115 I/ToliTest(18607): log 79 s RaceStarted 
+12-18 07:28:05.115 I/ToliTest(18607): log 85 s Built round 1 lane 0 5263 ms {index.html=1344, style.css=2817, app.js=3475} सूची में समय को “शाम 7:30” में बदला जा रहा था; अब चुना हुआ समय “19:30” रूप में दिखेगा।
+12-18 07:28:05.115 I/ToliTest(18607): log 88 s Proved 5/5 [] [] Metrics(loadMs=35, jsHeapKb=null, appPssKb=189851, slowFrames=17, frames=169, thermalStatus=0, batteryTempC=25.8, widthPx=1080, heightPx=2412, density=2.55)
+12-18 07:28:05.115 I/ToliTest(18607): log 88 s FixKept 
+12-18 07:28:05.115 I/ToliTest(18607): log 88 s Done 
+12-18 07:28:05.296 I/ToliTest(18607): network during the job: 114062 bytes sent, 321669 received

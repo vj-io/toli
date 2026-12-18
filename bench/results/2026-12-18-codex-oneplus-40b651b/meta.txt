@@ -1,0 +1,7 @@
+commit: 40b651b756c397c3b50fb5d71aaf0494357c1921 Checks: a control inside a row gets its own id; a tap on a whole row is sent back
+model: codex via http://127.0.0.1:8791/v1
+phone: CPH2413, Android 15
+started: 2026-12-18 06:37 IST
+model detail: gpt-6-luna via codex-cli 0.161.0, reasoning effort low per turn, devmodel.py sha256 52bda88cd9631e6f
+repeated: 13 runs stopped at 06:43 by the model service (Codex usage limit, 5-hour window), before writing any checks; their logs are in repeated/. Repeat started 2026-12-18 07:11 IST.
+model detail: gpt-6-luna via codex-cli 0.161.0, reasoning effort low per turn, devmodel.py sha256 52bda88cd9631e6f

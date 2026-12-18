@@ -1,0 +1,27 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 91.05
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:19:14.514 I/ToliTest(15208): job 9dc05453-6bb4-47b6-933f-6966cd3e29b4
+12-18 07:19:14.517 I/ToliTest(15208): 0 s CHECKS round 0 proofs 0 
+12-18 07:19:41.036 I/ToliTest(15208): 26 s PLAN round 0 proofs 0 
+12-18 07:19:45.484 I/ToliTest(15208): 30 s BUILD round 0 proofs 0 
+12-18 07:20:18.969 I/ToliTest(15208): 64 s PROVE round 0 proofs 0 
+12-18 07:20:24.570 I/ToliTest(15208): 70 s FIX round 1 proofs 1 
+12-18 07:20:41.669 I/ToliTest(15208): 87 s DONE round 1 proofs 2 
+12-18 07:20:43.064 I/ToliTest(15208): log 0 s Pinned 
+12-18 07:20:43.064 I/ToliTest(15208): log 26 s ChecksReady 26581 ms Scores runs, wickets and overs | Counts balls even when no runs are scored | Updates the score for boundaries | Records more than one wicket
+12-18 07:20:43.064 I/ToliTest(15208): log 31 s Planned Gully Score: [Tap run buttons or wicket to update the score., Show total runs, wickets, and overs with balls., Save the score on this device and restore it on return.]
+12-18 07:20:43.065 I/ToliTest(15208): log 64 s Built round 0 lane 0 37847 ms {index.html=1701, style.css=2237, app.js=2240} First version
+12-18 07:20:43.065 I/ToliTest(15208): log 70 s Proved 3/4 [c1 step 9: expected “overs” shows “1.0”, got It shows “1.1”] [] Metrics(loadMs=35, jsHeapKb=null, appPssKb=177127, slowFrames=9, frames=273, thermalStatus=0, batteryTempC=25.4, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:20:43.065 I/ToliTest(15208): log 70 s RaceStarted 
+12-18 07:20:43.065 I/ToliTest(15208): log 84 s Built round 1 lane 1 7517 ms {index.html=1701, style.css=2237, app.js=2168} A wicket incorrectly advanced the ball count; wickets now change only the wicket total, so overs stay correct.
+12-18 07:20:43.065 I/ToliTest(15208): log 87 s Proved 4/4 [] [] Metrics(loadMs=29, jsHeapKb=null, appPssKb=222813, slowFrames=10, frames=189, thermalStatus=0, batteryTempC=25.4, widthPx=1080, heightPx=2412, density=2.55)
+12-18 07:20:43.065 I/ToliTest(15208): log 87 s FixKept 
+12-18 07:20:43.065 I/ToliTest(15208): log 87 s Done 
+12-18 07:20:43.235 I/ToliTest(15208): network during the job: 110091 bytes sent, 278760 received

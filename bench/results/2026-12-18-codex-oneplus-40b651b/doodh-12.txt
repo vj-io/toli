@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 101.49
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:17:31.871 I/ToliTest(14535): job c4d81417-a263-427c-820c-82660d4948ff
+12-18 07:17:31.875 I/ToliTest(14535): 0 s CHECKS round 0 proofs 0 
+12-18 07:18:07.480 I/ToliTest(14535): 35 s PLAN round 0 proofs 0 
+12-18 07:18:12.509 I/ToliTest(14535): 40 s BUILD round 0 proofs 0 
+12-18 07:19:06.093 I/ToliTest(14535): 94 s PROVE round 0 proofs 0 
+12-18 07:19:09.452 I/ToliTest(14535): 97 s DONE round 0 proofs 1 
+12-18 07:19:10.825 I/ToliTest(14535): log 0 s Pinned 
+12-18 07:19:10.825 I/ToliTest(14535): log 35 s ChecksReady 35578 ms दैनिक दूध का हिसाब जोड़कर बिल दिखाता है | अलग-अलग भाव से बिल का सही योग दिखाता है | एक दिन की मात्रा और भाव सूची में दिखाता है | दर्ज दिन का हिसाब याद रखता है
+12-18 07:19:10.825 I/ToliTest(14535): log 40 s Planned दूध हिसाब: [रोज़ की दूध मात्रा और प्रति लीटर भाव दर्ज करें।, हर दिन की प्रविष्टि जोड़ने के क्रम में दिखाएँ।, चुने हुए महीने की कुल मात्रा और बिल तुरंत दिखाएँ।, प्रविष्टियाँ इस डिवाइस पर सहेजें।]
+12-18 07:19:10.825 I/ToliTest(14535): log 94 s Built round 0 lane 0 58685 ms {index.html=2294, style.css=3749, app.js=3986} First version
+12-18 07:19:10.825 I/ToliTest(14535): log 97 s Proved 4/4 [] [] Metrics(loadMs=43, jsHeapKb=null, appPssKb=183768, slowFrames=7, frames=272, thermalStatus=0, batteryTempC=25.4, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:19:10.825 I/ToliTest(14535): log 97 s Done 
+12-18 07:19:10.979 I/ToliTest(14535): network during the job: 129003 bytes sent, 387222 received

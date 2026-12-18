@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 83.43
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:25:10.314 I/ToliTest(18004): job 83922cb0-e83a-467f-8bee-4c274f070b22
+12-18 07:25:10.315 I/ToliTest(18004): 0 s CHECKS round 0 proofs 0 
+12-18 07:25:35.269 I/ToliTest(18004): 24 s PLAN round 0 proofs 0 
+12-18 07:25:42.308 I/ToliTest(18004): 31 s BUILD round 0 proofs 0 
+12-18 07:26:26.860 I/ToliTest(18004): 76 s PROVE round 0 proofs 0 
+12-18 07:26:29.853 I/ToliTest(18004): 79 s DONE round 0 proofs 1 
+12-18 07:26:31.260 I/ToliTest(18004): log 0 s Pinned 
+12-18 07:26:31.260 I/ToliTest(18004): log 24 s ChecksReady 24866 ms Save bus timings | Save multiple bus timings | Keep saved timings after reopening | Identify the next bus from the current time
+12-18 07:26:31.260 I/ToliTest(18004): log 31 s Planned Bus Next: [Save each bus name or route with its departure time., Show saved buses in the order added., Find the next departure after the current time., Keep bus timings saved on this device.]
+12-18 07:26:31.260 I/ToliTest(18004): log 76 s Built round 0 lane 0 51569 ms {index.html=1756, style.css=3197, app.js=3283} First version
+12-18 07:26:31.260 I/ToliTest(18004): log 79 s Proved 4/4 [] [] Metrics(loadMs=60, jsHeapKb=null, appPssKb=181643, slowFrames=14, frames=179, thermalStatus=0, batteryTempC=25.8, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:26:31.260 I/ToliTest(18004): log 79 s Done 
+12-18 07:26:31.420 I/ToliTest(18004): network during the job: 100416 bytes sent, 311046 received

@@ -1,0 +1,23 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 115.743
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:14:11.272 I/ToliTest(13118): job 4c9d18d2-21ed-47b5-a876-3672527e394b
+12-18 07:14:11.276 I/ToliTest(13118): 0 s CHECKS round 0 proofs 0 
+12-18 07:15:10.070 I/ToliTest(13118): 58 s PLAN round 0 proofs 0 
+12-18 07:15:14.724 I/ToliTest(13118): 63 s BUILD round 0 proofs 0 
+12-18 07:15:45.613 I/ToliTest(13118): 94 s PROVE round 0 proofs 0 
+12-18 07:16:03.114 I/ToliTest(13118): 111 s DONE round 0 proofs 1 
+12-18 07:16:04.522 I/ToliTest(13118): log 0 s Pinned 
+12-18 07:16:04.522 I/ToliTest(13118): log 58 s ChecksReady 33260 ms Splits the bill and tip, rounding up | Rounds a fractional share up | Includes tip before splitting | Splits an even total evenly
+12-18 07:16:04.522 I/ToliTest(13118): log 63 s Planned Bill Buddy: [Enter the bill, tip, and number of friends., Calculate each person’s share and round up to the next rupee., Show a clear message for invalid entries., Save entries on this device for next time.]
+12-18 07:16:04.522 I/ToliTest(13118): log 94 s Built round 0 lane 0 35501 ms {index.html=1496, style.css=1854, app.js=2259} First version
+12-18 07:16:04.522 I/ToliTest(13118): log 109 s Built round 0 lane 0 14533 ms {index.html=1496, style.css=1854, app.js=2252} Repaired an error at the start. Extra `=== END` text after the script caused a syntax error; removed it so the app starts.
+12-18 07:16:04.523 I/ToliTest(13118): log 111 s Proved 4/4 [] [] Metrics(loadMs=50, jsHeapKb=null, appPssKb=168278, slowFrames=9, frames=200, thermalStatus=0, batteryTempC=25.3, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:16:04.523 I/ToliTest(13118): log 111 s Done 
+12-18 07:16:04.696 I/ToliTest(13118): network during the job: 140497 bytes sent, 383330 received

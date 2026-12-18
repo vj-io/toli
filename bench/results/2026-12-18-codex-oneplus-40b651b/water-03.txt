@@ -1,0 +1,61 @@
+
+dev.toli.crew.JobTest:
+Error in aRequestBecomesAProvenApp(dev.toli.crew.JobTest):
+java.lang.AssertionError: 3 rounds of fixes did not pass every check. expected:<DONE> but was:<STOPPED>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at dev.toli.crew.JobTest.aRequestBecomesAProvenApp(JobTest.kt:85)
+
+
+Time: 187.703
+There was 1 failure:
+1) aRequestBecomesAProvenApp(dev.toli.crew.JobTest)
+java.lang.AssertionError: 3 rounds of fixes did not pass every check. expected:<DONE> but was:<STOPPED>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at dev.toli.crew.JobTest.aRequestBecomesAProvenApp(JobTest.kt:85)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+--------- beginning of main
+12-18 06:39:07.109 I/ToliTest( 6059): job 9f226734-1349-4dd7-af4a-cfa306661091
+12-18 06:39:07.112 I/ToliTest( 6059): 0 s CHECKS round 0 proofs 0 
+12-18 06:39:43.368 I/ToliTest( 6059): 36 s PLAN round 0 proofs 0 
+12-18 06:39:56.283 I/ToliTest( 6059): 49 s BUILD round 0 proofs 0 
+12-18 06:40:26.026 I/ToliTest( 6059): 78 s PROVE round 0 proofs 0 
+12-18 06:40:33.480 I/ToliTest( 6059): 86 s FIX round 1 proofs 1 
+12-18 06:40:48.751 I/ToliTest( 6059): 101 s FIX round 1 proofs 2 
+12-18 06:41:01.641 I/ToliTest( 6059): 114 s FIX round 2 proofs 3 
+12-18 06:41:25.013 I/ToliTest( 6059): 137 s FIX round 2 proofs 4 
+12-18 06:41:39.921 I/ToliTest( 6059): 152 s FIX round 3 proofs 5 
+12-18 06:41:58.638 I/ToliTest( 6059): 171 s FIX round 3 proofs 6 
+12-18 06:42:11.298 I/ToliTest( 6059): 184 s STOPPED round 3 proofs 7 3 rounds of fixes did not pass every check.
+12-18 06:42:12.725 I/ToliTest( 6059): log 0 s Pinned 
+12-18 06:42:12.725 I/ToliTest( 6059): log 36 s ChecksReady 36305 ms Counts glasses toward the goal | Keeps the count after closing the app | Counts another glass | Shows the daily goal
+12-18 06:42:12.725 I/ToliTest( 6059): log 49 s Planned Water Count: [Show today’s glass count and the daily goal of 8., Add one glass with a single tap., Save today’s count on this device and restore it when reopened.]
+12-18 06:42:12.725 I/ToliTest( 6059): log 78 s Built round 0 lane 0 42619 ms {index.html=1154, style.css=2506, app.js=1480} First version
+12-18 06:42:12.725 I/ToliTest( 6059): log 86 s Proved 2/4 [c2 step 3: expected “water-count” shows 4, got It shows 2, c3 step 1: expected “water-count” shows 5, got It shows 1] [] Metrics(loadMs=30, jsHeapKb=null, appPssKb=174250, slowFrames=14, frames=242, thermalStatus=0, batteryTempC=26.7, widthPx=1080, heightPx=1186, density=2.55)
+12-18 06:42:12.725 I/ToliTest( 6059): log 86 s RaceStarted 
+12-18 06:42:12.725 I/ToliTest( 6059): log 93 s Built round 1 lane 0 7380 ms {index.html=1154, style.css=2506, app.js=1531} The count was kept per device date, but the phone did not reliably persist each tap; save it before the page closes.
+12-18 06:42:12.725 I/ToliTest( 6059): log 101 s Proved 2/4 [c2 step 3: expected “water-count” shows 4, got It shows 2, c3 step 1: expected “water-count” shows 5, got It shows 1] [] Metrics(loadMs=56, jsHeapKb=null, appPssKb=206601, slowFrames=14, frames=217, thermalStatus=0, batteryTempC=26.7, widthPx=1080, heightPx=2412, density=2.55)
+12-18 06:42:12.725 I/ToliTest( 6059): log 106 s Built round 1 lane 1 5270 ms {index.html=1154, style.css=2506, app.js=1399} The daily count restarted on each launch; I corrected how the date is keyed so saved counts load consistently.
+12-18 06:42:12.725 I/ToliTest( 6059): log 114 s Proved 2/4 [c2 step 3: expected “water-count” shows 4, got It shows 2, c3 step 1: expected “water-count” shows 5, got It shows 1] [] Metrics(loadMs=43, jsHeapKb=null, appPssKb=206738, slowFrames=15, frames=208, thermalStatus=0, batteryTempC=26.7, widthPx=1080, heightPx=2412, density=2.55)
+12-18 06:42:12.725 I/ToliTest( 6059): log 114 s FixKept 
+12-18 06:42:12.725 I/ToliTest( 6059): log 114 s RaceStarted 
+12-18 06:42:12.725 I/ToliTest( 6059): log 130 s Built round 2 lane 0 16019 ms {index.html=1154, style.css=2506, app.js=1483} The count updated on screen but storage used a date-bound key; persist the saved count on each tap and restore it correctly.
+12-18 06:42:12.725 I/ToliTest( 6059): log 137 s Proved 2/4 [c2 step 3: expected “water-count” shows 4, got It shows 2, c3 step 1: expected “water-count” shows 5, got It shows 1] [] Metrics(loadMs=39, jsHeapKb=null, appPssKb=208461, slowFrames=18, frames=190, thermalStatus=0, batteryTempC=26.7, widthPx=1080, heightPx=2412, density=2.55)
+12-18 06:42:12.725 I/ToliTest( 6059): log 145 s Built round 2 lane 1 7375 ms {index.html=1154, style.css=2506, app.js=1532} The count was read as zero because saved data wasn’t being restored; I rewrote the loader to safely restore today’s count.
+12-18 06:42:12.725 I/ToliTest( 6059): log 152 s Proved 2/4 [c2 step 3: expected “water-count” shows 4, got It shows 2, c3 step 1: expected “water-count” shows 5, got It shows 1] [] Metrics(loadMs=52, jsHeapKb=null, appPssKb=223562, slowFrames=12, frames=207, thermalStatus=0, batteryTempC=26.7, widthPx=1080, heightPx=2412, density=2.55)
+12-18 06:42:12.725 I/ToliTest( 6059): log 152 s FixKept 
+12-18 06:42:12.725 I/ToliTest( 6059): log 152 s RaceStarted 
+12-18 06:42:12.725 I/ToliTest( 6059): log 163 s Built round 3 lane 0 11005 ms {index.html=1154, style.css=2506, app.js=1483} The count wasn’t being restored correctly; I rewrote loading to validate and restore today’s saved count.
+12-18 06:42:12.725 I/ToliTest( 6059): log 171 s Proved 2/4 [c2 step 3: expected “water-count” shows 4, got It shows 2, c3 step 1: expected “water-count” shows 5, got It shows 1] [] Metrics(loadMs=56, jsHeapKb=null, appPssKb=230195, slowFrames=12, frames=211, thermalStatus=0, batteryTempC=26.7, widthPx=1080, heightPx=2412, density=2.55)
+12-18 06:42:12.725 I/ToliTest( 6059): log 176 s Built round 3 lane 1 5042 ms {index.html=1154, style.css=2506, app.js=1432} The count was saved only in `pagehide`, so reloads could lose taps; save it immediately after each tap.
+12-18 06:42:12.725 I/ToliTest( 6059): log 184 s Proved 2/4 [c2 step 3: expected “water-count” shows 4, got It shows 2, c3 step 1: expected “water-count” shows 5, got It shows 1] [] Metrics(loadMs=46, jsHeapKb=null, appPssKb=227415, slowFrames=16, frames=208, thermalStatus=0, batteryTempC=26.7, widthPx=1080, heightPx=2412, density=2.55)
+12-18 06:42:12.725 I/ToliTest( 6059): log 184 s FixKept 
+12-18 06:42:12.725 I/ToliTest( 6059): log 184 s Stopped 3 rounds of fixes did not pass every check.
+12-18 06:42:12.900 I/ToliTest( 6059): network during the job: 155341 bytes sent, 296976 received

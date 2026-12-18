@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 91.599
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 06:42:16.108 I/ToliTest( 7259): job 440bf939-f507-42f5-aa09-7e6c26606bb8
+12-18 06:42:16.112 I/ToliTest( 7259): 0 s CHECKS round 0 proofs 0 
+12-18 06:42:56.356 I/ToliTest( 7259): 40 s PLAN round 0 proofs 0 
+12-18 06:43:09.765 I/ToliTest( 7259): 53 s BUILD round 0 proofs 0 
+12-18 06:43:41.489 I/ToliTest( 7259): 85 s PROVE round 0 proofs 0 
+12-18 06:43:43.873 I/ToliTest( 7259): 87 s DONE round 0 proofs 1 
+12-18 06:43:45.260 I/ToliTest( 7259): log 0 s Pinned 
+12-18 06:43:45.260 I/ToliTest( 7259): log 40 s ChecksReady 40223 ms Calculates attendance and classes needed | Calculates a lower attendance rate | Calculates a higher attendance rate | Calculates when attendance is already at 75 percent
+12-18 06:43:45.260 I/ToliTest( 7259): log 53 s Planned Class Count: [Enter classes held and classes attended., See attendance percentage update while typing., See the minimum consecutive classes needed to reach 75%., Save entries locally and restore them when you return.]
+12-18 06:43:45.260 I/ToliTest( 7259): log 85 s Built round 0 lane 0 45081 ms {index.html=1587, style.css=2007, app.js=2454} First version
+12-18 06:43:45.260 I/ToliTest( 7259): log 87 s Proved 4/4 [] [] Metrics(loadMs=31, jsHeapKb=null, appPssKb=184856, slowFrames=10, frames=133, thermalStatus=0, batteryTempC=26.6, widthPx=1080, heightPx=1186, density=2.55)
+12-18 06:43:45.260 I/ToliTest( 7259): log 87 s Done 
+12-18 06:43:45.406 I/ToliTest( 7259): network during the job: 92458 bytes sent, 270862 received

@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 68.768
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:22:43.783 I/ToliTest(16714): job d98ba55f-8894-4032-8f25-d38e3c99ea0e
+12-18 07:22:43.788 I/ToliTest(16714): 0 s CHECKS round 0 proofs 0 
+12-18 07:22:56.868 I/ToliTest(16714): 13 s PLAN round 0 proofs 0 
+12-18 07:23:03.345 I/ToliTest(16714): 19 s BUILD round 0 proofs 0 
+12-18 07:23:44.675 I/ToliTest(16714): 60 s PROVE round 0 proofs 0 
+12-18 07:23:48.663 I/ToliTest(16714): 64 s DONE round 0 proofs 1 
+12-18 07:23:50.045 I/ToliTest(16714): log 0 s Pinned 
+12-18 07:23:50.045 I/ToliTest(16714): log 13 s ChecksReady 13015 ms Add places and vote for a winner | A vote changes the winner | Keep both added places available for voting | The winner reflects the votes cast
+12-18 07:23:50.045 I/ToliTest(16714): log 19 s Planned Dinner Vote: [Add a place to the list., Tap a place to cast a vote., Show the leading place as votes change., Keep places and votes saved on this phone.]
+12-18 07:23:50.045 I/ToliTest(16714): log 60 s Built round 0 lane 0 47904 ms {index.html=1593, style.css=3130, app.js=2985} First version
+12-18 07:23:50.046 I/ToliTest(16714): log 64 s Proved 4/4 [] [] Metrics(loadMs=35, jsHeapKb=null, appPssKb=177883, slowFrames=16, frames=322, thermalStatus=0, batteryTempC=25.7, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:23:50.046 I/ToliTest(16714): log 64 s Done 
+12-18 07:23:50.212 I/ToliTest(16714): network during the job: 78786 bytes sent, 261088 received

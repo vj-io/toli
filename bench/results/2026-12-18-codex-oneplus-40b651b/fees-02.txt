@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 110.445
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 06:37:15.494 I/ToliTest( 4352): job 9745e2be-a8bf-4fbc-8ead-f199da60fc39
+12-18 06:37:15.497 I/ToliTest( 4352): 0 s CHECKS round 0 proofs 0 
+12-18 06:38:01.471 I/ToliTest( 4352): 45 s PLAN round 0 proofs 0 
+12-18 06:38:05.871 I/ToliTest( 4352): 50 s BUILD round 0 proofs 0 
+12-18 06:38:57.841 I/ToliTest( 4352): 102 s PROVE round 0 proofs 0 
+12-18 06:39:01.835 I/ToliTest( 4352): 106 s DONE round 0 proofs 1 
+12-18 06:39:03.187 I/ToliTest( 4352): log 0 s Pinned 
+12-18 06:39:03.187 I/ToliTest( 4352): log 45 s ChecksReady 45986 ms Tracks unpaid tuition fees | Updates the due total when payment is marked | Keeps payment status after reopening | Adds monthly fees to the total due
+12-18 06:39:03.187 I/ToliTest( 4352): log 50 s Planned Tuition Fee Tracker: [Add students with a name and monthly fee., Mark each student as paid or unpaid., Show the total monthly fees still due., Save the class list on this device.]
+12-18 06:39:03.187 I/ToliTest( 4352): log 102 s Built round 0 lane 0 56347 ms {index.html=1974, style.css=3770, app.js=4049} First version
+12-18 06:39:03.187 I/ToliTest( 4352): log 106 s Proved 4/4 [] [] Metrics(loadMs=36, jsHeapKb=null, appPssKb=166160, slowFrames=12, frames=333, thermalStatus=0, batteryTempC=26.7, widthPx=1080, heightPx=1186, density=2.55)
+12-18 06:39:03.187 I/ToliTest( 4352): log 106 s Done 
+12-18 06:39:03.325 I/ToliTest( 4352): network during the job: 126370 bytes sent, 380439 received

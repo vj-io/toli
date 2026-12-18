@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 115.453
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:20:46.979 I/ToliTest(15860): job 78f9b10c-537b-400f-8e64-9264f94965f1
+12-18 07:20:46.982 I/ToliTest(15860): 0 s CHECKS round 0 proofs 0 
+12-18 07:21:53.997 I/ToliTest(15860): 67 s PLAN round 0 proofs 0 
+12-18 07:21:59.022 I/ToliTest(15860): 72 s BUILD round 0 proofs 0 
+12-18 07:22:36.925 I/ToliTest(15860): 109 s PROVE round 0 proofs 0 
+12-18 07:22:38.511 I/ToliTest(15860): 111 s DONE round 0 proofs 1 
+12-18 07:22:39.911 I/ToliTest(15860): log 0 s Pinned 
+12-18 07:22:39.911 I/ToliTest(15860): log 67 s ChecksReady 39623 ms Checks the zero-interest case
+12-18 07:22:39.911 I/ToliTest(15860): log 72 s Planned Bike EMI: [Enter the bike loan amount, yearly interest rate and duration in months., Calculate the monthly EMI using the reducing-balance formula., Show the total interest payable., Save inputs locally and recalculate as they change.]
+12-18 07:22:39.911 I/ToliTest(15860): log 109 s Built round 0 lane 0 42871 ms {index.html=1942, style.css=2226, app.js=2999} First version
+12-18 07:22:39.911 I/ToliTest(15860): log 111 s Proved 1/1 [] [] Metrics(loadMs=43, jsHeapKb=null, appPssKb=169426, slowFrames=5, frames=44, thermalStatus=0, batteryTempC=25.6, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:22:39.911 I/ToliTest(15860): log 111 s Done 
+12-18 07:22:40.082 I/ToliTest(15860): network during the job: 143794 bytes sent, 406640 received

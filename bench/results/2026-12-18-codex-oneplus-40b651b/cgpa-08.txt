@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 100.774
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:12:29.478 I/ToliTest(12333): job bac7765e-8fbe-4887-b2b2-1bc7b389d06c
+12-18 07:12:29.480 I/ToliTest(12333): 0 s CHECKS round 0 proofs 0 
+12-18 07:13:06.683 I/ToliTest(12333): 37 s PLAN round 0 proofs 0 
+12-18 07:13:11.619 I/ToliTest(12333): 42 s BUILD round 0 proofs 0 
+12-18 07:14:01.383 I/ToliTest(12333): 91 s PROVE round 0 proofs 0 
+12-18 07:14:06.181 I/ToliTest(12333): 96 s DONE round 0 proofs 1 
+12-18 07:14:07.620 I/ToliTest(12333): log 0 s Pinned 
+12-18 07:14:07.620 I/ToliTest(12333): log 37 s ChecksReady 37181 ms Calculates SGPA from added subjects | Checks the subject list and SGPA | Calculates SGPA for a different credit mix | Shows SGPA for a single subject
+12-18 07:14:07.620 I/ToliTest(12333): log 42 s Planned SGPA Calculator: [Add subjects with a name, credits, and grade points., Show subjects in the order added., Calculate SGPA from weighted grade points and total credits., Save subjects on this device and restore them on return.]
+12-18 07:14:07.620 I/ToliTest(12333): log 92 s Built round 0 lane 0 54781 ms {index.html=1994, style.css=3740, app.js=3623} First version
+12-18 07:14:07.620 I/ToliTest(12333): log 96 s Proved 4/4 [] [] Metrics(loadMs=40, jsHeapKb=null, appPssKb=171174, slowFrames=10, frames=404, thermalStatus=0, batteryTempC=25.0, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:14:07.620 I/ToliTest(12333): log 96 s Done 
+12-18 07:14:07.762 I/ToliTest(12333): network during the job: 124479 bytes sent, 377339 received

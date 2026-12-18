@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 75.043
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:23:53.898 I/ToliTest(17329): job 7c380375-d552-4b28-930d-2727f6d494f0
+12-18 07:23:53.899 I/ToliTest(17329): 0 s CHECKS round 0 proofs 0 
+12-18 07:24:07.567 I/ToliTest(17329): 13 s PLAN round 0 proofs 0 
+12-18 07:24:12.082 I/ToliTest(17329): 18 s BUILD round 0 proofs 0 
+12-18 07:25:01.246 I/ToliTest(17329): 67 s PROVE round 0 proofs 0 
+12-18 07:25:05.010 I/ToliTest(17329): 71 s DONE round 0 proofs 1 
+12-18 07:25:06.424 I/ToliTest(17329): log 0 s Pinned 
+12-18 07:25:06.424 I/ToliTest(17329): log 13 s ChecksReady 13663 ms Add a word and flip its card | Mark a card I know | Flip back to the word | Add multiple cards
+12-18 07:25:06.424 I/ToliTest(17329): log 18 s Planned Word Flip: [Add an English word and its meaning to a deck., Flip any card to reveal its meaning., Mark cards you know and see your progress., Save cards and progress on this device.]
+12-18 07:25:06.424 I/ToliTest(17329): log 67 s Built round 0 lane 0 53693 ms {index.html=1813, style.css=3940, app.js=3619} First version
+12-18 07:25:06.424 I/ToliTest(17329): log 71 s Proved 4/4 [] [] Metrics(loadMs=37, jsHeapKb=null, appPssKb=177062, slowFrames=13, frames=289, thermalStatus=0, batteryTempC=25.7, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:25:06.424 I/ToliTest(17329): log 71 s Done 
+12-18 07:25:06.603 I/ToliTest(17329): network during the job: 90920 bytes sent, 301741 received

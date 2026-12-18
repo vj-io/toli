@@ -65,6 +65,7 @@ Tests on a phone: `./gradlew :app:connectedDebugAndroidTest`.
 | [docs/bench/link.md](docs/bench/link.md) | Speed, delay and recovery of the link between two phones |
 | [docs/bench/model.md](docs/bench/model.md) | Speed and memory of the models that run on the phone |
 | [bench/README.md](bench/README.md) | 20 app requests, the rules of the benchmark and its results |
+| [bench/results/2026-12-18-codex-oneplus-40b651b](bench/results/2026-12-18-codex-oneplus-40b651b/README.md) | First scored run: 15 of 16 requests finished on a OnePlus 10T with a cloud model, every check read afterwards |
 
 ## Repository
 

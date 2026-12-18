@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 82.275
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:16:08.096 I/ToliTest(13854): job aab655c9-97f9-425f-8f9e-f563b73e4c9c
+12-18 07:16:08.096 I/ToliTest(13854): 0 s CHECKS round 0 proofs 0 
+12-18 07:16:34.135 I/ToliTest(13854): 26 s PLAN round 0 proofs 0 
+12-18 07:16:38.593 I/ToliTest(13854): 30 s BUILD round 0 proofs 0 
+12-18 07:17:23.542 I/ToliTest(13854): 75 s PROVE round 0 proofs 0 
+12-18 07:17:26.719 I/ToliTest(13854): 78 s DONE round 0 proofs 1 
+12-18 07:17:28.101 I/ToliTest(13854): log 0 s Pinned 
+12-18 07:17:28.101 I/ToliTest(13854): log 25 s ChecksReady 25894 ms Adds an item to the stock list | Increases an item's quantity | Decreases an item's quantity | Shows the red warning below five
+12-18 07:17:28.101 I/ToliTest(13854): log 30 s Planned Kirana Stock: [Add stock items with a name and starting quantity., Increase or decrease each item’s quantity with plus and minus buttons., Show a red warning when fewer than 5 items remain., Save the stock list on this device and restore it when reopened.]
+12-18 07:17:28.101 I/ToliTest(13854): log 75 s Built round 0 lane 0 49436 ms {index.html=1398, style.css=3027, app.js=4339} First version
+12-18 07:17:28.101 I/ToliTest(13854): log 78 s Proved 4/4 [] [] Metrics(loadMs=35, jsHeapKb=null, appPssKb=184079, slowFrames=14, frames=238, thermalStatus=0, batteryTempC=25.3, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:17:28.101 I/ToliTest(13854): log 78 s Done 
+12-18 07:17:28.255 I/ToliTest(13854): network during the job: 91598 bytes sent, 288695 received

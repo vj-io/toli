@@ -1,0 +1,30 @@
+
+dev.toli.crew.JobTest:
+Error in aRequestBecomesAProvenApp(dev.toli.crew.JobTest):
+java.lang.AssertionError: The limit or credit of the model service is used up. Try again later or choose another model. expected:<DONE> but was:<STOPPED>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at dev.toli.crew.JobTest.aRequestBecomesAProvenApp(JobTest.kt:85)
+
+
+Time: 7.903
+There was 1 failure:
+1) aRequestBecomesAProvenApp(dev.toli.crew.JobTest)
+java.lang.AssertionError: The limit or credit of the model service is used up. Try again later or choose another model. expected:<DONE> but was:<STOPPED>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at dev.toli.crew.JobTest.aRequestBecomesAProvenApp(JobTest.kt:85)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+--------- beginning of main
+12-18 06:44:46.673 I/ToliTest( 9019): job 34383a61-5d30-48f5-ab5d-645e9df8e472
+12-18 06:44:46.676 I/ToliTest( 9019): 0 s CHECKS round 0 proofs 0 
+12-18 06:44:51.094 I/ToliTest( 9019): 4 s STOPPED round 0 proofs 0 The limit or credit of the model service is used up. Try again later or choose another model.
+12-18 06:44:52.484 I/ToliTest( 9019): log 0 s Pinned 
+12-18 06:44:52.484 I/ToliTest( 9019): log 4 s Stopped The limit or credit of the model service is used up. Try again later or choose another model.
+12-18 06:44:52.651 I/ToliTest( 9019): network during the job: 104 bytes sent, 481 received

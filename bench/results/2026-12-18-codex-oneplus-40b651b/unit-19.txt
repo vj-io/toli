@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 70.538
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:28:09.057 I/ToliTest(19240): job 231e4f9c-d95d-47c3-8236-a6f3ac0aece4
+12-18 07:28:09.058 I/ToliTest(19240): 0 s CHECKS round 0 proofs 0 
+12-18 07:28:34.033 I/ToliTest(19240): 24 s PLAN round 0 proofs 0 
+12-18 07:28:39.277 I/ToliTest(19240): 30 s BUILD round 0 proofs 0 
+12-18 07:29:13.446 I/ToliTest(19240): 64 s PROVE round 0 proofs 0 
+12-18 07:29:15.617 I/ToliTest(19240): 66 s DONE round 0 proofs 1 
+12-18 07:29:17.069 I/ToliTest(19240): log 0 s Pinned 
+12-18 07:29:17.069 I/ToliTest(19240): log 25 s ChecksReady 25040 ms Converts gaz to square feet and square metres | Converts square feet to gaz and square metres | Converts square metres to gaz and square feet | Updates converted areas when the input changes
+12-18 07:29:17.069 I/ToliTest(19240): log 30 s Planned Land Area Converter: [Enter a land area and choose gaz, square feet, or square metres., See the equivalent area in all three units instantly., Keep the latest conversion saved on this device.]
+12-18 07:29:17.069 I/ToliTest(19240): log 64 s Built round 0 lane 0 39318 ms {index.html=1931, style.css=2136, app.js=2262} First version
+12-18 07:29:17.069 I/ToliTest(19240): log 66 s Proved 4/4 [] [] Metrics(loadMs=34, jsHeapKb=null, appPssKb=180810, slowFrames=8, frames=112, thermalStatus=0, batteryTempC=25.8, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:29:17.069 I/ToliTest(19240): log 66 s Done 
+12-18 07:29:17.214 I/ToliTest(19240): network during the job: 76208 bytes sent, 244082 received

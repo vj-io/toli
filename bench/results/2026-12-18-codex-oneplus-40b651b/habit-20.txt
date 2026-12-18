@@ -1,0 +1,22 @@
+
+dev.toli.crew.JobTest:.
+
+Time: 98.342
+
+OK (1 test)
+
+
+--------- beginning of main
+12-18 07:29:20.833 I/ToliTest(19745): job ddcdf623-b2e7-44bf-af8b-7f9107e87190
+12-18 07:29:20.835 I/ToliTest(19745): 0 s CHECKS round 0 proofs 0 
+12-18 07:29:56.064 I/ToliTest(19745): 35 s PLAN round 0 proofs 0 
+12-18 07:30:00.296 I/ToliTest(19745): 39 s BUILD round 0 proofs 0 
+12-18 07:30:51.891 I/ToliTest(19745): 91 s PROVE round 0 proofs 0 
+12-18 07:30:55.269 I/ToliTest(19745): 94 s DONE round 0 proofs 1 
+12-18 07:30:56.673 I/ToliTest(19745): log 0 s Pinned 
+12-18 07:30:56.673 I/ToliTest(19745): log 35 s ChecksReady 35071 ms Tracks three daily habits | Shows the streak count | Resets the streak after a missed day | Remembers the habit and streak
+12-18 07:30:56.673 I/ToliTest(19745): log 39 s Planned Daily Three: [Add up to three daily habits and keep them in the order added., Mark each habit complete for today., Show consecutive-day streaks, resetting to zero after a missed day., Save habits and completion dates on this device.]
+12-18 07:30:56.674 I/ToliTest(19745): log 90 s Built round 0 lane 0 55814 ms {index.html=1365, style.css=3519, app.js=4839} First version
+12-18 07:30:56.674 I/ToliTest(19745): log 94 s Proved 4/4 [] [] Metrics(loadMs=34, jsHeapKb=null, appPssKb=183509, slowFrames=16, frames=233, thermalStatus=0, batteryTempC=26.0, widthPx=1080, heightPx=1186, density=2.55)
+12-18 07:30:56.674 I/ToliTest(19745): log 94 s Done 
+12-18 07:30:56.838 I/ToliTest(19745): network during the job: 118076 bytes sent, 357315 received
