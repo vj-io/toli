@@ -26,6 +26,7 @@ Reply with one JSON object and nothing else:
 - id: short English words in lower case joined by "-", like "add-expense".
 - kind: input, number, date, select, checkbox, button, text or row.
 - All rows of a list share one id. "expense-row" is the first row, "expense-row#2" the second.
+- A control inside a row (tick, delete, edit) has its own id, shared by all rows like the row's id. Tap "task-delete#2", never the row itself.
 - An element that shows a result shows that one number and its unit, nothing else. Its purpose says which number and how it is worked out from the inputs, like "distance divided by mileage, times price".
 - Such an element has one clear value in every check. When each person, item or day has its own result, use a row for it. Its purpose says what one row shows and in which order the rows stand, like "one trip: its name and its cost, in the order they were added". expectNumber then reads the one number in "trip-row#2".
 

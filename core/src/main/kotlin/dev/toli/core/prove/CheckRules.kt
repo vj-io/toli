@@ -58,6 +58,10 @@ fun shortcomings(request: String, checks: List<Check>, atLeast: Int, ui: List<Ui
     if (checks.size < atLeast) add("Only ${checks.size} usable checks. Write at least $atLeast.")
     checks.filterNot { quotes(it.why, request) }.forEach { add("\"${it.title}\": \"why\" must copy words from the request exactly.") }
     checks.forEach { c -> c.guess(told, ui)?.let { add("\"${c.title}\": nobody told the builder to write \"$it\". Look for a word that was typed, chosen or asked for, or check a number or a count of rows.") } }
+    // Codex tapped the whole task row once to tick and once to delete; the app was then fixed so that a tap deletes, and ticking was lost.
+    val rows = ui.filter { it.kind == "row" }.map { it.id }.toSet()
+    checks.filter { c -> c.steps.any { it is Step.Tap && it.target.substringBefore('#') in rows } }
+        .forEach { add("\"${it.title}\": it taps a whole row. Give each control in a row its own id, like \"task-delete\", and tap \"task-delete#1\".") }
     if (needsSum(request) && checks.none { it.isComputed() }) add("The app calculates something. Add a check with expectNumber on a calculated result.")
     if (needsSaving(request) && checks.none { it.reloads() }) add("The app has to keep data. Add a check that enters data, reloads and looks again.")
 }

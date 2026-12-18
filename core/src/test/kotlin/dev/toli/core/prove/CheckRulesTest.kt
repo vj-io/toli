@@ -47,6 +47,15 @@ class CheckRulesTest {
         assertEquals(2, shortcomings(request, good.take(1) + check("z", "made up", Step.ExpectNumber("t", 3.0), Step.Reload, visible), 4).size)
     }
 
+    @Test fun `a tap on a whole row is sent back`() {
+        val ui = listOf(UiId("task-row", "row", "one task"), UiId("task-delete", "button", "deletes its task"))
+        val good = (1..4).map { check("c$it", "remember the list", Step.Tap("task-delete#1"), Step.Reload, Step.ExpectCount("task-row", 0)) } +
+            check("c5", "Split expenses", Step.Type("a", "9"), Step.ExpectNumber("t", 3.0))
+        assertEquals(emptyList(), shortcomings(request, good, 4, ui))
+        val row = good + check("c6", "remember the list", Step.Tap("task-row#1"), Step.Reload, Step.ExpectCount("task-row", 0))
+        assertEquals(listOf("\"c6\": it taps a whole row. Give each control in a row its own id, like \"task-delete\", and tap \"task-delete#1\"."), shortcomings(request, row, 4, ui))
+    }
+
     @Test fun `too many checks are cut without losing the sum and the reload`() {
         val many = (1..10).map { check("c$it", "hostel", Step.ExpectVisible("x")) } + check("sum", "Split", Step.ExpectNumber("t", 3.0)) + check("again", "remember", Step.Reload, Step.ExpectVisible("x"))
         val kept = choose(request, many, 4, 8)
