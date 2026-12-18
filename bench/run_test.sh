@@ -1,18 +1,55 @@
 #!/bin/bash
-# Tests run.sh and meter.py with a stand-in adb and a stand-in model service on this computer: no phone, no internet.
+# Tests run.sh and meter.py with a stand-in phone (adb) and stand-in model services on this computer: no phone, no internet.
 # With TOLI_STANDIN_URL=<address>/v1 it also sends one call through meter.py to that server. Run: bench/run_test.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/toli-bench.XXXXXX")
-pids=
-trap 'kill $pids 2>/dev/null; rm -rf "$tmp"' EXIT
+trap 'kill $(cat "$tmp/pids" 2>/dev/null) 2>/dev/null; rm -rf "$tmp"' EXIT # servers start in subshells, so their ids go to a file
 fails=0 ran=0
 unset TOLI_KEY # a key of the person running this is never used here
 SECRET=sk-test-not-a-real-key-0000
-printf '#!/bin/bash\necho "$*" >> "%s/adb.log"\n' "$tmp" > "$tmp/adb" && chmod +x "$tmp/adb" # writes down every call, does nothing
 ok() { ran=$((ran + 1)); if "$@"; then echo "ok   $name"; else fails=$((fails + 1)); echo "FAIL $name: $said"; fi; }
 has() { [[ $said == *"$1"* ]]; }
+lacks_key() { ! grep -rqF "$SECRET" "$@" && [[ $said != *"$SECRET"* ]]; }
 port_in() { local p=; for i in $(seq 50); do p=$(sed -n 's/^port //p' "$1" 2>/dev/null | tail -1); [ -n "$p" ] && break; sleep 0.1; done; echo "$p"; }
+call() { curl -s -o "$tmp/answer.txt" -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"model\":\"m\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"${2:-hi}\"}]}" "http://127.0.0.1:$1/v1/chat/completions"; }
+
+# A stand-in model service. It writes the Authorization header of each call to its first argument. A second argument changes it:
+# nousage (no usage at all), slow (answers after 1.5 s) or redirect:<address> (answers 302 to that address). Each call costs $0.004.
+cat > "$tmp/up.py" <<'EOF'
+import http.server, json, sys, time
+mode = sys.argv[2] if len(sys.argv) > 2 else ""
+class H(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.0"
+    def log_message(self, *a): pass
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        with open(sys.argv[1], "a") as f: f.write(self.headers.get("Authorization", "") + "\n")
+        if mode.startswith("redirect:"):
+            self.send_response(302); self.send_header("Location", mode[9:]); self.end_headers(); return
+        if mode == "slow": time.sleep(1.5)
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+        end = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
+        if mode != "nousage": end["usage"] = {"prompt_tokens": 10, "completion_tokens": 2, "cost": 0.004}
+        for d in ({"choices": [{"delta": {"content": "hello, world"}}]}, end):
+            self.wfile.write(b"data: " + json.dumps(d).encode() + b"\n\n")
+        self.wfile.write(b"data: [DONE]\n\n")
+    do_GET = do_POST  # a followed redirect arrives as GET
+s = http.server.HTTPServer(("127.0.0.1", 0), H); print("port", s.server_address[1], flush=True); s.serve_forever()
+EOF
+start_up() { local log="$tmp/up.$1.log"; shift; python3 "$tmp/up.py" "$@" > "$log" 2>&1 & echo $! >> "$tmp/pids"; port_in "$log"; }
+serve() { local dir=$1; shift; mkdir -p "$dir"; python3 "$here/meter.py" serve --spend "$dir/spend.json" "$@" > "$dir/meter.log" 2>&1 & echo $! >> "$tmp/pids"; port_in "$dir/meter.log"; }
+
+# The stand-in phone writes down every adb call. A job (am instrument) makes one model call to the address it was given, as the app would.
+cat > "$tmp/adb" <<EOF
+#!/bin/bash
+echo "\$*" >> "$tmp/adb.log"
+prev=; url=
+for a in "\$@"; do [ "\$prev" = toliUrl ] && url=\$a; prev=\$a; done
+[ -n "\$url" ] && curl -s -o /dev/null -X POST -H 'Content-Type: application/json' -d '{"messages":[{"role":"user","content":"hi"}]}' "\$url/chat/completions"
+exit 0
+EOF
+chmod +x "$tmp/adb"
 
 # Each refusal: its own words, exit 3, and adb never called. SERIAL is unset, so getting past the checks would fail differently.
 refused() {
@@ -26,75 +63,101 @@ refused "no cap" "give the spend cap" "$tmp/r" $local_url m fees-02
 refused "a cap that is not a number" "invalid float value" --cap ten "$tmp/r" $local_url m fees-02
 refused "a cap below 0" "the cap must be" --cap -1 "$tmp/r" $local_url m fees-02
 refused "an option without its value" "--cap needs a value" --cap
+for p in 0.15 nan/nan -1/2 1/inf 1/2/3 a/b; do refused "the price $p" "the price must be" --cap 5 --price $p "$tmp/r" $local_url m fees-02; done
 refused "no key for a service on the internet" "no key: set TOLI_KEY" --cap 5 "$tmp/r" https://models.example/v1 m fees-02
+TOLI_KEY=$SECRET refused "an internet address without https" "must start with https://" --cap 5 "$tmp/r" http://models.example/v1 m fees-02
 refused "a key file that cannot be read" "the key file cannot be read" --cap 5 --key-file "$tmp/no-such-file" "$tmp/r" https://models.example/v1 m fees-02
-mkdir -p "$tmp/used" "$tmp/bad"
+printf 'TOLI_KEY=%s\nOTHER=1\n' "$SECRET" > "$tmp/env"
+refused "a key file with more than the key" "the key file holds more than a key" --cap 5 --key-file "$tmp/env" "$tmp/r" https://models.example/v1 m fees-02
+name="that refusal does not show the key"; ok [ -n "$said" ]; ok bash -c '[[ $1 != *"$0"* ]]' "$SECRET" "$said"
+printf 'sk-test a\n' > "$tmp/spaced"
+refused "a key with a space in it" "the key file holds more than a key" --cap 5 --key-file "$tmp/spaced" "$tmp/r" https://models.example/v1 m fees-02
+mkdir -p "$tmp/used" "$tmp/bad" "$tmp/nan"
 echo '{"usd": 0.5, "calls": 3, "guessed": 0}' > "$tmp/used/spend.json"
 echo '{not json' > "$tmp/bad/spend.json"
+echo '{"usd": NaN, "calls": 1, "guessed": 1}' > "$tmp/nan/spend.json"
 refused "a run name used before" "used before" --cap 5 "$tmp/used" $local_url m fees-02
 mkdir -p "$tmp/old" && echo '{}' > "$tmp/old/fees-02.jsonl"
 refused "a results folder from before spend files" "used before" --cap 5 "$tmp/old" $local_url m fees-02
 refused "already at the cap" 'already spent $0.5000 of the $0.5 cap' --cap 0.5 --again "$tmp/used" $local_url m fees-02
+refused "a total that is not a number" "already spent" --cap 5 --again "$tmp/nan" $local_url m fees-02
 refused "a damaged spend file" "cannot be read; it stays as it is" --cap 5 --again "$tmp/bad" $local_url m fees-02
 ok [ "$(cat "$tmp/bad/spend.json")" = '{not json' ]
 
-# The control: a run that may start reaches the phone, with the key in the environment, and the key is nowhere in what it leaves.
-name="a run that may start reaches the phone"
+# The control: a run that may start reaches the phone, each job's call goes through meter.py with the key, and the run stops at the cap.
+upr=$(start_up run "$tmp/auth.txt")
 rm -f "$tmp/adb.log"
-said=$(TOLI_KEY=$SECRET SERIAL=stub ADB="$tmp/adb" "$here/run.sh" --cap 1 "$tmp/ok" https://models.example/v1 some-model fees-02 2>&1); code=$?
-ok [ $code -eq 0 ]; ok has "fees-02: 0 log entries"; ok grep -q "am instrument .*-e toliUrl http://127.0.0.1:[0-9]*/v1 -e toliModel some-model" "$tmp/adb.log"
-name="the key is not in the output, the adb calls or the results folder"
-ok [ -n "$(ls "$tmp/ok")" ]; ok has "fees-02"; ok bash -c '! grep -rq "$0" "$1" "$2" && [[ $3 != *"$0"* ]]' "$SECRET" "$tmp/ok" "$tmp/adb.log" "$said"
-name="the run left its folder, so a second start needs --again"
-refused "$name" "used before" --cap 1 "$tmp/ok" https://models.example/v1 some-model fees-02
+said=$(TOLI_KEY=$SECRET SERIAL=stub ADB="$tmp/adb" "$here/run.sh" --cap 0.004 "$tmp/ok" "http://127.0.0.1:$upr/v1" some-model fees-02 water-03 2>&1); code=$?
+name="a run that may start reaches the phone"
+ok [ $code -eq 0 ]; ok has "fees-02: 0 log entries, spent \$0.000000 to \$0.004000"; ok grep -q "am instrument .*-e toliUrl http://127.0.0.1:[0-9]*/v1 -e toliModel some-model" "$tmp/adb.log"
+name="the run stops before the next job once the cap is reached"
+ok has 'the cap of $0.004 is reached ($0.004000 spent); water-03 and the rest are not started'; ok [ "$(grep -c 'am instrument' "$tmp/adb.log")" -eq 1 ]
+name="the service got the key, and it is not in the output, the adb calls or the results folder"
+ok [ "$(cat "$tmp/auth.txt")" = "Bearer $SECRET" ]; ok [ -n "$(ls "$tmp/ok")" ]; ok lacks_key "$tmp/ok" "$tmp/adb.log"
+refused "the run left its folder, so a second start needs --again" "used before" --cap 1 "$tmp/ok" "http://127.0.0.1:$upr/v1" some-model fees-02
 name="a key file works like the variable"
 printf '%s\n' "$SECRET" > "$tmp/key"
-said=$(env -u TOLI_KEY SERIAL=stub ADB="$tmp/adb" "$here/run.sh" --cap 1 --key-file "$tmp/key" "$tmp/ok2" https://models.example/v1 m fees-02 2>&1); code=$?
-ok [ $code -eq 0 ]; ok bash -c '! grep -rq "$0" "$1"' "$SECRET" "$tmp/ok2"
+said=$(env -u TOLI_KEY SERIAL=stub ADB="$tmp/adb" "$here/run.sh" --cap 1 --key-file "$tmp/key" "$tmp/ok2" "http://127.0.0.1:$upr/v1" m fees-02 2>&1); code=$?
+ok [ $code -eq 0 ]; ok [ "$(grep -c "^Bearer $SECRET\$" "$tmp/auth.txt")" -eq 2 ]; ok lacks_key "$tmp/ok2"
 
-# meter.py between a client and a stand-in service that reports cost: the key goes on, the cost is counted, the cap stops calls.
-cat > "$tmp/up.py" <<'EOF'
-import http.server, json, sys
-class H(http.server.BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.0"
-    def log_message(self, *a): pass
-    def do_POST(self):
-        self.rfile.read(int(self.headers["Content-Length"]))
-        with open(sys.argv[1], "a") as f: f.write(self.headers.get("Authorization", "") + "\n")
-        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
-        end = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
-        if len(sys.argv) < 3: end["usage"] = {"prompt_tokens": 10, "completion_tokens": 2, "cost": 0.004}  # a second argument: no usage at all
-        for d in ({"choices": [{"delta": {"content": "hello, world"}}]}, end):
-            self.wfile.write(b"data: " + json.dumps(d).encode() + b"\n\n")
-        self.wfile.write(b"data: [DONE]\n\n")
-s = http.server.HTTPServer(("127.0.0.1", 0), H); print("port", s.server_address[1], flush=True); s.serve_forever()
-EOF
-python3 "$tmp/up.py" "$tmp/auth.txt" > "$tmp/up.log" 2>&1 & pids="$pids $!"; disown $!
-mkdir -p "$tmp/m"
-TOLI_KEY=$SECRET python3 "$here/meter.py" serve --spend "$tmp/m/spend.json" --cap 0.008 --upstream "http://127.0.0.1:$(port_in "$tmp/up.log")/v1" > "$tmp/m/meter.log" 2>&1 & pids="$pids $!"; disown $!
-mp=$(port_in "$tmp/m/meter.log")
-call() { curl -s -o "$tmp/answer.txt" -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"model":"m","stream":true,"messages":[{"role":"user","content":"hi"}]}' "http://127.0.0.1:$1/v1/chat/completions"; }
+# meter.py on its own, between a client and a stand-in service.
+upc=$(start_up cost "$tmp/auth-m.txt")
+mp=$(TOLI_KEY=$SECRET serve "$tmp/m" --cap 0.008 --upstream "http://127.0.0.1:$upc/v1")
 said="$(call "$mp") $(call "$mp") $(call "$mp")"
 name="calls pass until they reach the cap exactly, then 402"; ok [ "$said" = "200 200 402" ]
 said=$(cat "$tmp/m/spend.json")
 name="the reported cost is what counts"; ok python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (abs(d["usd"] - 0.008) < 1e-12 and d["calls"] == 2 and d["guessed"] == 0))' "$tmp/m/spend.json"
-said=$(cat "$tmp/auth.txt")
-name="the service gets the key"; ok [ "$said" = "$(printf 'Bearer %s\nBearer %s' "$SECRET" "$SECRET")" ]
 said=$(cat "$tmp/m/meter.log")
-name="the key is not in meter's log"; ok bash -c '! grep -q "$0" "$1"' "$SECRET" "$tmp/m/meter.log"
+name="the key is not in meter's log"; ok lacks_key "$tmp/m/meter.log"
+
+mkdir -p "$tmp/m2" && echo '{"usd": 0.004, "calls": 1, "guessed": 0}' > "$tmp/m2/spend.json"
+mp=$(serve "$tmp/m2" --cap 0.008 --upstream "http://127.0.0.1:$upc/v1")
+said="$(call "$mp") $(call "$mp")"
+name="meter.py started again goes on from the total in the file"; ok [ "$said" = "200 402" ]
+
+mkdir -p "$tmp/m3" && echo '{"usd": NaN, "calls": 1, "guessed": 1}' > "$tmp/m3/spend.json"
+mp=$(serve "$tmp/m3" --cap 5 --upstream "http://127.0.0.1:$upc/v1")
+said=$(call "$mp")
+name="a total that is not a number counts as the cap reached"; ok [ "$said" = 402 ]
 
 # A service that reports no usage: 12 characters back are 3 tokens out at the given price; "hi" is 0 tokens in.
-python3 "$tmp/up.py" "$tmp/auth2.txt" nousage > "$tmp/up2.log" 2>&1 & pids="$pids $!"; disown $!
-mkdir -p "$tmp/n"
-python3 "$here/meter.py" serve --spend "$tmp/n/spend.json" --cap 1 --price 1/2 --upstream "http://127.0.0.1:$(port_in "$tmp/up2.log")/v1" > "$tmp/n/meter.log" 2>&1 & pids="$pids $!"; disown $!
-said="$(call "$(port_in "$tmp/n/meter.log")") $(cat "$tmp/n/spend.json")"
+upn=$(start_up nousage "$tmp/auth-n.txt" nousage)
+said="$(call "$(serve "$tmp/n" --cap 1 --price 1/2 --upstream "http://127.0.0.1:$upn/v1")") $(cat "$tmp/n/spend.json")"
 name="no usage is counted from the text at --price"; ok python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (abs(d["usd"] - 6e-6) < 1e-12 and d["calls"] == 1 and d["guessed"] == 1))' "$tmp/n/spend.json"
+said="$(call "$(serve "$tmp/n2" --cap 1 --price 0.15 --upstream "http://127.0.0.1:$upn/v1")") $(cat "$tmp/n2/spend.json" 2>&1)"
+name="a price meter.py cannot read falls back to the assumed one and still counts"; ok python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (abs(d["usd"] - 7.5e-5) < 1e-12 and d["calls"] == 1))' "$tmp/n2/spend.json"
+
+# A call that fails still counts its question: 400 characters are 100 tokens in, at $1 a million.
+long=$(printf 'x%.0s' $(seq 400))
+said="$(call "$(serve "$tmp/f" --cap 1 --price 1/0 --upstream "$local_url")" "$long") $(cat "$tmp/f/spend.json" 2>&1)"
+name="a service that cannot be reached: 502, and the question is counted"; ok has "502"; ok python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (abs(d["usd"] - 1e-4) < 1e-12 and d["calls"] == 1 and d["guessed"] == 1))' "$tmp/f/spend.json"
+
+# Anything else that goes wrong in a call: 502, and meter's log says nothing about it beyond its kind.
+said="$(call "$(TOLI_KEY=$SECRET serve "$tmp/e" --cap 1 --upstream "")") $(cat "$tmp/e/meter.log")"
+name="an unexpected error answers 502 and prints no traceback or key"; ok has "502"; ok bash -c '! grep -q Traceback "$0"' "$tmp/e/meter.log"; ok lacks_key "$tmp/e/meter.log"
+
+# The question is held as spent from the moment it is sent, so calls running at once cannot all pass the cap.
+ups=$(start_up slow "$tmp/auth-s.txt" slow)
+sp=$(serve "$tmp/h" --cap 1 --price 1/0 --upstream "http://127.0.0.1:$ups/v1")
+call "$sp" "$long" > /dev/null & cpid=$!
+sleep 0.8; said=$(cat "$tmp/h/spend.json" 2>&1)
+name="the question is held as spent while its answer is on the way"; ok python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (abs(d["usd"] - 1e-4) < 1e-12 and d["calls"] == 0))' "$tmp/h/spend.json"
+wait $cpid; said=$(cat "$tmp/h/spend.json")
+name="then settled to what the service reported"; ok python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (abs(d["usd"] - 0.004) < 1e-12 and d["calls"] == 1))' "$tmp/h/spend.json"
+
+# meter.py started on its own with a key file that holds more than a key does not start, and says nothing of the key.
+said=$(serve "$tmp/k" --cap 1 --upstream "http://127.0.0.1:$upc/v1" --key-file "$tmp/env"; cat "$tmp/k/meter.log")
+name="meter.py refuses such a key file too"; ok has "the key file holds more than a key"; ok bash -c '! grep -q "^port" "$0"' "$tmp/k/meter.log"; ok lacks_key "$tmp/k/meter.log"
+
+# A redirect is never followed: the key must not go to another address.
+upt=$(start_up target "$tmp/auth-t.txt")
+upd=$(start_up redirect "$tmp/auth-d.txt" "redirect:http://127.0.0.1:$upt/v1/chat/completions")
+said=$(call "$(TOLI_KEY=$SECRET serve "$tmp/d" --cap 1 --upstream "http://127.0.0.1:$upd/v1")")
+name="a redirect is not followed"; ok [ "$said" != 200 ]; ok [ ! -s "$tmp/auth-t.txt" ]
 
 if [ -n "${TOLI_STANDIN_URL-}" ]; then # a real producer that sends no usage: tokens from the text at the given price
-  mkdir -p "$tmp/s"
-  python3 "$here/meter.py" serve --spend "$tmp/s/spend.json" --cap 1 --price 1/2 --upstream "$TOLI_STANDIN_URL" > "$tmp/s/meter.log" 2>&1 & pids="$pids $!"; disown $!
   name="a stand-in that sends no usage is counted from its text"
-  said="$(call "$(port_in "$tmp/s/meter.log")") $(wc -c < "$tmp/answer.txt") $(cat "$tmp/s/spend.json")"
+  said="$(call "$(serve "$tmp/s" --cap 1 --price 1/2 --upstream "$TOLI_STANDIN_URL")") $(wc -c < "$tmp/answer.txt") $(cat "$tmp/s/spend.json")"
   echo "     $TOLI_STANDIN_URL: $said"
   ok python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (d["usd"] > 0 and d["calls"] == 1 and d["guessed"] == 1))' "$tmp/s/spend.json"
 fi

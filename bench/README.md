@@ -31,7 +31,7 @@ The checks and the app come from the same model. A pass means that the app does 
 ## Run it
 
 ```
-ADB=adb SERIAL=<phone> bench/run.sh <results folder> <address>/v1 <model> split-01 gst-04
+TOLI_KEY=<key> ADB=adb SERIAL=<phone> bench/run.sh --cap <US dollars> <results folder> <address>/v1 <model> split-01 gst-04
 python3 bench/report.py <results folder>
 ```
 
