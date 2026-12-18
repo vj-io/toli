@@ -11,6 +11,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.VibrationEffect
 import android.os.Vibrator
+import androidx.core.app.NotificationManagerCompat
 import dev.toli.core.ToliJson
 import dev.toli.crew.R
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,9 +23,9 @@ import kotlinx.coroutines.flow.StateFlow
  * Reminders use setAndAllowWhileIdle. It needs no permission on any Android version, while every exact kind needs SCHEDULE_EXACT_ALARM,
  * which Android 14 no longer gives by itself. It also rings while the phone dozes. Android may hold it back by three quarters of the time
  * until it is due, never more than an hour: a reminder set one minute ahead comes within 45 seconds of its time.
+ * A restart of the phone drops every alarm, so [rearm] sets the pending ones again. A force stop drops them too, and Android tells an app nothing of it.
  */
 internal object PhoneBridge {
-    const val APP = "app"
     const val TITLE = "title"
     const val TEXT = "text"
     private const val CHANNEL = "reminders"
@@ -49,15 +50,38 @@ internal object PhoneBridge {
     fun allow(c: Context, key: String, allow: Boolean) {
         val grant = grant(c, key)
         if (!allow) grant.reminders.keys.forEach { cancel(c, key, it) }
-        keep(c, key, Grant(allow, if (allow) grant.reminders else emptyMap()))
+        keep(c, key, grant.copy(allowed = allow, reminders = if (allow) grant.reminders else emptyMap()))
     }
 
-    fun act(c: Context, key: String, app: String, ask: Ask) = when (ask) {
-        is Ask.Vibrate -> c.getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createOneShot(ask.ms, VibrationEffect.DEFAULT_AMPLITUDE))
-        is Ask.Remind -> c.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP, ask.at, alarm(c, key, ask.id, Intent().putExtra(APP, app).putExtra(TITLE, ask.title).putExtra(TEXT, ask.text)),
-        )
-        is Ask.Cancel -> cancel(c, key, ask.id)
+    /** Does what the bridge let through. False for a reminder that could not show: Toli may not post notifications, or the owner blocked their kind. */
+    fun act(c: Context, key: String, ask: Ask): Boolean {
+        when (ask) {
+            is Ask.Vibrate -> c.getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createOneShot(ask.ms, VibrationEffect.DEFAULT_AMPLITUDE))
+            is Ask.Remind -> if (channel(c).importance == NotificationManager.IMPORTANCE_NONE || !NotificationManagerCompat.from(c).areNotificationsEnabled()) return false
+                else set(c, key, ask.id, Due(ask.at, ask.title, ask.text))
+            is Ask.Cancel -> cancel(c, key, ask.id)
+        }
+        return true
+    }
+
+    /** After the phone restarts: sets every reminder still ahead again and forgets those that are past or belong to an app that is off. */
+    fun rearm(c: Context) {
+        val now = System.currentTimeMillis()
+        for (key in prefs(c).all.keys) {
+            val grant = grant(c, key)
+            val next = Bridge.rearm(grant, now)
+            if (next != grant) keep(c, key, next)
+            next.reminders.forEach { (id, due) -> set(c, key, id, due) }
+        }
+    }
+
+    private fun set(c: Context, key: String, id: String, due: Due) =
+        c.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, due.at, alarm(c, key, id, Intent().putExtra(TITLE, due.title).putExtra(TEXT, due.text)))
+
+    /** The kind of notification reminders come as. Made with the first reminder, so that the owner finds it in Toli's settings. */
+    private fun channel(c: Context): NotificationChannel = c.getSystemService(NotificationManager::class.java).run {
+        createNotificationChannel(NotificationChannel(CHANNEL, c.getString(R.string.bridge_channel), NotificationManager.IMPORTANCE_HIGH))
+        getNotificationChannel(CHANNEL)
     }
 
     private fun cancel(c: Context, key: String, id: String) = alarm(c, key, id, null).let { c.getSystemService(AlarmManager::class.java).cancel(it); it.cancel() }
@@ -68,13 +92,16 @@ internal object PhoneBridge {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Shows a built app's reminder when it is due, under the app's name so that it cannot pass for another app. A tap opens the app. */
+    /**
+     * Shows a built app's reminder when it is due, under the app's name so that it cannot pass for another app. A tap opens the app.
+     * Nothing for an app that is off, however old the reminder: switching off cancels the pending ones, and this catches any that still come.
+     */
     fun show(c: Context, i: Intent) {
         val key = i.data?.authority ?: return
         if (grant(c, key).allowed != true) return // turned off after it was set
-        val app = i.getStringExtra(APP).orEmpty()
+        val app = plainName(RunActivity.title(c, key).orEmpty()).ifEmpty { c.getString(R.string.app_untitled) }
         val notes = c.getSystemService(NotificationManager::class.java)
-        notes.createNotificationChannel(NotificationChannel(CHANNEL, c.getString(R.string.bridge_channel), NotificationManager.IMPORTANCE_HIGH))
+        channel(c)
         val open = PendingIntent.getActivity(c, 0, RunActivity.open(c, key).setData(i.data), PendingIntent.FLAG_IMMUTABLE)
         notes.notify(
             i.dataString, 0,
@@ -85,6 +112,7 @@ internal object PhoneBridge {
     }
 }
 
+/** Brings a due reminder, and after a restart sets the pending ones again. Not exported: only the system and Toli reach it. */
 class Reminder : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = PhoneBridge.show(context, intent)
+    override fun onReceive(context: Context, intent: Intent) = if (intent.action == Intent.ACTION_BOOT_COMPLETED) PhoneBridge.rearm(context) else PhoneBridge.show(context, intent)
 }

@@ -73,10 +73,11 @@ class RunActivity : ComponentActivity() {
         }
         WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(this, "sandbox.js"), ORIGINS)
         // Reminders and vibration, once the owner allows them for this app. The bridge checks every call; the page reaches nothing else.
-        val bridge = Bridge({ PhoneBridge.grant(this, key) }, { PhoneBridge.keep(this, key, it) }, ::askOnce, { PhoneBridge.act(this, key, saved.title, it) })
+        // Only while the app is in front: one left in the background cannot buzz or ask.
+        val bridge = Bridge({ PhoneBridge.grant(this, key) }, { PhoneBridge.keep(this, key, it) }, ::askOnce, { PhoneBridge.act(this, key, it) })
         WebViewCompat.addWebMessageListener(web, "toliBridge", ORIGINS) { _, m, origin, main, reply ->
-            val (n, ask) = Bridge.read(runCatching { m.data }.getOrNull()).takeIf { main && site.owns(origin) } ?: return@addWebMessageListener
-            bridge.call(ask) { reply.postMessage("$n $it") }
+            val (n, ask) = Bridge.read(runCatching { m.data }.getOrNull()).takeIf { Bridge.from(main, origin.scheme, origin.host, origin.port, site.host) } ?: return@addWebMessageListener
+            bridge.call(ask.takeIf { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }) { reply.postMessage("$n $it") }
         }
         WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(this, "bridge.js"), ORIGINS)
         web.webViewClient = object : Sandbox.Guard({ site }, ::refused) {
@@ -133,22 +134,25 @@ class RunActivity : ComponentActivity() {
             .show()
     }
 
-    /** Asks once for the bridge, and the answer is kept. Null when there is no answer: another question is open, or this one was closed without a button. */
+    /**
+     * Asks once for the bridge, and the answer is kept. Null when there is no answer: another question is open, or this one was closed without a button.
+     * After a yes, Android asks whether Toli may post notifications before the app's waiting calls run, so that a reminder hears whether it can show.
+     */
     private fun askOnce(answer: (Boolean?) -> Unit) {
         if (asking || isFinishing) return answer(null)
         asking = true
         var said: Boolean? = null
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(getString(R.string.bridge_ask, title))
+            .setTitle(getString(R.string.bridge_ask, plainName(title.toString()).ifEmpty { getString(R.string.app_untitled) }))
             .setMessage(R.string.bridge_about)
             .setPositiveButton(R.string.bridge_allow) { _, _ -> said = true }
             .setNegativeButton(R.string.dont_allow) { _, _ -> said = false }
             .setOnDismissListener {
                 asking = false
-                answer(said)
-                // A reminder shows only where Toli may post notifications; Android asks for that itself.
-                if (said == true && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                if (said == true && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    answered = { answer(true) }
                     phonePermission.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                } else answer(said)
             }
             .show()
     }
@@ -179,6 +183,9 @@ class RunActivity : ComponentActivity() {
 
         /** What an app's saved data and its bridge answer are kept under. */
         internal fun key(appId: String) = sha256(appId).take(16)
+
+        /** The name of the app kept under [key], null when there is none. */
+        internal fun title(c: Context, key: String) = runCatching { ToliJson.decodeFromString(Saved.serializer(), file(c, key).readFully().decodeToString()).title }.getOrNull()
 
         /** Opens the app kept under [key]. */
         internal fun open(context: Context, key: String): Intent = Intent(context, RunActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(KEY, key)

@@ -540,7 +540,7 @@ class WebAppDriver(context: Context) : AppDriver {
         val asked = CopyOnWriteArrayList<Ask>()
         private var granted = Grant(allowed = true)
         private var bridge = onPaper()
-        private fun onPaper() = Bridge({ granted }, { granted = it }, { it(true) }, { asked += it })
+        private fun onPaper() = Bridge({ granted }, { granted = it }, { it(true) }, { if (asked.size < ASKED) asked += it; true })
 
         init {
             WebViewCompat.addWebMessageListener(web, "toliLog", ORIGINS) { _, m, _, _, _ ->
@@ -549,7 +549,7 @@ class WebAppDriver(context: Context) : AppDriver {
             }
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "sandbox.js") + Sandbox.script(app, "probe.js").replace("'__toli'", "'$probe'"), ORIGINS)
             WebViewCompat.addWebMessageListener(web, "toliBridge", ORIGINS) { _, m, origin, main, reply ->
-                val (n, ask) = Bridge.read(runCatching { m.data }.getOrNull()).takeIf { main && site?.owns(origin) == true } ?: return@addWebMessageListener
+                val (n, ask) = Bridge.read(runCatching { m.data }.getOrNull()).takeIf { site?.let { s -> Bridge.from(main, origin.scheme, origin.host, origin.port, s.host) } == true } ?: return@addWebMessageListener
                 bridge.call(ask) { reply.postMessage("$n $it") }
             }
             WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(app, "bridge.js"), ORIGINS)
@@ -651,6 +651,7 @@ class WebAppDriver(context: Context) : AppDriver {
         const val MAX_WAIT = 10_000
         const val MAX_SHOT = 720
         const val MAX_ERRORS = 20
+        const val ASKED = 100 // calls written down per load; a loop of calls would fill the memory
         const val TRIES = 3
         const val PAUSE = 500L
         const val ROOM_LIMIT = 5_000L

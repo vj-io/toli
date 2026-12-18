@@ -2,7 +2,9 @@ package dev.toli.crew
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -43,11 +45,17 @@ class MainActivity : ComponentActivity() {
             var next by remember { mutableStateOf({}) }
             val link = rememberUpdatedState(rememberLinkPermission { if (it) next() else toli.notice(getString(R.string.need_nearby)) })
             val mic = rememberLauncherForActivityResult(RequestPermission()) { if (it) next() else toli.notice(getString(R.string.need_microphone)) }
+            val notify = rememberLauncherForActivityResult(RequestPermission()) {} // without it an app's reminder hears false
             val actions = remember {
                 object : CrewActions by toli {
                     override fun hostCrew() { next = toli::hostCrew; link.value() }
                     override fun scanToJoin() { next = toli::scanToJoin; link.value() }
                     override fun listen(lang: String) { next = { toli.listen(lang) }; mic.launch(Manifest.permission.RECORD_AUDIO) }
+                    override fun allowPhone(id: String, allow: Boolean) {
+                        toli.allowPhone(id, allow)
+                        if (allow && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                            notify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
             }
             KeepScreenOn(state.job?.phase?.ended == false)

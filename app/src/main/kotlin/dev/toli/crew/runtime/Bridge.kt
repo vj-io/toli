@@ -15,26 +15,39 @@ internal sealed interface Ask {
     data class Cancel(val id: String) : Ask
 }
 
-/** What the bridge keeps of one app: the owner's answer, null until there is one, and when each pending reminder is due. */
+/**
+ * What the bridge keeps of one app: the owner's answer, null until there is one, each pending reminder,
+ * and when the app set its new reminders of the last day, so that the daily limit also counts those that came.
+ */
 @Serializable
-internal data class Grant(val allowed: Boolean? = null, val reminders: Map<String, Long> = emptyMap())
+internal data class Grant(val allowed: Boolean? = null, val reminders: Map<String, Due> = emptyMap(), val made: List<Long> = emptyList())
+
+/** A pending reminder, all of it, so that it can be set again after the phone restarts. */
+@Serializable
+internal data class Due(val at: Long, val title: String = "", val text: String = "")
+
+/** An app's name as Toli shows it in its own question and notification: no quotes or line breaks that could end Toli's sentence, no marks that turn text around. */
+internal fun plainName(name: String) =
+    name.replace(Regex("\\p{Cc}"), " ").replace(Regex("[\"\u201C\u201D\u201E\u201F\u00AB\u00BB\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]"), "").trim()
 
 /**
  * The one door from a built app to the phone: vibrate, set a reminder, cancel one. Nothing else passes, and nothing before the owner allows it.
  * Every limit is kept here, on Toli's side; the page's script only carries the calls. No Android in this file, so the limits are tested on a computer.
  *
  * [load] and [keep] hold the app's [Grant]. [question] asks the owner and hears yes, no, or null for no answer (closed, or another question was open);
- * only a yes or a no is kept. [phone] does what was allowed: on a test phone it only writes it down.
+ * only a yes or a no is kept, and no answer counts as no until this bridge is gone, which is when the app closes.
+ * [phone] does what was allowed and says whether it could: on a test phone it only writes it down.
  */
 internal class Bridge(
     private val load: () -> Grant,
     private val keep: (Grant) -> Unit,
     private val question: (answer: (Boolean?) -> Unit) -> Unit,
-    private val phone: (Ask) -> Unit,
+    private val phone: (Ask) -> Boolean,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private var buzzed: Long? = null
     private var waiting: MutableList<Pair<Ask, (Boolean) -> Unit>>? = null
+    private var unanswered = false
 
     /** [reply] hears whether [ask] was done. Calls that come while the owner is being asked wait for the same answer, up to [WAITING] of them. */
     fun call(ask: Ask?, reply: (Boolean) -> Unit) {
@@ -42,11 +55,11 @@ internal class Bridge(
         when (load().allowed) {
             true -> reply(use(ask))
             false -> reply(false)
-            null -> waiting?.let { if (it.size < WAITING) it += ask to reply else reply(false) } ?: run {
+            null -> if (unanswered) reply(false) else waiting?.let { if (it.size < WAITING) it += ask to reply else reply(false) } ?: run {
                 waiting = mutableListOf(ask to reply)
                 question { yes ->
                     val all = waiting.orEmpty().also { waiting = null }
-                    if (yes != null) keep(load().copy(allowed = yes))
+                    if (yes != null) keep(load().copy(allowed = yes)) else unanswered = true
                     for ((a, r) in all) r(yes == true && use(a))
                 }
             }
@@ -56,14 +69,19 @@ internal class Bridge(
     private fun use(ask: Ask): Boolean {
         val t = now()
         val grant = load()
-        val pending = grant.reminders.filterValues { it > t } // a reminder that is due no longer counts
+        val pending = grant.reminders.filterValues { it.at > t } // a reminder that is due no longer counts toward the pending limit
+        val made = grant.made.filter { it > t - DAY } // but it does toward the daily one
         val next = when (ask) {
-            is Ask.Vibrate -> if (buzzed.let { it != null && t - it < GAP }) return false else pending.also { buzzed = t }
-            is Ask.Remind -> if (ask.at <= t || ask.at > t + YEAR || ask.id !in pending && pending.size >= PENDING) return false else pending + (ask.id to ask.at)
-            is Ask.Cancel -> pending - ask.id
+            is Ask.Vibrate -> if (buzzed.let { it != null && t - it < GAP }) return false else grant.also { buzzed = t }
+            is Ask.Remind -> {
+                val new = ask.id !in pending
+                if (ask.at <= t || ask.at > t + YEAR || new && (pending.size >= PENDING || made.size >= DAILY)) return false
+                Grant(grant.allowed, pending + (ask.id to Due(ask.at, ask.title, ask.text)), if (new) made + t else made)
+            }
+            is Ask.Cancel -> grant.copy(reminders = pending - ask.id)
         }
-        if (runCatching { phone(ask) }.isFailure) return false
-        if (next != grant.reminders) keep(grant.copy(reminders = next))
+        if (!runCatching { phone(ask) }.getOrDefault(false)) return false
+        if (next != grant) keep(next)
         return true
     }
 
@@ -74,15 +92,28 @@ internal class Bridge(
         const val TEXT = 200
         const val ID = 64
         const val PENDING = 20
+        const val DAILY = 20
+        const val DAY = 24L * 3600 * 1000
+        const val MESSAGE = 2048
         const val WAITING = 20
         const val YEAR = 365L * 24 * 3600 * 1000
 
+        /** What is set again after the phone restarts, which drops every alarm: the reminders still ahead, and only for an app that is allowed. */
+        fun rearm(grant: Grant, now: Long) = grant.copy(reminders = if (grant.allowed == true) grant.reminders.filterValues { it.at > now } else emptyMap())
+
+        /**
+         * Whether a message may reach the bridge: from the app's own page, not from a frame inside it, at exactly the app's address [site].
+         * The origin rule the bridge is offered under covers every app, so this is the wall between apps.
+         */
+        fun from(main: Boolean, scheme: String?, host: String?, port: Int, site: String) = main && scheme == "https" && host == site && port == -1
+
         /**
          * Reads one message from the page: the number its answer goes back under, and the call, null when it is not one of the three or breaks a limit.
-         * Null for a message that has no such number. The page is untrusted, so every part is checked for its type.
+         * Null for a message that has no such number or is longer than [MESSAGE] characters. The page is untrusted, so every part is checked for its type.
          */
         fun read(message: String?): Pair<String, Ask?>? {
-            val o = runCatching { ToliJson.parseToJsonElement(message.orEmpty()) }.getOrNull() as? JsonObject ?: return null
+            if (message == null || message.length > MESSAGE) return null
+            val o = runCatching { ToliJson.parseToJsonElement(message) }.getOrNull() as? JsonObject ?: return null
             val n = (o["n"] as? JsonPrimitive)?.content?.takeIf { it.length <= 12 } ?: return null
             val args = o["args"] as? JsonArray ?: JsonArray(emptyList())
             fun text(i: Int) = (args.getOrNull(i) as? JsonPrimitive)?.takeIf { it.isString }?.content

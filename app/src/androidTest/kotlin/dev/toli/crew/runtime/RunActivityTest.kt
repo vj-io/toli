@@ -220,9 +220,33 @@ class RunActivityTest {
         context.getSystemService(NotificationManager::class.java).cancel("toli://$key/fee", 0)
         // Turned off after it was set: a reminder that still comes shows nothing.
         PhoneBridge.allow(context, key, false)
-        PhoneBridge.show(context, Intent(context, Reminder::class.java).setData(Uri.parse("toli://$key/fee")).putExtra(PhoneBridge.APP, "Fees").putExtra(PhoneBridge.TITLE, "Fee due"))
+        PhoneBridge.show(context, Intent(context, Reminder::class.java).setData(Uri.parse("toli://$key/fee")).putExtra(PhoneBridge.TITLE, "Fee due"))
         SystemClock.sleep(500)
         assertNull(shown(key))
+    }
+
+    /** A frame inside the app, at the app's own address, calls the bridge from its own window, or posts to the raw channel when its page script did not run. */
+    private val framed = page("<p></p><iframe srcdoc='<b>in</b>'></iframe><script>" +
+        "const f = document.querySelector('iframe'), p = document.querySelector('p');" +
+        "f.onload = () => { const w = f.contentWindow;" +
+        " if (w.toli) { p.textContent = 'posted'; w.toli.vibrate(100).then((r) => { p.textContent = 'heard ' + r }) }" +
+        " else if (w.toliBridge) { p.textContent = 'posted'; w.toliBridge.onmessage = (e) => { p.textContent = 'heard ' + e.data }; w.toliBridge.postMessage(JSON.stringify({ n: '1', op: 'vibrate', args: [100] })) }" +
+        " else p.textContent = 'no bridge in the frame' }</script>")
+
+    /** The bridge hears only the app's own page. The frame has the same address, yet its call gets no question and no answer. */
+    @Test fun aFrameInsideTheAppIsNotHeard() {
+        launchRun("bridge-" + UUID.randomUUID(), "Fees", framed).use { s ->
+            runCatching { until("the frame called") { s.ask(text).isNotEmpty() } }
+            val said = s.ask(text)
+            assumeTrue("the frame had no way to call: $said", said == "posted")
+            SystemClock.sleep(2_000)
+            assertNull("no question", node(wants))
+            assertEquals("no answer", "posted", s.ask(text))
+            // The page's own call is heard, so the silence above is the wall and not a broken bridge.
+            s.ask("toli.vibrate(100).then((r) => { document.querySelector('p').textContent = 'main ' + r })")
+            s.press("Don't allow")
+            until("the page heard") { s.ask(text) == "main false" }
+        }
     }
 
     @Test fun aStuckTestDoesNotHurtTheRunningApp(): Unit = launchRun("side", "Side", counter).use { s ->
@@ -278,6 +302,9 @@ class RunActivityTest {
                 s.ask("window.r='?';fetch('https://example.com').then(()=>{r='out'},()=>{r='blocked'})")
                 until("fetch") { s.ask("r") != "?" }; s.ask("r")
             })
+            // No bridge outside Toli: a call without the guard hears false.
+            s.ask("toli.vibrate(100).then((r) => { window.v = String(r) })")
+            until("the stand-in answers") { s.ask("window.v") == "false" }
         }
         f.delete()
     }

@@ -15,6 +15,7 @@ private val inlineStyle = Regex("""(<style\b[^>]*>)(.*?)(</style>)""", setOf(Reg
  * to another address. Outside Toli the file is as free to use the network as any other web page.
  * Scripts, styles and pictures of the bundle move into data addresses, which keeps the order in which the browser runs them.
  * Links between pages of one bundle and files the code fetches by name do not work in the exported file.
+ * Outside Toli there is no bridge to the phone: an app that calls window.toli without checking for it hears false instead of stopping.
  */
 fun exportHtml(bundle: AppBundle): String {
     val files = bundle.files
@@ -41,7 +42,8 @@ fun exportHtml(bundle: AppBundle): String {
         """<script type="importmap">{"imports":{${scripts.joinToString(",") { "\"toli/$it\":\"${data(it)}\"" }}}}</script>""" else ""
     val head = """<meta charset="utf-8">""" +
         (if (Regex("""name\s*=\s*["']?viewport""", RegexOption.IGNORE_CASE).containsMatchIn(html)) "" else """<meta name="viewport" content="width=device-width, initial-scale=1">""") +
-        """<meta http-equiv="Content-Security-Policy" content="${Sandbox.INLINE_CSP}">""" + map
+        """<meta http-equiv="Content-Security-Policy" content="${Sandbox.INLINE_CSP}">""" + map +
+        """<script>if (!window.toli) window.toli = { vibrate: () => Promise.resolve(false), remind: () => Promise.resolve(false), cancelReminder: () => Promise.resolve(false) };</script>"""
     val at = listOf("<head[^>]*>", "<html[^>]*>", "<!doctype[^>]*>").firstNotNullOfOrNull { Regex(it, RegexOption.IGNORE_CASE).find(html)?.range?.last?.plus(1) } ?: 0
     return html.substring(0, at) + head + html.substring(at)
 }
