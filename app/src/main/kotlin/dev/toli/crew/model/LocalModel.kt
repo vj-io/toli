@@ -137,7 +137,7 @@ class LocalModel(
         gate.withLock {
             idle?.cancel()
             try {
-                val eng = load(useGpu = forceGpu ?: (gpuVerdict == true))
+                val eng = load(useGpu = gpuFor(forceGpu, gpuVerdict, forJobs = true))
                 generate(eng, req, last)
             } finally {
                 if (unloadWhenFree) { unloadWhenFree = false; closeEngine() } else scheduleIdleUnload()
@@ -329,7 +329,7 @@ class LocalModel(
                 }.getOrNull()
                 val vision = when (dev.toli.core.agent.PhotoRequest.visionBackend(named?.second?.map { it.name })) { "CPU" -> Backend.CPU(threads, null); else -> null }
                     ?.takeIf { named?.first != false } ?: throw ModelError("The model on this phone cannot read photos.", retryable = false)
-                val gpu = forceGpu ?: (gpuVerdict == true)
+                val gpu = gpuFor(forceGpu, gpuVerdict, forJobs = false)
                 val e = Engine(config(gpu, specChoice.forVision(gpu)).copy(visionBackend = vision, maxNumImages = 1, speculativeDecodingConfig = null))
                 try {
                     e.initialize()
@@ -363,6 +363,21 @@ class LocalModel(
  * with this setting, so raise [SELFTEST_VERSION] when it flips: stored verdicts are then tested again (SpecChoiceTest fails until then).
  */
 internal const val SPEC_ON_GPU = false
+
+/**
+ * Whether jobs (model answers) run on the GPU when the self-test verdict says GPU. Off: jobs run on the CPU on every phone, and the
+ * verdict chooses only for reading photos. Evidence: docs/bench/model.md section 9, E2B on the OnePlus 10T, one request finished of
+ * two; the GPU with the mode off ended with a model error, while the CPU with the mode on finished 2 of 4 whole jobs. Measure again on
+ * a new phone, and flip this one constant if the GPU then finishes jobs. Never key it by device.
+ */
+internal const val JOBS_ON_GPU = false
+
+/**
+ * The backend for one request. [force] (benchmarks, arm checks) wins in both directions. Otherwise reading a photo follows the
+ * self-test [verdict], and jobs follow it only when [jobsOnGpu].
+ */
+internal fun gpuFor(force: Boolean?, verdict: Boolean?, forJobs: Boolean, jobsOnGpu: Boolean = JOBS_ON_GPU): Boolean =
+    force ?: (verdict == true && (!forJobs || jobsOnGpu))
 
 /**
  * Whether an engine or conversation gets [LocalModel.specMode]. The GPU numerics check ([numerics]) compares CPU and GPU arithmetic,
