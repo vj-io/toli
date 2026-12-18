@@ -174,6 +174,7 @@ object Samples {
         "home_loading" to Sample(of(solo, null, BrainUi.Loading("Gemma 4 E2B"))),
         "home_failed" to Sample(of(solo, null, BrainUi.Failed("The API key was refused. Check the key."))),
         "home_notice" to Sample(of(solo, null, local, notice = "Redmi Note 13 left the crew. Its work went to this phone.")),
+        "home_webview" to Sample(of(solo, null, BrainUi.None).copy(webView = "Android System WebView on this phone is version 140.0.7339.207, and Toli needs 152 or newer. Update it in the Play Store.")),
         "home_four" to Sample(of(leadOf3 + phone("f4", "Pixel 8a", false, Role.HELPER) + phone("f5", "Moto G85", false, Role.HELPER))),
 
         "model_new" to Sample(of(solo, null, BrainUi.None), Opening(Over.MODEL, REQUEST, true)),

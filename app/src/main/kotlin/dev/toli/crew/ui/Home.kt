@@ -56,10 +56,13 @@ private const val MAX_REQUEST = 2_000
 fun HomeScreen(
     crew: Crew, history: List<JobRow>, voice: VoiceUi, draft: MutableState<String>, ring: Ring, actions: CrewActions,
     onAsk: () -> Unit, onModel: () -> Unit, onRules: () -> Unit, onPhone: (NodeId) -> Unit, onAdd: () -> Unit,
+    webView: String? = null,
 ) {
     val side = Modifier.padding(horizontal = Space.l)
     TwoPane(gap = Space.l, last = true, start = {
         Head(stringResource(R.string.home_question), side.padding(top = Space.xl), Type.hero)
+        // Every job would be refused, so this comes before the request.
+        webView?.let { Line(Face.PROBLEM, side) { Say(said(it), Type.strong) } }
         if (history.all { it.example }) Say(stringResource(R.string.home_about), modifier = side)
         Column(side, Arrangement.spacedBy(Space.s)) {
             RequestTile(draft, voice, ring, actions, onAsk)

@@ -157,7 +157,7 @@ private fun Screens(
         over == Over.CODE && job != null -> { BackHandler(onBack = close); CodeScreen(job, actions, close) }
         over == Over.CHECKS && job != null -> { BackHandler(onBack = close); ChecksScreen(job, actions, close) }
         over == Over.PAIR -> { BackHandler(onBack = closePair); PairScreen(s.pairing, linked, linking, joiner, scanner, actions, { linking = it }, addPhone, closePair) }
-        job == null -> HomeScreen(crew, s.history, s.voice, draft, ring, actions, build, openModel, { over = Over.RULES }, openPhone, addPhone)
+        job == null -> HomeScreen(crew, s.history, s.voice, draft, ring, actions, build, openModel, { over = Over.RULES }, openPhone, addPhone, webView = s.webView)
         else -> when (screenFor(s)) {
             Screen.STAGE -> StageScreen(job, crew, stage, leave)
             Screen.PROVER -> ProverScreen(job, crew, stage, actions, openLog, leave, stop)

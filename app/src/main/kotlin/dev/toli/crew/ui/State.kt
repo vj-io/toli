@@ -28,6 +28,7 @@ data class CrewUiState(
     val notice: String? = null,                    // one line, plain words, dismissible
     val permissionAsk: PermissionAsk? = null,      // a generated app wants camera, microphone or sensors
     val rules: String = "",                        // the house rules, as saved on this phone
+    val webView: String? = null,                   // why this phone's WebView refuses every job until it is updated; null when it does not
 )
 
 data class PhoneUi(

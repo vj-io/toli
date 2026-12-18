@@ -52,10 +52,18 @@ internal object Sandbox {
     internal fun major(versionName: String?) = versionName?.substringBefore('.')?.toIntOrNull()
 
     /** Null when this phone's WebView has every wall, else what the person can do about it. */
-    fun problem(context: Context): String? {
-        val version = major(WebViewCompat.getCurrentWebViewPackage(context)?.versionName)
-        val fine = version != null && version >= minimum && NEEDED.all { WebViewFeature.isFeatureSupported(it) }
-        return if (fine) null else "Android System WebView on this phone is too old. Update it in the Play Store."
+    fun problem(context: Context): String? =
+        problem(WebViewCompat.getCurrentWebViewPackage(context)?.versionName) { NEEDED.all { WebViewFeature.isFeatureSupported(it) } }
+
+    /** The same from the WebView's version name. [complete] says whether it has every feature the walls need. */
+    internal fun problem(versionName: String?, complete: () -> Boolean): String? {
+        val version = major(versionName)
+        return when {
+            version == null -> "Android System WebView is missing or turned off on this phone. Toli needs version $minimum or newer from the Play Store."
+            version < minimum -> "Android System WebView on this phone is version $versionName, and Toli needs $minimum or newer. Update it in the Play Store."
+            !complete() -> "Android System WebView $versionName on this phone lacks a part Toli needs. Update it in the Play Store."
+            else -> null
+        }
     }
 
     /** A WebView with every door closed. [profile] keeps its storage, and its render process, apart from other profiles. */

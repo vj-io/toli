@@ -313,8 +313,12 @@
         <item>एक ही Wi-Fi से जुड़े हैं</item>
 
         <!-- What a finished app was refused -->
-        <item>Android System WebView on this phone is too old. Update it in the Play Store.</item>
-        <item>इस फ़ोन का Android System WebView बहुत पुराना है। उसे Play Store से अपडेट करें।</item>
+        <item>Android System WebView is missing or turned off on this phone. Toli needs version %1$s or newer from the Play Store.</item>
+        <item>इस फ़ोन पर Android System WebView नहीं है या बंद है। टोली को Play Store से उसका वर्शन %1$s या नया चाहिए।</item>
+        <item>Android System WebView on this phone is version %1$s, and Toli needs %2$s or newer. Update it in the Play Store.</item>
+        <item>इस फ़ोन का Android System WebView वर्शन %1$s है, और टोली को %2$s या नया चाहिए। उसे Play Store से अपडेट करें।</item>
+        <item>Android System WebView %1$s on this phone lacks a part Toli needs. Update it in the Play Store.</item>
+        <item>इस फ़ोन के Android System WebView %1$s में टोली का एक ज़रूरी हिस्सा नहीं है। उसे Play Store से अपडेट करें।</item>
         <item>The app tried to reach %1$s. Apps have no network.</item>
         <item>ऐप ने %1$s तक पहुँचना चाहा। ऐप को इंटरनेट नहीं मिलता।</item>
         <item>The app tried to open %1$s. Links out of the app are refused.</item>
