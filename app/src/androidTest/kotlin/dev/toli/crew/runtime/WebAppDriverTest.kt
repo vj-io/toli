@@ -145,7 +145,8 @@ class WebAppDriverTest {
 
     @Test fun rowsCountFromOne() {
         val app = page("<p data-testid=trip-row>Goa 900</p><p data-testid=trip-row>Pune 450</p>")
-        run(app, ExpectText("trip-row#1", "Goa 900"), ExpectText("trip-row#2", "Pune 450"), ExpectNumber("trip-row#2", 450.0), ExpectText("trip-row", "Goa")).passes()
+        run(app, ExpectText("trip-row#1", "Goa 900"), ExpectText("trip-row#2", "Pune 450"), ExpectNumber("trip-row#2", 450.0), ExpectText("trip-row", "Goa"), ExpectText("trip-row", "Pune")).passes()
+        run(app, ExpectText("trip-row", "Delhi")).fails(0, "“trip-row” shows “Delhi”", "It shows “Goa 900 | Pune 450”")
         run(app, ExpectVisible("trip-row#3")).fails(0, "“trip-row#3” is visible", "It is not on the page")
         run(app, ExpectVisible("trip-row#0")).fails(0, "“trip-row#0” is visible", "It is not on the page")
     }

@@ -305,7 +305,7 @@ class WebAppDriver(context: Context) : AppDriver {
             is Step.Select -> tap(page, step, "choose(${step.target.js()},${step.value.js()})")
             is Step.Wait -> { delay(step.ms.coerceIn(0, MAX_WAIT).toLong()); page.js("1") }
             Step.Reload -> settle(page) { page.web.reload() }
-            is Step.ExpectText -> read(page, step) { if (shows(it, step.contains)) null else showing(it) }
+            is Step.ExpectText -> read(page, step, if ('#' in step.target) "read" else "readAll") { if (shows(it, step.contains)) null else showing(it) }
             is Step.ExpectNumber -> read(page, step) {
                 val n = firstNumber(it)
                 if (n == null) showing(it) + ", which has no number in it" else if (abs(n - step.value) <= step.tolerance + 1e-9) null else showing(it, n)
@@ -328,8 +328,8 @@ class WebAppDriver(context: Context) : AppDriver {
         else -> "It shows ${if (n != null) n.plain() else text.quoted()}"
     }
 
-    private suspend fun read(page: Page, step: Step, wrong: (String) -> String?) = expect(page, step) {
-        val o = page.toli("read(${step.target().js()})") as? JsonObject
+    private suspend fun read(page: Page, step: Step, how: String = "read", wrong: (String) -> String?) = expect(page, step) {
+        val o = page.toli("$how(${step.target().js()})") as? JsonObject
         if (o?.text("s") == "ok") wrong(o.text("text").orEmpty()) else trouble(o)
     }
 

@@ -223,6 +223,11 @@
       if (seen(el, false)) return { s: 'ok', text: cut(said, 0, 2000) };
       return { s: visible(el) && !kids(el) && !said ? 'empty' : 'hidden' }; // an empty line has no height
     },
+    // A row id alone in expectText means any row: checks say "the list shows Cara" without saying which row (split-01, Codex).
+    readAll: (target) => {
+      const rows = filter(group(target), shown);
+      return rows.length > 1 ? { s: 'ok', text: cut(join(map(rows, (el) => squash(valueOf(el))), ' | ', 50), 0, 2000) } : api.read(target);
+    },
     // What a page does not show can only be said when it is complete.
     count: (target) => ready(doc) === 'complete' ? filter(group(target), shown).length : null,
     // Where to tap before typing. Fields that would open a picker of the phone are set directly and need no tap.
