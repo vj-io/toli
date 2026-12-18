@@ -55,4 +55,12 @@ class PromptsTest {
         assertFalse("pressed no button" in withApp("<p>no button here</p>"))
         assertFalse("pressed no button" in withApp("<button>Calculate</button>", listOf(Step.Tap("go")) + steps, failed.copy(failedStep = 2)))
     }
+
+    @Test fun `build prompt says toli css is loaded`() {
+        assertContains(Prompts.BUILD, "toli.css")
+        assertContains(Prompts.BUILD, "card")
+        assertContains(Prompts.BUILD, "row")
+        assertContains(Prompts.BUILD, "result")
+        assertFalse("one accent colour" in Prompts.BUILD)
+    }
 }
