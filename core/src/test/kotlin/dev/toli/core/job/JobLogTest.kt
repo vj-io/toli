@@ -157,8 +157,8 @@ class JobLogTest {
         assertNull(refusal(finished, set(Check("c1", "t", steps = listOf(Step.Wait(10), Step.Reload, Step.Tap("a"), Step.ExpectCount("b#2", 1))))), "waits and reloads have no target")
         assertNotNull(refusal(finished, set(n1, n1)), "one id twice")
         fun many(n: Int) = Array(n) { Check("c${it + 1}", "t", steps = listOf(Step.ExpectVisible("a"))) }
-        assertNull(refusal(finished, set(*many(20))))
-        assertNotNull(refusal(finished, set(*many(21))), "more than 20 checks")
+        assertNull(refusal(finished, set(*many(40))))
+        assertNotNull(refusal(finished, set(*many(41))), "more than 40 checks")
         assertNull(refusal(finished, set(Check("c1", "t", steps = List(40) { Step.ExpectVisible("a") }))))
         assertNotNull(refusal(finished, set(Check("c1", "t", steps = List(41) { Step.ExpectVisible("a") }))), "more than 40 steps")
         assertNotNull(refusal(finished, set(Check("c1", "t", steps = emptyList()))), "a check without steps")

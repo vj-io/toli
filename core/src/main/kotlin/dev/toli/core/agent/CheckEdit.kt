@@ -1,6 +1,8 @@
 package dev.toli.core.agent
 
 import dev.toli.core.job.Check
+import dev.toli.core.job.MAX_CHECKS
+import dev.toli.core.job.MAX_UI
 import dev.toli.core.job.UiId
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -21,10 +23,14 @@ fun readCheckEdit(text: String): CheckEdit {
     val titles = titles(root)
     fun label(i: Int) = titles.getOrNull(i)?.ifEmpty { null } ?: ("Check" + " ${i + 1}")
     val raw = checkList(root)
-    if (raw.size > 20) return CheckEdit.Refused(listOf("Check '${label(20)}' is number 21, and 20 checks are the most."))
+    // The log's own limits, not the model reply's: what checksJson wrote from any job must come back whole.
+    if (raw.size > MAX_CHECKS) return CheckEdit.Refused(listOf("Check '${label(MAX_CHECKS)}' is number ${MAX_CHECKS + 1}, and 40 checks are the most."))
+    val ids = (root as? JsonObject)?.entries?.firstOrNull { it.key.equals("ui", true) || it.key.equals("elements", true) || it.key.equals("ids", true) }?.value
+    val uiCount = (ids as? JsonArray)?.size ?: (ids as? JsonObject)?.size ?: 0
+    if (uiCount > MAX_UI) return CheckEdit.Refused(listOf("There are $uiCount ui ids, and 100 are the most."))
     val long = raw.mapIndexedNotNull { i, c -> steps(c)?.size?.takeIf { it > 40 }?.let { i to it } }
     if (long.isNotEmpty()) return CheckEdit.Refused(long.map { (i, n) -> "Check '${label(i)}' has $n steps, and 40 steps are the most." })
-    val read = readChecks(text)
+    val read = readChecks(text, maxChecks = MAX_CHECKS, maxUi = MAX_UI)
     if (read.dropped.isNotEmpty()) return CheckEdit.Refused(read.dropped.map { named(it, titles) })
     if (read.checks.isEmpty()) return CheckEdit.Refused(listOf("There are no checks."))
     return CheckEdit.Ok(read.ui, read.checks)

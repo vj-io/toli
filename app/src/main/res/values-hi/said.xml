@@ -65,8 +65,10 @@
         <item>यह JSON नहीं है: %1$s</item>
         <item>By hand</item>
         <item>हाथ से</item>
-        <item>Check \'%1$s\' is number %2$s, and 20 checks are the most.</item>
-        <item>जाँच \'%1$s\' नंबर %2$s है, और ज़्यादा से ज़्यादा 20 जाँचें हो सकती हैं।</item>
+        <item>Check \'%1$s\' is number %2$s, and 40 checks are the most.</item>
+        <item>जाँच \'%1$s\' नंबर %2$s है, और ज़्यादा से ज़्यादा 40 जाँचें हो सकती हैं।</item>
+        <item>There are %1$s ui ids, and 100 are the most.</item>
+        <item>%1$s ui आईडी हैं, और ज़्यादा से ज़्यादा 100 हो सकती हैं।</item>
         <item>Check \'%1$s\' has %2$s steps, and 40 steps are the most.</item>
         <item>जाँच \'%1$s\' में %2$s कदम हैं, और ज़्यादा से ज़्यादा 40 कदम हो सकते हैं।</item>
         <item>Wait until the crew has finished, then change the checks.</item>
