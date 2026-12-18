@@ -37,7 +37,7 @@ private const val MAX_ANCESTORS = 100
 private const val NOT_TAKEN = "GitHub has changes Toli does not take yet"
 private const val TOO_MANY = "GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository."
 private const val GONE = "GitHub cannot find this repository. If it was deleted, unlink the app and link it again."
-private const val REFUSED = "GitHub refused this token for the repository. It needs the Administration, Contents, Commit statuses and Pages permissions; sign in again with them."
+private const val REFUSED = "GitHub refused this token for the repository. It needs the Contents, Commit statuses and Pages permissions; sign in again with them."
 private const val HEAD_TRIES = 3
 private const val HEAD_RETRY_MS = 2_000L
 private const val LINKED_WAIT_MS = 30_000L
@@ -122,7 +122,7 @@ sealed interface Publish {
     data class Refused(val words: String) : Publish
     /** GitHub did not finish building the page within three minutes; a later tap finds it. */
     data object NotBuilt : Publish
-    /** The job is not one to publish, or was unlinked meanwhile: nothing more was sent. */
+    /** The job is not one this phone may publish, it changed or was unlinked meanwhile, or the phone signed out: nothing more was sent. */
     data object Stopped : Publish
 }
 

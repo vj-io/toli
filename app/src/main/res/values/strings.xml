@@ -400,7 +400,7 @@
     <string name="github_code_later">Signing in with a code is not ready yet. Paste a token instead.</string>
     <string name="github_signed_in">Signed in as %1$s</string>
     <string name="github_kept">The token is kept encrypted on this phone only.</string>
-    <string name="github_scope">A token limited to chosen repositories is the narrower choice. It needs the Administration, Contents, Commit statuses and Pages permissions.</string>
+    <string name="github_scope">A token limited to chosen repositories is the narrower choice. It needs the Contents, Commit statuses and Pages permissions.</string>
     <string name="github_revoke">You can also revoke a token on GitHub.</string>
     <string name="github_sign_out">Sign out</string>
     <string name="github_code_about">Type this code on GitHub, then approve Toli.</string>
