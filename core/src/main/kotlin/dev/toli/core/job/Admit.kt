@@ -51,6 +51,7 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
         is JobEvent.Pinned -> true
         is JobEvent.Disputed -> done == null || live.size > 1 // A finished app keeps one check at least; it is tested again.
         is JobEvent.Done -> done == null
+        is JobEvent.Styled -> true
         is JobEvent.Proved -> ev.proof.version == current && ev.proof.results.map { it.checkId }.toSet() == live.map { it.id }.toSet() // tested again
         else -> false
     }
@@ -85,7 +86,7 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
         is JobEvent.Disputed -> unless(live.any { it.id == ev.checkId }, "no such check")
         is JobEvent.LeadChanged -> unless(author == ev.to || author == ev.from, "only a Lead changes the Lead")
         is JobEvent.Done -> unless(isProven(ev.version), "no proof covers this version")
-        is JobEvent.Stopped -> null
+        is JobEvent.Stopped, is JobEvent.Styled -> null
     }
 }
 

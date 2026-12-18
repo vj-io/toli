@@ -8,6 +8,7 @@ import dev.toli.core.job.MAX_CHECKS
 import dev.toli.core.job.NO_MODEL
 import dev.toli.core.job.NO_SCREEN
 import dev.toli.core.job.OUT_OF_BUDGET
+import dev.toli.core.job.styled
 import dev.toli.core.model.ModelClient
 import dev.toli.core.model.ModelDelta
 import dev.toli.core.model.ModelError
@@ -38,7 +39,7 @@ class OnePhoneTest {
         assertEquals(listOf("Add expenses", "Split them"), view.plan)
         assertEquals(listOf(true, true, true, true), a.state.checks(job).map { it.result?.pass })
         assertEquals("Phone a (X1)", view.proofs.single().device)
-        assertEquals(view.bundle, a.driver.loaded.last(), "the finished app is on the screen")
+        assertEquals(styled(view.bundle!!, view.theme), a.driver.loaded.last(), "the finished app is on the screen, with the built-in stylesheet")
         assertNotNull(a.engine.blob(view.proofs.single().results[0].shot!!))
         rig.checkLogs("a")
     }

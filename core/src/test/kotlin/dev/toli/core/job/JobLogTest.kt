@@ -75,6 +75,30 @@ class JobLogTest {
         assertNotNull(ended.refuses(ended.next(built(v0))))
     }
 
+    @Test fun `styled changes only the theme`() {
+        val both = arrayOf("c1" to true, "c2" to true)
+        val done = ready.add(built(v0), proof(v0, *both), JobEvent.Done(v0.hash))
+        val after = done.add(JobEvent.Styled(Theme("blue"), "b"))
+        assertEquals("blue", after.theme.accent)
+        assertEquals(Theme(), done.theme)
+        assertEquals(done.done, after.done); assertEquals(done.current, after.current)
+        assertEquals(done.proofs, after.proofs); assertEquals(JobPhase.DONE, after.phase)
+        assertNull(start.add(pinned()).let { it.refuses(it.next(JobEvent.Styled(Theme("rose"), "a"))) }, "a theme can be asked for at any time")
+    }
+
+    @Test fun `a log from before themes still decodes`() {
+        fun entry(seq: Int, event: String) = """{"job":"j1","seq":$seq,"term":0,"at":5,"node":"a","prev":"","event":$event}"""
+        val lines = listOf(
+            entry(0, """{"t":"pinned","request":"make it","hash":"${sha256("make it")}","lang":"en"}"""),
+            entry(1, """{"t":"checks","by":"a","ui":[],"checks":[{"id":"c1","title":"one","steps":[{"t":"expectVisible","target":"a"}]}],"model":"m","ms":1}"""),
+            entry(2, """{"t":"built","version":"${v0.hash}","bundle":{"files":{"index.html":"zero"}},"by":"a","note":"","model":"m","ms":1}"""),
+            entry(3, """{"t":"done","version":"${v0.hash}"}"""),
+        )
+        val view = lines.map { dev.toli.core.ToliJson.decodeFromString(LogEntry.serializer(), it) }.fold(start) { v, e -> v + e }
+        assertEquals(v0.hash, view.done); assertEquals(v0.hash, view.current); assertEquals(JobPhase.DONE, view.phase)
+        assertEquals(Theme(), view.theme)
+    }
+
     @Test fun `a check that caught a bug becomes a regression check`() {
         val v = ready.add(built(v0), proof(v0, "c1" to true, "c2" to false))
         assertEquals(listOf("request", "regression"), v.checks.map { it.source })

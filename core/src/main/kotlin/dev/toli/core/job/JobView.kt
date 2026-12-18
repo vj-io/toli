@@ -52,6 +52,7 @@ data class JobView(
     val proven: Hash? = null,
     val stopped: String? = null,
     val spent: Spent = Spent(),
+    val theme: Theme = Theme(),
 ) {
     val request: String get() = requests.lastOrNull()?.request.orEmpty()
     val lang: String get() = requests.lastOrNull()?.lang ?: "en"
@@ -119,6 +120,7 @@ data class JobView(
             is JobEvent.LeadChanged -> v
             is JobEvent.Done -> v.copy(done = ev.version, proven = ev.version, stopped = null)
             is JobEvent.Stopped -> v.copy(stopped = ev.why)
+            is JobEvent.Styled -> v.copy(theme = ev.theme.safe())
         }
     }
 

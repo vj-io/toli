@@ -26,12 +26,15 @@ import dev.toli.core.job.Next
 import dev.toli.core.job.Proof
 import dev.toli.core.job.Race
 import dev.toli.core.job.Spent
+import dev.toli.core.job.BASE_CSS_NAME
 import dev.toli.core.job.Step
+import dev.toli.core.job.Theme
 import dev.toli.core.job.UiId
 import dev.toli.core.job.bestOf
 import dev.toli.core.job.extend
 import dev.toli.core.job.genesis
 import dev.toli.core.job.nextStep
+import dev.toli.core.job.styled
 import dev.toli.core.job.problem
 import dev.toli.core.job.refuses
 import dev.toli.core.job.tokensIn
@@ -194,6 +197,9 @@ class CrewEngine(
     /** Takes a check out of the job. The log keeps who said so and why. */
     fun dispute(job: String, checkId: String, reason: String) = propose(job, JobEvent.Disputed(checkId, reason.take(500), self))
 
+    /** Asks for another look. It never interrupts or restarts work; the phone showing the app changes at once. */
+    fun style(job: String, theme: Theme) = propose(job, JobEvent.Styled(theme.safe(), self))
+
     /** The job as it was after its first [step] log entries, for dragging back through it. */
     fun viewAt(job: String, step: Int): JobView? = state.value.jobs[job]?.let { it.log.take(step.coerceAtLeast(0)).fold(JobView(job)) { v, e -> v + e } }
 
@@ -251,6 +257,10 @@ class CrewEngine(
             is JobEvent.Stopped -> if (again.remove(wish.job)) return interrupt(wish.job)
             is JobEvent.Pinned -> if (views.values.all { it.over }) raise(term + 1) // Work in progress outranks an idle phone that joins later.
             is JobEvent.Disputed -> {}
+            is JobEvent.Styled -> { // Only the stage is shown again; no work is interrupted.
+                if (attempt { append(wish.job, event, wish.at) }.isSuccess) views.getValue(wish.job).current?.let { present(wish.job, it) }
+                return
+            }
             else -> return
         }
         if (attempt { append(wish.job, event, wish.at) }.onFailure { if (it !is Refused) { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() } }.isFailure) return
@@ -268,6 +278,7 @@ class CrewEngine(
                 is JobEvent.Stopped -> it is JobEvent.Stopped || it is JobEvent.Done || it is JobEvent.Pinned
                 is JobEvent.Pinned -> it is JobEvent.Pinned && it.hash == w.hash
                 is JobEvent.Disputed -> it is JobEvent.Disputed && it.checkId == w.checkId
+                is JobEvent.Styled -> it is JobEvent.Styled && it.theme == w.theme
                 else -> false
             }
         }
@@ -668,7 +679,7 @@ class CrewEngine(
             if (base == null && reply.files.size > shown && "index.html" in reply.files) {
                 shown = reply.files.size
                 val half = AppBundle(reply.files.toMap())
-                if (half.problem() == null) present(CrewMsg.Show(view.id, half.hash, half, partial = true))
+                if (half.problem() == null) present(CrewMsg.Show(view.id, half.hash, styled(half, view.theme), partial = true))
             }
             writing(view.id, reply)
         }
@@ -703,7 +714,7 @@ class CrewEngine(
     }
 
     private suspend fun proof(node: NodeId, view: JobView, version: Hash, checks: List<Check>): Proof {
-        val ask = CrewMsg.Prove(newId(), view.id, version, views.getValue(view.id).versions.getValue(version), checks)
+        val ask = CrewMsg.Prove(newId(), view.id, version, styled(views.getValue(view.id).versions.getValue(version), views.getValue(view.id).theme), checks)
         val (reply, shot) = testing(version, node, checks) { call(node, ask, PROVE_MS) }
         if ((reply as? CrewMsg.ProofMade)?.error == NoScreen.WORDS) throw NoScreen(node)
         val proof = (reply as? CrewMsg.ProofMade)?.proof ?: throw WorkerFailed(node, (reply as? CrewMsg.ProofMade)?.error ?: "no proof")
@@ -769,7 +780,7 @@ class CrewEngine(
         present(job, kept.version)
     }
 
-    private fun present(job: String, version: Hash) = present(CrewMsg.Show(job, version, views.getValue(job).versions.getValue(version)))
+    private fun present(job: String, version: Hash) = views.getValue(job).let { present(CrewMsg.Show(job, version, styled(it.versions.getValue(version), it.theme))) }
     private fun present(m: CrewMsg.Show) { crew().holder(Role.STAGE).let { if (it == self) show(m) else post(it, m) } }
 
     // ---- Model use ----
@@ -870,7 +881,7 @@ class CrewEngine(
             }
             is CrewMsg.Prove -> {
                 req.bundle.problem()?.let { throw AgentFailure("The app cannot be run: $it.") }
-                if (req.bundle.hash != req.version) throw AgentFailure("The app does not match its version.")
+                if (!req.bundle.isVersion(req.version)) throw AgentFailure("The app does not match its version.")
                 val me = status()
                 showJob?.cancel()
                 val proof = testing(req.version, self, req.checks) {
@@ -880,7 +891,7 @@ class CrewEngine(
                             val news = CrewMsg.Checked(req.job, req.version, result)
                             checked(self, news, null)
                             sessions().forEach { post(it, news, shot.takeIf { _ -> it == lead }) }
-                        }
+                        }.copy(version = req.version) // the file hash differs by the stylesheet
                     }
                 }
                 made += proof
@@ -923,7 +934,7 @@ class CrewEngine(
     }
 
     private fun show(m: CrewMsg.Show) {
-        if (m.bundle.problem() != null || m.bundle.hash != m.version) return
+        if (m.bundle.problem() != null || !m.bundle.isVersion(m.version)) return
         showJob?.cancel()
         showJob = scope.launch {
             screen.withLock {
@@ -1017,6 +1028,14 @@ class CrewEngine(
          */
         const val MAX_JUMP = 1_000
     }
+}
+
+/** A bundle sent for showing or testing is the version with the built-in stylesheet added (see [styled]); take that away and the hash is the version's. */
+private fun AppBundle.isVersion(version: Hash): Boolean {
+    val link = styled(AppBundle(mapOf("index.html" to "")), Theme()).files.getValue("index.html")
+    val plain = files - BASE_CSS_NAME
+    return hash == version || AppBundle(plain).hash == version ||
+        plain["index.html"]?.let { AppBundle(plain + ("index.html" to it.replace(link, ""))).hash == version } == true
 }
 
 private fun targetOf(step: Step): String? = when (step) {

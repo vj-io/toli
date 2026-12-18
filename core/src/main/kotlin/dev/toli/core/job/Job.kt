@@ -109,6 +109,8 @@ sealed interface JobEvent {
     @Serializable @SerialName("lead") data class LeadChanged(val from: NodeId, val to: NodeId, val why: String) : JobEvent
     @Serializable @SerialName("done") data class Done(val version: Hash) : JobEvent
     @Serializable @SerialName("stopped") data class Stopped(val why: String) : JobEvent
+    /** A wish for how the app looks. It touches no code, proof or phase, so it may come at any time, also after the end. */
+    @Serializable @SerialName("styled") data class Styled(val theme: Theme, val by: NodeId) : JobEvent
 }
 
 @Serializable
