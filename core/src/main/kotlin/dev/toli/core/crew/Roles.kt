@@ -21,7 +21,7 @@ val NodeStatus.tired: Boolean get() = hot || lowBattery
 /**
  * The [prover] writes the checks with its own model on the phone, because the [lead]'s model is in the cloud: the checks then come from
  * another model than the code, and the phone's own model does work. With both models on phones the Lead's leads because it is the stronger one.
- * From models only, which every phone knows of every other, so the phone that writes and the Lead that counts agree.
+ * From models only, which every phone knows of every other. The Lead counts the checks from what it lent, not from this: a model can come up or go away while they are written.
  */
 fun ownChecks(prover: NodeStatus?, lead: NodeStatus?): Boolean = prover?.brainIsLocal == true && lead?.brain != null && !lead.brainIsLocal
 
