@@ -96,6 +96,8 @@ data class JobUi(
     val changeable: Boolean = true,
     /** The same for the checks. */
     val checksChangeable: Boolean = true,
+    /** The owner's answer when the app asked to remind and vibrate; null while it never asked. Kept on this phone only. */
+    val phone: Boolean? = null,
 )
 
 const val EDIT_FINISH_FIRST = "Tap Try again so the crew finishes your last request, then change the code."
@@ -141,6 +143,7 @@ interface CrewActions {
     fun runApp(id: String, version: Hash?)         // full screen, outside a job; null is the current version
     fun shareApp(id: String, version: Hash?)
     fun pinApp(id: String, version: Hash?)         // home-screen shortcut
+    fun allowPhone(id: String, allow: Boolean)     // the app's reminders and vibration, on or off
     fun hostCrew()
     fun scanToJoin()
     fun joinWith(payload: String)                  // from the scanner or a pasted link

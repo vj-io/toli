@@ -3,7 +3,9 @@ package dev.toli.crew
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -64,6 +66,7 @@ class MainActivity : ComponentActivity() {
             val ui = rememberCoroutineScope()
             val modelFile = rememberLauncherForActivityResult(OpenDocument()) { it?.let(toli::importModel) }
             val notify = rememberUpdatedState(rememberNotificationAsk { next() }) // once, at the first job: the job starts whatever the answer
+            val notifyForApp = rememberLauncherForActivityResult(RequestPermission()) {} // without it an app's reminder hears false
             val actions = remember {
                 object : CrewActions by toli {
                     override fun hostCrew() { next = toli::hostCrew; link.value() }
@@ -79,6 +82,11 @@ class MainActivity : ComponentActivity() {
                     }
                     override fun importLocalModel() = modelFile.launch(arrayOf("*/*")) // a .litertlm file has no type of its own
                     override fun ask(request: String) { next = { toli.ask(request) }; notify.value() }
+                    override fun allowPhone(id: String, allow: Boolean) {
+                        toli.allowPhone(id, allow)
+                        if (allow && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                            notifyForApp.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
             }
             KeepScreenOn(state.job?.phase?.ended == false)

@@ -217,6 +217,8 @@ object Samples {
         "prover_paused" to Sample(of(solo, job = job(Phase.PROVE, rows(4, 4, "c3", "Galaxy A17"), v1, why = "This phone cannot store the next step: No space left on device")), step = 1),
 
         "card_proven" to Sample(of(solo, job = soloDone)),
+        "card_phone" to Sample(of(solo, job = soloDone.copy(phone = true))),
+        "card_phone_off" to Sample(of(solo, job = soloDone.copy(phone = false))),
         "card_versions" to Sample(of(solo, job = soloDone), Opening(Over.VERSIONS)),
         "card_code" to Sample(of(solo, job = soloDone), Opening(Over.CODE)),
         "card_two" to Sample(of(leadOf2, job = soloDone.copy(proofs = listOf(bad, proof(v3, O, "OnePlus 10T"), proof(v3, A, "Galaxy A17"))))),

@@ -441,4 +441,12 @@
     <string name="meter_speed">%1$s tokens a second</string>
     <string name="lead_hot">%1$s is hot, so %2$s writes the code now.</string>
     <string name="lead_low">%1$s is low on battery, so %2$s writes the code now.</string>
+
+    <!-- Built apps that ask to remind and vibrate -->
+    <string name="bridge_ask">“%1$s” wants to remind you and vibrate. Allow?</string>
+    <string name="bridge_about">It can set reminders on this phone and make it vibrate, nothing else. Change this any time on the app\'s card in Toli.</string>
+    <string name="bridge_allow">Allow</string>
+    <string name="bridge_channel">Reminders from your apps</string>
+    <string name="bridge_stop">Stop reminders and vibration</string>
+    <string name="bridge_start">Allow reminders and vibration</string>
 </resources>

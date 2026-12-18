@@ -21,10 +21,13 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import dev.toli.core.job.AppBundle
 
+/** Whether an address is exactly an app's own: https, the app's host [site], no port. The one test behind [Site.owns] and [Bridge.from]. */
+internal fun atSite(scheme: String?, host: String?, port: Int, site: String) = scheme == "https" && host == site && port == -1
+
 /** A generated app and the private address it is served from. Nothing at this address exists outside memory. */
 internal class Site(val host: String, val bundle: AppBundle) {
     val url = "https://$host/"
-    fun owns(u: Uri) = u.scheme == "https" && u.host == host && u.port == -1
+    fun owns(u: Uri) = atSite(u.scheme, u.host, u.port, host)
 }
 
 /** The walls around a generated app. The same for a tested app and for an app the user runs. */

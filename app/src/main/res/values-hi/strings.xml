@@ -441,4 +441,12 @@
     <string name="meter_speed">हर सेकंड %1$s टोकन</string>
     <string name="lead_hot">%1$s गर्म है, इसलिए अब %2$s कोड लिखता है।</string>
     <string name="lead_low">%1$s की बैटरी कम है, इसलिए अब %2$s कोड लिखता है।</string>
+
+    <!-- Built apps that ask to remind and vibrate -->
+    <string name="bridge_ask">“%1$s” आपको याद दिलाना और फ़ोन वाइब्रेट करना चाहता है। इजाज़त दें?</string>
+    <string name="bridge_about">यह इस फ़ोन पर रिमाइंडर लगा सकता है और फ़ोन वाइब्रेट कर सकता है, और कुछ नहीं। इसे कभी भी टोली में ऐप के कार्ड पर बदलें।</string>
+    <string name="bridge_allow">इजाज़त दें</string>
+    <string name="bridge_channel">आपके ऐप्स के रिमाइंडर</string>
+    <string name="bridge_stop">रिमाइंडर और वाइब्रेशन बंद करें</string>
+    <string name="bridge_start">रिमाइंडर और वाइब्रेशन चालू करें</string>
 </resources>

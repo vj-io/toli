@@ -5,7 +5,12 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.ActivityManager
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
@@ -24,6 +29,8 @@ import dev.toli.core.job.Check
 import dev.toli.core.job.Step
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -52,7 +59,7 @@ class RunActivityTest {
         val end = SystemClock.elapsedRealtime() + seconds * 1000
         while (!ok()) { assertTrue("Timed out: $what", SystemClock.elapsedRealtime() < end); SystemClock.sleep(50) }
     }
-    private fun node(text: String): AccessibilityNodeInfo? = device.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.firstOrNull()
+    private fun node(text: String): AccessibilityNodeInfo? = device.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.let { all -> all.firstOrNull { it.text?.toString().equals(text, ignoreCase = true) } ?: all.firstOrNull() }
     private fun ActivityScenario<RunActivity>.press(text: String) {
         runCatching { until("$text on screen") { node(text) != null } }.onFailure { describe(); throw it }
         assertTrue(node(text)!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
@@ -110,7 +117,7 @@ class RunActivityTest {
     private val shaker = page("<p>0</p><b></b><script>let n=0;DeviceMotionEvent.requestPermission().then(r=>{document.querySelector('b').textContent=r});addEventListener('devicemotion',()=>{document.querySelector('p').textContent=++n})</script>")
 
     @Test fun motionSensorsNeedTheOwner() {
-        launchRun("shake", "Shake", shaker).use { s ->
+        launchRun("shake", "Sh\u200Bake", shaker).use { s -> // Toli shows the name cleaned
             until("question") { node("Let “Shake” use the motion sensors?") != null }
             s.press("Don't allow")
             until("answer") { s.ask("document.querySelector('b').textContent") == "denied" }
@@ -144,6 +151,102 @@ class RunActivityTest {
             s.press("Allow this time")
             until("$what answered") { s.ask(text).isNotEmpty() }
             assertEquals("on", s.ask(text))
+        }
+    }
+
+    /** Sets a reminder [at] milliseconds ahead and vibrates, then shows both answers. */
+    private fun reminding(at: Long) = page("<p></p><script>Promise.all([toli.remind('fee', Date.now() + $at, 'Fee due', 'Pay the tutor'), toli.vibrate(100)]).then((r) => { document.querySelector('p').textContent = r.join(' ') })</script>")
+    private val wants = "“Fees” wants to remind you and vibrate. Allow?"
+    /** Built here, not taken from [PhoneBridge]: the same address Android files the alarm under. Null when no alarm waits. */
+    private fun alarm(key: String, id: String) = PendingIntent.getBroadcast(context, 0, Intent(context, Reminder::class.java).setData(Uri.parse("toli://$key/$id")), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE)
+    private fun notifications() { if (Build.VERSION.SDK_INT >= 33) device.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS) }
+    private fun shown(key: String) = context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.tag == "toli://$key/fee" }
+
+    @Test fun remindersAndVibrationNeedTheOwnerOnce() {
+        notifications()
+        val id = "bridge-" + UUID.randomUUID()
+        val key = RunActivity.key(id)
+        launchRun(id, "Fe\u202Ees\u201D", reminding(3_600_000)).use { s -> // Toli shows the name cleaned
+            until("question") { node(wants) != null }
+            assertEquals("nothing happens before the answer", "", s.ask(text))
+            assertNull(alarm(key, "fee"))
+            s.press("Allow")
+            until("both done") { s.ask(text) == "true true" }
+            assertNotNull(alarm(key, "fee"))
+            s.ask("toli.cancelReminder('fee').then((r) => { document.querySelector('p').textContent = 'cancelled ' + r })")
+            until("cancelled") { s.ask(text) == "cancelled true" }
+            assertNull(alarm(key, "fee"))
+        }
+        launchRun(id, "Fees", reminding(3_600_000)).use { s ->
+            until("allowed without a question") { s.ask(text) == "true true" }
+            assertNull(node(wants))
+        }
+        assertNotNull(alarm(key, "fee"))
+        PhoneBridge.allow(context, key, false) // what the app's card does
+        assertNull("turning it off cancels the reminders", alarm(key, "fee"))
+        launchRun(id, "Fees", reminding(3_600_000)).use { s ->
+            until("refused without a question") { s.ask(text) == "false false" }
+            assertNull(node(wants))
+        }
+    }
+
+    @Test fun noIsKeptAndTheAppHearsFalse() {
+        val id = "bridge-" + UUID.randomUUID()
+        launchRun(id, "Fees", reminding(3_600_000)).use { s ->
+            s.press("Don't allow")
+            until("refused") { s.ask(text) == "false false" }
+        }
+        assertNull(alarm(RunActivity.key(id), "fee"))
+        launchRun(id, "Fees", reminding(3_600_000)).use { s ->
+            until("refused without a question") { s.ask(text) == "false false" }
+            assertNull(node(wants))
+        }
+    }
+
+    /** The whole way on a real phone: the page sets a reminder a few seconds ahead, the alarm service brings it, and it shows under the app's name. */
+    @Test fun aReminderComesWithTheAppsName() {
+        notifications()
+        val id = "bridge-" + UUID.randomUUID()
+        val key = RunActivity.key(id)
+        launchRun(id, "Fe\u202Ees\u201D", reminding(8_000)).use { s -> // Toli shows the name cleaned
+            s.press("Allow")
+            until("set") { s.ask(text) == "true true" }
+            until("shown", seconds = 90) { shown(key) != null }
+        }
+        val n = shown(key)!!.notification
+        assertEquals("Fee due", n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals("Pay the tutor", n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertEquals("Fees", n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
+        context.getSystemService(NotificationManager::class.java).cancel("toli://$key/fee", 0)
+        // Turned off after it was set: a reminder that still comes shows nothing.
+        PhoneBridge.allow(context, key, false)
+        PhoneBridge.show(context, Intent(context, Reminder::class.java).setData(Uri.parse("toli://$key/fee")).putExtra(PhoneBridge.TITLE, "Fee due"))
+        SystemClock.sleep(500)
+        assertNull(shown(key))
+    }
+
+    /** A frame inside the app, at the app's own address, calls the bridge from its own window, or posts to the raw channel when its page script did not run. */
+    private val framed = page("<p></p><iframe srcdoc='<b>in</b>'></iframe><script>" +
+        "const f = document.querySelector('iframe'), p = document.querySelector('p');" +
+        "f.onload = () => { const w = f.contentWindow;" +
+        " if (w.toli) { p.textContent = 'posted'; w.toli.vibrate(100).then((r) => { p.textContent = 'heard ' + r }) }" +
+        " else if (w.toliBridge) { p.textContent = 'posted'; w.toliBridge.onmessage = (e) => { p.textContent = 'heard ' + e.data }; w.toliBridge.postMessage(JSON.stringify({ n: '1', op: 'vibrate', args: [100] })) }" +
+        " else p.textContent = 'no bridge in the frame' }</script>")
+
+    /** The bridge hears only the app's own page. The frame has the same address, yet its call gets no question and no answer. */
+    @Test fun aFrameInsideTheAppIsNotHeard() {
+        launchRun("bridge-" + UUID.randomUUID(), "Fees", framed).use { s ->
+            runCatching { until("the frame called") { s.ask(text).isNotEmpty() } }
+            val said = s.ask(text)
+            note("frame: $said") // the test counts only when it ran and the frame posted
+            assumeTrue("the frame had no way to call: $said", said == "posted")
+            SystemClock.sleep(2_000)
+            assertNull("no question", node(wants))
+            assertEquals("no answer", "posted", s.ask(text))
+            // The page's own call is heard, so the silence above is the wall and not a broken bridge.
+            s.ask("toli.vibrate(100).then((r) => { document.querySelector('p').textContent = 'main ' + r })")
+            s.press("Don't allow")
+            until("the page heard") { s.ask(text) == "main false" }
         }
     }
 
@@ -200,6 +303,9 @@ class RunActivityTest {
                 s.ask("window.r='?';fetch('https://example.com').then(()=>{r='out'},()=>{r='blocked'})")
                 until("fetch") { s.ask("r") != "?" }; s.ask("r")
             })
+            // No bridge outside Toli: a call without the guard hears false.
+            s.ask("toli.vibrate(100).then((r) => { window.v = String(r) })")
+            until("the stand-in answers") { s.ask("window.v") == "false" }
         }
         f.delete()
     }

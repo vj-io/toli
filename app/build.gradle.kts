@@ -76,3 +76,6 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// BridgeScriptTest runs this check on the page script, so a change to either file runs the unit tests again.
+tasks.withType<Test>().configureEach { inputs.files("src/test/js/bridge-check.js", "src/main/assets/toli/bridge.js") }
