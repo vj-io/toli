@@ -57,4 +57,4 @@ So of the 3 jobs counted as caught, one was a real defect (tip-09), one a format
 
 These changes came from reading this run. Any result with them is a new set of all 16 and goes in a new folder, which will name the tasks seen here.
 
-- 66ef789: the second opinion on expected numbers is told that every item starts on an empty app (water-03).
+- 66ef789: the second opinion on expected numbers is told that every item starts on an empty app (water-03). Replayed twice on water-03's checks: with the old prompt the opinions gave 4 and 5 (the wrong values, so they were kept); with the new one 2 and 1, which would have corrected them.
