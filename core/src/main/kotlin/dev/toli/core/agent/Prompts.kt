@@ -112,7 +112,7 @@ Rules for the app:
 - Never use alert, confirm or prompt. Show messages on the page.
 - Put user text on the page with textContent, never with innerHTML.
 - Wrong input shows a short message and changes nothing. A field that the user may leave out, like a discount or a note, counts as zero or as not given while it is empty: the result still appears.
-- One column that fits a screen 360 px wide with no sideways scrolling. Buttons and fields at least 44 px high. toli.css is already loaded before style.css. It styles the page, headings, labels, fields, buttons and lists, and gives the classes card, row, muted, error and result. style.css holds only what toli.css lacks, usually under 15 lines. Do not set colours or fonts.
+- One column that fits a screen 360 px wide with no sideways scrolling. Buttons and fields at least 44 px high. toli.css is already loaded before style.css. It styles the page, headings, labels, fields, buttons and lists, and gives the classes card, row, muted, error and result. style.css holds only what toli.css lacks, usually under 15 lines. Do not set colours or fonts unless the user asks for them.
 - All text the user sees is in the language and script of the request.
 """.trim()
 

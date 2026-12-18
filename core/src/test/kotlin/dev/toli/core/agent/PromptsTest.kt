@@ -58,9 +58,8 @@ class PromptsTest {
 
     @Test fun `build prompt says toli css is loaded`() {
         assertContains(Prompts.BUILD, "toli.css")
-        assertContains(Prompts.BUILD, "card")
-        assertContains(Prompts.BUILD, "row")
-        assertContains(Prompts.BUILD, "result")
+        assertContains(Prompts.BUILD, "classes card, row, muted, error and result")
+        assertContains(Prompts.BUILD, "unless the user asks for them")
         assertFalse("one accent colour" in Prompts.BUILD)
     }
 }
