@@ -43,8 +43,8 @@ Requests can be typed or spoken, in English or Hindi.
 ## Try it
 
 1. Install the APK from [Releases](https://github.com/vj-io/toli/releases) on a 64-bit phone with Android 10 or newer. Android asks for permission to install from your browser.
-2. Open a finished example. Drag the slider, then tap "Test again": your phone runs every check, without a model or a key.
-3. To build your own app, choose a model in the app.
+2. Type or say what you need and tap "Build it". The first time, choose a model: the one on the phone (one download) or a cloud model with an `https://` address and a key.
+3. When the job is done, drag the slider through it, or tap "Test again": your phone runs every check again, without a model.
 4. To add a phone, tap "Add a phone" on the first one and scan its code with the other.
 
 ## Build it

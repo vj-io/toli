@@ -107,7 +107,7 @@ Rules for the app:
 - There is no internet. No libraries, no web fonts, no links to other sites.
 - Every element in the list carries data-testid with exactly that id. All rows of a list carry the same id: put it on every row element (each li, card or line), never on the list that holds them. Use real input, select and button elements for those kinds.
 - An element whose purpose is a number shows only that number, in plain digits, with at most 2 decimals and an optional unit such as ₹.
-- The app starts empty. No sample data. Results update at once after every change.
+- The app starts empty. No sample data. Results update at once after every change, while the user types or chooses. No Calculate or Submit button unless the list names one.
 - Save the user's data in localStorage after every change and load it at the start. An empty or damaged store must not break the app.
 - Never use alert, confirm or prompt. Show messages on the page.
 - Put user text on the page with textContent, never with innerHTML.
@@ -207,7 +207,7 @@ The app as it is now:
 ${files(app)}
 
 What went wrong on the phone:
-${(failed.map { (check, result) -> failure(check, result, ui) } + consoleErrors.take(8).map { "- Error in the console: ${it.take(400)}${lineOf(it, app)}" }).joinToString("\n")}
+${(failed.map { (check, result) -> failure(check, result, ui, app) } + consoleErrors.take(8).map { "- Error in the console: ${it.take(400)}${lineOf(it, app)}" }).joinToString("\n")}
 
 How to work: $strategy
 """.trim()
@@ -229,7 +229,7 @@ How to work: $strategy
     private fun files(app: AppBundle) = app.files.entries.joinToString("\n") { (name, text) -> "=== $name\n$text" } + "\n=== END"
 
     /** Says everything a person who watched the test would say, also which fields stayed empty and what the page said. */
-    private fun failure(check: Check, result: CheckResult, ui: List<UiId>): String {
+    private fun failure(check: Check, result: CheckResult, ui: List<UiId>, app: AppBundle): String {
         val steps = check.steps.take((result.failedStep ?: check.steps.lastIndex) + 1)
         val filled = steps.mapNotNullTo(HashSet()) { (it as? Step.Type)?.target?.substringBefore('#') ?: (it as? Step.Select)?.target?.substringBefore('#') }
         val empty = ui.filter { it.kind in FIELDS && it.id !in filled }.joinToString { it.id }
@@ -238,9 +238,12 @@ How to work: $strategy
             ui.firstOrNull { it.id == id }.let { u -> if (u?.kind == "row") "\n  Not enough elements carry data-testid=\"$id\". Give it to every row, each one: ${u.purpose.ifEmpty { id }}. The list around the rows does not get it."
             else "\n  No element carries data-testid=\"$id\". Give it to the element that is: ${u?.purpose?.ifEmpty { null } ?: id}." }
         }.orEmpty() else ""
+        // The on-phone model added a "Calculate" button that no check presses, and three rounds of fixes did not see why the result stayed 0.
+        val button = if (result.failedStep?.let { check.steps.getOrNull(it) } is Step.ExpectNumber && steps.none { it is Step.Tap } && app.files.values.any { "<button" in it })
+            "\n  The check pressed no button. The result must appear while the user types and chooses: work it out on every input and change event." else ""
         return "- ${check.title}\n  Steps: ${steps.joinToString("; ", transform = ::say)}" +
             (if (empty.isEmpty()) "" else "\n  Fields that stayed empty: $empty") +
-            "\n  Expected: ${result.expected ?: "the step to work"}\n  Measured: ${result.got ?: "it did not work"}" + missing +
+            "\n  Expected: ${result.expected ?: "the step to work"}\n  Measured: ${result.got ?: "it did not work"}" + missing + button +
             (result.page?.let { "\n  Words on the page then: \"\"\"${it.take(400)}\"\"\"" } ?: "")
     }
 

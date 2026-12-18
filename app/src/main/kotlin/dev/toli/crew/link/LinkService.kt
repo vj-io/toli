@@ -181,7 +181,7 @@ fun rememberLinkPermission(onAnswer: (Boolean) -> Unit): () -> Unit {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answer(has(need)) }
     val prefs = remember { context.getSharedPreferences("link", Context.MODE_PRIVATE) }
     return {
-        // The notification question is asked once: a phone that said no is not asked again at every "Add a phone".
+        // The notification question is asked once: a phone that said no is not asked again each time Add a phone is tapped.
         val asked = prefs.getBoolean("asked_notifications", false)
         val missing = buildList {
             add(need)

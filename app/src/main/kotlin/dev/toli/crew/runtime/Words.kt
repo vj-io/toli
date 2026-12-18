@@ -1,6 +1,7 @@
 package dev.toli.crew.runtime
 
 import java.math.BigDecimal
+import java.math.MathContext
 
 private const val MONEY = """(?:\p{Sc}|(?i:rs\.?|inr))"""
 private val number = Regex(
@@ -21,7 +22,7 @@ internal fun firstNumber(text: String): Double? {
 }
 
 internal fun Double.plain(): String =
-    if (isNaN() || isInfinite()) toString() else BigDecimal.valueOf(this).stripTrailingZeros().toPlainString()
+    if (isNaN() || isInfinite()) toString() else BigDecimal.valueOf(this).round(MathContext(12)).stripTrailingZeros().toPlainString() // 100 * 1.15 shows as 115
 
 internal fun String.quoted() = "“" + (if (length > 80) take(79) + "…" else this) + "”"
 

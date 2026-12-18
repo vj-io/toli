@@ -46,4 +46,13 @@ class PromptsTest {
         assertContains(rows, "Give it to every row, each one: one task. The list around the rows does not get it.")
         assertFalse("No element carries" in fix(listOf(Step.Type("bill", "50"), Step.ExpectNumber("share", 25.0)), CheckResult("c1", false, 1, "“share” shows 25", "It shows 0")))
     }
+
+    @Test fun `a result that waits for a button nobody pressed is named`() {
+        val steps = listOf(Step.Type("bill", "50"), Step.ExpectNumber("share", 25.0))
+        val failed = CheckResult("c1", false, 1, "“share” shows 25", "It shows 0")
+        fun withApp(html: String, s: List<Step> = steps, r: CheckResult = failed) = Prompts.fix(listOf("Split a bill"), "en", ui, AppBundle(mapOf("index.html" to html)), listOf(Check("c1", "Splits", "Split", s) to r), emptyList(), "Follow the data.")
+        assertContains(withApp("<button>Calculate</button>"), "The check pressed no button.")
+        assertFalse("pressed no button" in withApp("<p>no button here</p>"))
+        assertFalse("pressed no button" in withApp("<button>Calculate</button>", listOf(Step.Tap("go")) + steps, failed.copy(failedStep = 2)))
+    }
 }
