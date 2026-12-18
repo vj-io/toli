@@ -19,6 +19,7 @@ class TranslatedTest {
     /** Files whose sentences no person reads on a screen of Toli. */
     private val notForPeople = setOf(
         "agent/Prompts.kt", "agent/CheckParser.kt", "prove/CheckRules.kt", "agent/ReplyReader.kt", // read by the model; the few that are shown have their own test below
+        "agent/PhotoRequest.kt", // the prompt for reading a photo: only the model reads it
         "runtime/WebAppDriver.kt", "prove/Prover.kt", // what a check measured: stays English for now, the model reads it too
         "link/Lanes.kt", "link/Session.kt", "link/Link.kt", "link/Pairing.kt", "link/LinkBench.kt", "store/FileLogStore.kt", "link/LinkStore.kt", // only in the system log
     )
