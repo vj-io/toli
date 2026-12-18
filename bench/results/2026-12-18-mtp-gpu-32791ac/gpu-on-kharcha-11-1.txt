@@ -1,0 +1,39 @@
+ARM gpu-on task kharcha-11 model E2B gpu yes gpuSpec yes run 1 phone OnePlus 10T base 281
+before battery 301 thermal 0 2026-12-18 19:21:50
+speed files before: gemma-4-E2B-2 gemma-4-E4B-tps-2 
+Error in aRequestBecomesAProvenApp(dev.toli.crew.JobTest):
+java.lang.AssertionError: 3 rounds of fixes did not pass every check. expected:<DONE> but was:<STOPPED>
+java.lang.AssertionError: 3 rounds of fixes did not pass every check. expected:<DONE> but was:<STOPPED>
+Tests run: 1,  Failures: 1
+after battery 352 thermal 2 2026-12-18 19:33:38
+speed files after: gemma-4-E2B-2 gemma-4-E4B-tps-2 
+12-18 19:21:53.523 I/ToliTest(11466): arm gpu-on model gemma-4-E2B forceGpu true gpuSpec true verdict true specMode ON
+12-18 19:21:54.720 I/ToliTest(11466): job 3313194e-6c60-4d97-aeea-54dac89cc306
+12-18 19:21:54.721 I/ToliTest(11466): 0 s CHECKS round 0 proofs 0 
+12-18 19:26:19.441 I/ToliTest(11466): 264 s PLAN round 0 proofs 0 
+12-18 19:26:22.333 I/ToliTest(11466): 267 s BUILD round 0 proofs 0 
+12-18 19:27:33.132 I/ToliTest(11466): 338 s PROVE round 0 proofs 0 
+12-18 19:30:08.612 I/ToliTest(11466): 493 s FIX round 1 proofs 1 
+12-18 19:32:36.745 I/ToliTest(11466): 642 s FIX round 2 proofs 2 
+12-18 19:33:05.557 I/ToliTest(11466): 670 s FIX round 2 proofs 3 
+12-18 19:33:15.737 I/ToliTest(11466): 681 s FIX round 3 proofs 3 
+12-18 19:33:35.929 I/ToliTest(11466): 701 s STOPPED round 3 proofs 3 3 rounds of fixes did not pass every check.
+12-18 19:33:37.409 I/ToliTest(11466): log 0 s Pinned 
+12-18 19:33:37.410 I/ToliTest(11466): log 264 s ChecksReady 75914 ms Shows the total monthly expense after adding two expenses | Verifies the total monthly expense calculation | Verifies data persistence by reloading and checking total expense
+12-18 19:33:37.410 I/ToliTest(11466): log 267 s Planned रोज़ का खर्च: [The app will allow users to log daily expenses., Users will input the expense name, amount, and month., A list of expenses will be displayed, and a total monthly expense will be shown.]
+12-18 19:33:37.410 I/ToliTest(11466): log 338 s Built round 0 lane 0 73703 ms {index.html=1646, style.css=1927, app.js=5167} First version
+12-18 19:33:37.410 I/ToliTest(11466): log 484 s Built round 0 lane 0 146004 ms {index.html=1646, style.css=1856, app.js=5167} Repaired an error at the start. The app has an error in `app.js` where `addExpense` is declared twice, and it references `tolui.css` which is not found. I have corrected the duplicate function declaration and ensured the necessary files are linked as per the instructions.
+12-18 19:33:37.411 I/ToliTest(11466): log 493 s Proved 0/3 [c1 step 0: expected “expense-name” accepts “खाना”, got It is not a text field, c2 step 0: expected “expense-name” accepts “खाना”, got It is not a text field, c3 step 0: expected “expense-name” accepts “खाना”, got It is not a text field] [The app asks for “tolui.css”, a file it does not have., Uncaught SyntaxError: Identifier 'addExpense' has already been declared (app.js:60)] Metrics(loadMs=101, jsHeapKb=null, appPssKb=851105, slowFrames=11, frames=71, thermalStatus=2, batteryTempC=33.8, widthPx=1080, heightPx=1186, density=2.55)
+12-18 19:33:37.411 I/ToliTest(11466): log 493 s RaceStarted 
+12-18 19:33:37.411 I/ToliTest(11466): log 633 s Built round 1 lane 1 67535 ms {index.html=1646, style.css=1856, app.js=4742} The app was missing input validation and rendering logic for the expense fields, and there was a duplicate function declaration.
+12-18 19:33:37.411 I/ToliTest(11466): log 642 s Proved 0/3 [c1 step 0: expected “expense-name” accepts “खाना”, got It is not a text field, c2 step 0: expected “expense-name” accepts “खाना”, got It is not a text field, c3 step 0: expected “expense-name” accepts “खाना”, got It is not a text field] [The app asks for “tolui.css”, a file it does not have.] Metrics(loadMs=119, jsHeapKb=null, appPssKb=888966, slowFrames=18, frames=21, thermalStatus=2, batteryTempC=34.8, widthPx=1080, heightPx=2412, density=2.55)
+12-18 19:33:37.411 I/ToliTest(11466): log 642 s FixKept 
+12-18 19:33:37.411 I/ToliTest(11466): log 642 s RaceStarted 
+12-18 19:33:37.411 I/ToliTest(11466): log 661 s Built round 2 lane 0 19839 ms {index.html=1646, style.css=1856, app.js=4930} The expense name input is not functioning as expected, and the total expense calculation is not updating correctly based on the current inputs.
+12-18 19:33:37.411 I/ToliTest(11466): log 670 s Proved 0/3 [c1 step 0: expected “expense-name” accepts “खाना”, got It is not a text field, c2 step 0: expected “expense-name” accepts “खाना”, got It is not a text field, c3 step 0: expected “expense-name” accepts “खाना”, got It is not a text field] [The app asks for “tolui.css”, a file it does not have., Uncaught SyntaxError: Invalid or unexpected token (app.js:69)] Metrics(loadMs=87, jsHeapKb=null, appPssKb=888106, slowFrames=18, frames=20, thermalStatus=2, batteryTempC=35.0, widthPx=1080, heightPx=2412, density=2.55)
+12-18 19:33:37.411 I/ToliTest(11466): log 680 s FixKept 
+12-18 19:33:37.411 I/ToliTest(11466): log 681 s RaceStarted 
+12-18 19:33:37.411 I/ToliTest(11466): log 701 s FixKept 
+12-18 19:33:37.411 I/ToliTest(11466): log 701 s Stopped 3 rounds of fixes did not pass every check.
+12-18 19:33:37.627 I/ToliTest(11466): model at the end: LocalStats(loaded=true, backend=gpu, loadMs=7951, prefillTps=1047.7805567944863, decodeTps=33.72446137259055, peakMemMb=791)
+12-18 19:33:37.628 I/ToliTest(11466): network during the job: 7200 bytes sent, 4800 received

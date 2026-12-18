@@ -1,0 +1,41 @@
+ARM gpu-on task gst-04 model E2B gpu yes gpuSpec yes run 1 phone OnePlus 10T base 281
+before battery 301 thermal 0 2026-12-18 18:41:11
+speed files before: gemma-4-E2B-2 gemma-4-E4B-tps-2 
+Error in aRequestBecomesAProvenApp(dev.toli.crew.JobTest):
+java.lang.AssertionError: 3 rounds of fixes did not pass every check. expected:<DONE> but was:<STOPPED>
+java.lang.AssertionError: 3 rounds of fixes did not pass every check. expected:<DONE> but was:<STOPPED>
+Tests run: 1,  Failures: 1
+after battery 307 thermal 0 2026-12-18 18:44:13
+speed files after: gemma-4-E2B-2 gemma-4-E4B-tps-2 
+12-18 18:41:14.812 I/ToliTest(30289): arm gpu-on model gemma-4-E2B forceGpu true gpuSpec true verdict true specMode ON
+12-18 18:41:16.052 I/ToliTest(30289): job 1f07287c-ee0b-4228-a03c-ed00a3ff5792
+12-18 18:41:16.054 I/ToliTest(30289): 0 s CHECKS round 0 proofs 0 
+12-18 18:42:01.332 I/ToliTest(30289): 45 s PLAN round 0 proofs 0 
+12-18 18:42:04.977 I/ToliTest(30289): 48 s BUILD round 0 proofs 0 
+12-18 18:42:34.813 I/ToliTest(30289): 78 s PROVE round 0 proofs 0 
+12-18 18:42:47.049 I/ToliTest(30289): 90 s FIX round 1 proofs 1 
+12-18 18:43:07.115 I/ToliTest(30289): 111 s FIX round 1 proofs 2 
+12-18 18:43:14.141 I/ToliTest(30289): 118 s FIX round 2 proofs 2 
+12-18 18:43:32.622 I/ToliTest(30289): 136 s FIX round 2 proofs 3 
+12-18 18:43:53.413 I/ToliTest(30289): 157 s FIX round 3 proofs 4 
+12-18 18:44:10.858 I/ToliTest(30289): 174 s STOPPED round 3 proofs 4 3 rounds of fixes did not pass every check.
+12-18 18:44:12.269 I/ToliTest(30289): log 0 s Pinned 
+12-18 18:44:12.270 I/ToliTest(30289): log 45 s ChecksReady 45222 ms Calculates tax amount for a 5% rate | Calculates tax amount for a 12% rate | Calculates tax amount for a 18% rate | Calculates tax amount for a 28% rate
+12-18 18:44:12.270 I/ToliTest(30289): log 48 s Planned GST Calculator: [Allow the user to input a price., Allow the user to select a GST rate from predefined options (5%, 12%, 18%, 28%)., Calculate the tax amount and the final total price instantly., Display the calculated tax amount and the total price on the screen.]
+12-18 18:44:12.270 I/ToliTest(30289): log 78 s Built round 0 lane 0 33328 ms {index.html=1328, style.css=523, app.js=2124} First version
+12-18 18:44:12.271 I/ToliTest(30289): log 90 s Proved 0/4 [c1 step 2: expected “tax-amount” shows 510, got It shows 5 (“5.00 ₹”), c2 step 2: expected “tax-amount” shows 1224, got It shows 12 (“12.00 ₹”), c3 step 2: expected “tax-amount” shows 1836, got It shows 18 (“18.00 ₹”), c4 step 2: expected “tax-amount” shows 2856, got It shows 28 (“28.00 ₹”)] [] Metrics(loadMs=40, jsHeapKb=null, appPssKb=882341, slowFrames=23, frames=289, thermalStatus=0, batteryTempC=30.1, widthPx=1080, heightPx=1186, density=2.55)
+12-18 18:44:12.271 I/ToliTest(30289): log 90 s RaceStarted 
+12-18 18:44:12.271 I/ToliTest(30289): log 98 s Built round 1 lane 0 7869 ms {index.html=1328, style.css=523, app.js=2124} The issue is that the calculated tax amount is being displayed with two decimal places and a currency symbol, when the user expects an integer value for the tax amount based on the observed behavior (e.g., expected 510, measured 5.00).
+12-18 18:44:12.271 I/ToliTest(30289): log 110 s Proved 0/4 [c1 step 2: expected “tax-amount” shows 510, got It shows 5 (“5 ₹”), c2 step 2: expected “tax-amount” shows 1224, got It shows 12 (“12 ₹”), c3 step 2: expected “tax-amount” shows 1836, got It shows 18 (“18 ₹”), c4 step 2: expected “tax-amount” shows 2856, got It shows 28 (“28 ₹”)] [] Metrics(loadMs=59, jsHeapKb=null, appPssKb=887540, slowFrames=26, frames=259, thermalStatus=0, batteryTempC=30.3, widthPx=1080, heightPx=2412, density=2.55)
+12-18 18:44:12.271 I/ToliTest(30289): log 118 s FixKept 
+12-18 18:44:12.271 I/ToliTest(30289): log 118 s RaceStarted 
+12-18 18:44:12.271 I/ToliTest(30289): log 124 s Built round 2 lane 0 6307 ms {index.html=1328, style.css=523, app.js=2124} The tax amount display was showing only the tax rate percentage instead of the calculated tax amount.
+12-18 18:44:12.272 I/ToliTest(30289): log 136 s Proved 0/4 [c1 step 2: expected “tax-amount” shows 510, got It shows 5 (“5.00 ₹”), c2 step 2: expected “tax-amount” shows 1224, got It shows 12 (“12.00 ₹”), c3 step 2: expected “tax-amount” shows 1836, got It shows 18 (“18.00 ₹”), c4 step 2: expected “tax-amount” shows 2856, got It shows 28 (“28.00 ₹”)] [] Metrics(loadMs=56, jsHeapKb=null, appPssKb=877342, slowFrames=32, frames=260, thermalStatus=0, batteryTempC=30.3, widthPx=1080, heightPx=2412, density=2.55)
+12-18 18:44:12.272 I/ToliTest(30289): log 145 s Built round 2 lane 1 8827 ms {index.html=1328, style.css=523, app.js=2195} The calculation for tax amount and total is incorrect because it is only displaying the tax rate percentage instead of the calculated tax amount and total.
+12-18 18:44:12.272 I/ToliTest(30289): log 157 s Proved 0/4 [c1 step 2: expected “tax-amount” shows 510, got It shows 5 (“5.00 ₹”), c2 step 2: expected “tax-amount” shows 1224, got It shows 12 (“12.00 ₹”), c3 step 2: expected “tax-amount” shows 1836, got It shows 18 (“18.00 ₹”), c4 step 2: expected “tax-amount” shows 2856, got It shows 28 (“28.00 ₹”)] [] Metrics(loadMs=57, jsHeapKb=null, appPssKb=879109, slowFrames=32, frames=262, thermalStatus=0, batteryTempC=30.5, widthPx=1080, heightPx=2412, density=2.55)
+12-18 18:44:12.272 I/ToliTest(30289): log 157 s FixKept 
+12-18 18:44:12.272 I/ToliTest(30289): log 157 s RaceStarted 
+12-18 18:44:12.272 I/ToliTest(30289): log 174 s FixKept 
+12-18 18:44:12.272 I/ToliTest(30289): log 174 s Stopped 3 rounds of fixes did not pass every check.
+12-18 18:44:12.436 I/ToliTest(30289): model at the end: LocalStats(loaded=true, backend=gpu, loadMs=7792, prefillTps=1003.5834506864286, decodeTps=33.72830780920666, peakMemMb=869)
+12-18 18:44:12.436 I/ToliTest(30289): network during the job: 4140 bytes sent, 2760 received

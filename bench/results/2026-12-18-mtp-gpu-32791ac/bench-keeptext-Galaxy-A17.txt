@@ -1,0 +1,3 @@
+before battery 274 thermal 0 2026-12-18 18:17:42
+OK (1 test)
+after battery 277 thermal 0 2026-12-18 18:18:41

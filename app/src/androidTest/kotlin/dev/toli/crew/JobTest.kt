@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.toli.core.job.JobEvent
 import dev.toli.core.model.LocalModels
+import dev.toli.crew.model.LocalModel
 import dev.toli.crew.ui.BrainUi
 import dev.toli.crew.ui.PairingUi
 import dev.toli.crew.ui.Phase
@@ -18,6 +19,7 @@ import dev.toli.crew.ui.ended
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -44,8 +46,13 @@ class JobTest {
         val toli = (ins.targetContext.applicationContext as Toli).let { app -> lateinit var c: Controller; ins.runOnMainSync { c = app.controller }; c }
         ActivityScenario.launch(MainActivity::class.java).use {
             val crew = args.getString("toliCrew")
-            if (url != "none") ins.runOnMainSync { if (url == "local") { if (args.getString("toliModel") == "E4B") toli.brains.useLocal(LocalModels.E4B) else toli.useLocalModel() } else toli.setCloudModel(url!!, args.getString("toliModel") ?: "codex", "none") }
+            if (url != "none") ins.runOnMainSync { if (url == "local") { when (args.getString("toliModel")) { "E4B" -> toli.brains.useLocal(LocalModels.E4B); "E2B" -> toli.brains.useLocal(LocalModels.E2B); else -> toli.useLocalModel() } } else toli.setCloudModel(url!!, args.getString("toliModel") ?: "codex", "none") }
             if (url != "none") waitFor(120_000) { toli.state.value.brain is BrainUi.Ready }
+            // An arm of a bench: `-e toliGpu yes|no` forces the backend, `-e toliGpuSpec yes|no` speculative decoding on the GPU.
+            val local = toli.brains.client as? LocalModel
+            args.getString("toliGpu")?.let { local!!.forceGpu = it == "yes" }
+            args.getString("toliGpuSpec")?.let { local!!.gpuSpec = it == "yes" }
+            Log.i("ToliTest", "arm ${args.getString("toliArm")} model ${local?.spec?.id} forceGpu ${local?.forceGpu} gpuSpec ${local?.gpuSpec} verdict ${local?.gpuVerdict} specMode ${local?.specMode}")
             for (old in toli.state.value.history.filterNot { it.phase.ended }) { // A run that was cut off leaves its job behind.
                 ins.runOnMainSync { toli.openJob(old.id); toli.stopJob() }
                 waitFor(60_000) { toli.state.value.history.first { it.id == old.id }.phase.ended }
@@ -56,6 +63,7 @@ class JobTest {
             if (crew == "alone") { ins.runOnMainSync { toli.leaveCrew() }; waitFor(10_000) { toli.state.value.phones.size <= 1 } }
             if (crew == "join") return@use help(toli)
             if (crew == "host") host(toli)
+            if (crew == null && args.getString("toliGpu") != null) assumeTrue("in a crew: not a one-phone job", toli.state.value.phones.size <= 1) // never leaves a crew
             ins.runOnMainSync { toli.ask(request) }
             waitFor(5_000) { toli.state.value.job != null }
             Log.i("ToliTest", "job ${toli.state.value.job!!.id}")
@@ -81,6 +89,7 @@ class JobTest {
                 })
             }
             shot("end")
+            Log.i("ToliTest", "model at the end: ${local?.stats?.value}")
             Log.i("ToliTest", "network during the job: ${TrafficStats.getUidTxBytes(Process.myUid()) - sent} bytes sent, ${TrafficStats.getUidRxBytes(Process.myUid()) - received} received")
             assertEquals(job.why, Phase.DONE, job.phase)
             assertTrue(job.proofs.any { it.version == job.version && it.pass })

@@ -1,0 +1,21 @@
+ARM cpu-on task gst-04 model E2B gpu no gpuSpec no run 1 phone OnePlus 10T base 281
+before battery 281 thermal 0 2026-12-18 18:14:35
+speed files before: gemma-4-E2B-2 gemma-4-E4B-tps-2 
+OK (1 test)
+after battery 300 thermal 0 2026-12-18 18:17:44
+speed files after: gemma-4-E2B-2 gemma-4-E4B-tps-2 
+12-18 18:14:38.832 I/ToliTest(20822): arm cpu-on model gemma-4-E2B forceGpu false gpuSpec false verdict true specMode ON
+12-18 18:14:40.291 I/ToliTest(20822): job 99d47a51-fc28-48d7-b70c-b6a0af076bb1
+12-18 18:14:40.293 I/ToliTest(20822): 0 s CHECKS round 0 proofs 0 
+12-18 18:15:50.664 I/ToliTest(20822): 70 s PLAN round 0 proofs 0 
+12-18 18:16:02.732 I/ToliTest(20822): 82 s BUILD round 0 proofs 0 
+12-18 18:17:39.364 I/ToliTest(20822): 179 s PROVE round 0 proofs 0 
+12-18 18:17:41.928 I/ToliTest(20822): 181 s DONE round 0 proofs 1 
+12-18 18:17:43.308 I/ToliTest(20822): log 0 s Pinned 
+12-18 18:17:43.308 I/ToliTest(20822): log 70 s ChecksReady 70407 ms Calculates tax amount for 5% rate | Calculates tax amount for 12% rate | Calculates tax amount for 18% rate | Calculates tax amount for 28% rate
+12-18 18:17:43.308 I/ToliTest(20822): log 82 s Planned GST Calculator App: [Allows the user to enter a base price., Allows the user to select a GST rate (5%, 12%, 18%, or 28%)., Calculates and displays the GST amount and the total price instantly., Saves the current calculation to local storage.]
+12-18 18:17:43.308 I/ToliTest(20822): log 179 s Built round 0 lane 0 108750 ms {index.html=1393, style.css=925, app.js=3465} First version
+12-18 18:17:43.308 I/ToliTest(20822): log 181 s Proved 4/4 [] [] Metrics(loadMs=43, jsHeapKb=null, appPssKb=2679622, slowFrames=11, frames=122, thermalStatus=0, batteryTempC=29.8, widthPx=1080, heightPx=1186, density=2.55)
+12-18 18:17:43.308 I/ToliTest(20822): log 181 s Done 
+12-18 18:17:43.483 I/ToliTest(20822): model at the end: LocalStats(loaded=true, backend=cpu, loadMs=785, prefillTps=76.21767236393468, decodeTps=17.16439762623737, peakMemMb=2518)
+12-18 18:17:43.484 I/ToliTest(20822): network during the job: 1140 bytes sent, 760 received

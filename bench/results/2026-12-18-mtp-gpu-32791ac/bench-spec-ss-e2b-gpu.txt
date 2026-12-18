@@ -1,0 +1,7 @@
+before battery 270 thermal 0 2026-12-18 18:12:15
+OK (1 test)
+after battery 273 thermal 0 2026-12-18 18:15:49
+12-18 18:13:42.554 I/TOLI_BENCH(25177): E2B gpu spec=off app run=1 ok firstTokenMs=6648 totalMs=83071 outTokens=450 decodeTps=5.8 loadMs=4653 peakMb=2633 parses=false sameAsFirstMode=true chars=1406
+12-18 18:14:22.097 I/TOLI_BENCH(25177): E2B gpu spec=off fix run=1 ok firstTokenMs=7728 totalMs=39542 outTokens=190 decodeTps=5.9 loadMs=4653 peakMb=2698 parses=true sameAsFirstMode=true chars=706
+12-18 18:15:14.737 I/TOLI_BENCH(25177): E2B gpu spec=on app run=1 ok firstTokenMs=7487 totalMs=51834 outTokens=450 decodeTps=9.9 loadMs=5102 peakMb=2776 parses=false sameAsFirstMode=false chars=1406
+12-18 18:15:48.541 I/TOLI_BENCH(25177): E2B gpu spec=on fix run=1 ok firstTokenMs=7334 totalMs=33803 outTokens=229 decodeTps=8.5 loadMs=5102 peakMb=2776 parses=true sameAsFirstMode=false chars=807

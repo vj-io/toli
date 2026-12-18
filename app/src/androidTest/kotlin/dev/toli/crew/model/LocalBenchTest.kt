@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** Speed of the model on this phone, CPU against GPU, alternating. Runs only with `-e benchModel E2B|E4B`. Lines tagged TOLI_BENCH. */
+/** Speed of the model on this phone, CPU against GPU, alternating. Runs only with `-e benchModel E2B|E4B` (`-e benchGpuSpec yes|no` overrides the GPU's speculative decoding). Lines tagged TOLI_BENCH. */
 @RunWith(AndroidJUnit4::class)
 class LocalBenchTest {
     private val ins = InstrumentationRegistry.getInstrumentation()
@@ -41,9 +41,15 @@ class LocalBenchTest {
         verify(spec)
         val runs = args.getString("benchRuns")?.toInt() ?: 3
         val m = LocalModel(ctx, spec)
+        args.getString("benchGpuSpec")?.let { m.gpuSpec = it == "yes" } // else the app's own decision
         if (args.getString("benchGpuTest") != "no") {
-            val t0 = System.nanoTime(); val ok = runBlocking { m.selfTestGpu() }
-            Log.i("TOLI_BENCH", "$which selftest gpu_ok=$ok took ${(System.nanoTime() - t0) / 1_000_000} ms temp=${tempC()}")
+            // The self-test writes the app's own verdict file: put back what was there, so a bench never decides the app's backend.
+            val verdict = File(ctx.filesDir, "speed/" + verdictName(spec.id, dev.toli.crew.BuildConfig.VERSION_CODE))
+            val kept = verdict.takeIf { it.exists() }?.readText()
+            try {
+                val t0 = System.nanoTime(); val ok = runBlocking { m.selfTestGpu() }
+                Log.i("TOLI_BENCH", "$which selftest gpu_ok=$ok took ${(System.nanoTime() - t0) / 1_000_000} ms temp=${tempC()} verdict=${verdict.readText()}")
+            } finally { if (kept == null) verdict.delete() else verdict.writeText(kept) }
         }
         val backends = args.getString("benchBackends")?.split(',') ?: listOf("cpu", "gpu")
         for (run in 1..runs) for (b in backends) {
@@ -107,7 +113,7 @@ class LocalBenchTest {
         )
         val texts = HashMap<String, String>()
         for (run in 1..runs) for (mode in modes) {
-            val m = LocalModel(ctx, spec); m.forceGpu = gpu; m.warm = false
+            val m = LocalModel(ctx, spec); m.forceGpu = gpu; m.warm = false; m.gpuSpec = true // the mode below decides, on either backend
             m.specMode = when (mode) { "on" -> com.google.ai.edge.litertlm.SpeculativeDecodingMode.ON; "adaptive" -> com.google.ai.edge.litertlm.SpeculativeDecodingMode.ADAPTIVE; else -> null }
             for ((name, req) in prompts) {
                 val t0 = System.nanoTime(); var first = 0L; val sb = StringBuilder(); var end: dev.toli.core.model.ModelDelta.End? = null

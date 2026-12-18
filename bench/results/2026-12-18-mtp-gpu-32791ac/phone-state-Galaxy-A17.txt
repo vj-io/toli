@@ -1,0 +1,40 @@
+# Galaxy A17: Toli app state read over adb (run-as dev.toli.crew) on 18 December 2026. Raw script output; the adb serial is replaced by the phone name. The GitHub token file was never read.
+
+## 18:09, before installing build 32791ac
+== Galaxy A17 battery 268 thermal 0
+    <string name="baseUrl">http://localhost:8791/v1</string>
+    <string name="model">codex</string>
+    <string name="cap">10.0</string>
+    <string name="brain">CLOUD</string>
+-rw-rw---- 1 u0_a276 u0_a276 333 2026-12-18 18:09 files/mtp-brain-backup.xml
+UsbFfs tcp:8791 tcp:8791
+UsbFfs tcp:8792 tcp:8792
+UsbFfs tcp:8793 tcp:8793
+
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+    versionCode=2 minSdk=29 targetSdk=36
+    lastUpdateTime=2026-12-18 18:09:29
+
+## 19:08, end of round 0 (brain settings compared with the 18:09 copy; this build's verdict removed)
+Galaxy A17 brain settings unchanged
+    <string name="baseUrl">http://localhost:8791/v1</string>
+    <string name="model">codex</string>
+    <string name="cap">10.0</string>
+    <string name="brain">CLOUD</string>
+UsbFfs tcp:8791 tcp:8791
+UsbFfs tcp:8792 tcp:8792
+UsbFfs tcp:8793 tcp:8793
+
+verdict gemma-4-E2B-1: untrusted
+verdict gemma-4-E2B-2: gpu
+removed gemma-4-E2B-2
+gemma-4-E2B-1
+Starting: Intent { cmp=dev.toli.crew/.MainActivity }
+    topResumedActivity=ActivityRecord{166423702 u0 dev.toli.crew/.MainActivity t9650}
+    versionCode=2 minSdk=29 targetSdk=36
+    lastUpdateTime=2026-12-18 18:09:29
+    lastUpdateTime=2026-12-18 18:09:31
+battery 269 thermal 0

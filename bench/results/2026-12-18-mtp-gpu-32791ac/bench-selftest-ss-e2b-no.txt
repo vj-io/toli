@@ -1,0 +1,7 @@
+before battery 267 thermal 0 2026-12-18 18:09:58
+OK (1 test)
+after battery 269 thermal 0 2026-12-18 18:11:05
+12-18 18:11:04.768 I/TOLI_MODEL(24859): selftest gemma-4-E2B: copy same, typical call cpu 259.3 s, gpu 281.5 s (gpuSpec=false)
+12-18 18:11:04.814 I/TOLI_BENCH(24859): E2B selftest gpu_ok=false took 64672 ms temp=27.0
+verdict gemma-4-E2B-1: untrusted
+verdict gemma-4-E2B-2: cpu
