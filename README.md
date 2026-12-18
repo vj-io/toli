@@ -52,7 +52,7 @@ Requests can be typed or spoken, in English or Hindi.
 
 Open a job that has an app, finished or stopped. Its card has the buttons "Change something" (describe a change in words), "Theme", "Versions", "Code" and "Checks", one under the other. The last four are the screens below.
 
-- **Theme.** Choose a colour (teal, blue, violet, rose, orange or green), Light, Dark or Auto, Large text, and Square corners. The open app changes at once, and every phone in the crew shows the new look without the app being built again. Every app also gets a built-in stylesheet, `toli.css`, so the model writes less CSS of its own. Exports carry the theme.
+- **Theme.** Choose a colour (teal, blue, violet, rose, orange or green), Light, Dark or Auto, Large text, and Square corners. The app shows the new look the next time it opens, on every phone in the crew, without being built again. Every app also gets a built-in stylesheet, `toli.css`, so the model writes less CSS of its own. Exports carry the theme.
 - **Code.** One tab per file of the app, with colouring and Copy. "Edit" turns a tab into a text field with a row of symbols above the keyboard. "Save" makes your change a new version, and the crew tests it with real touches like any other. If it fails a check, the job stops and says so: change it again, or tap "Try again" to let the crew fix it. "Export zip" shares the app and its checks as one file.
 - **Versions.** Every version of the app, with how many checks it passed. "Compare" shows the lines added and removed since the version before. "Restore" makes an earlier version current again, and the crew tests it again.
 - **Checks.** Every check in plain words. "Remove" takes one out, except the last one: a job always keeps at least one check. "Add a check" takes a sentence, sends it as the change "Check that ...", and the testing phone writes the new checks for it. "Edit as JSON" shows the checks as text; "Save" tests the result against the rules of the checks (at most 40 checks, 100 element names and 40 steps in a check, and 128,000 characters) and says why if it refuses (every unusable check is named).
@@ -93,7 +93,7 @@ To try the release build on a phone that already has Toli, build it as `dev.toli
 - A wrong check stops the crew, not the app. In [docs/bench/style.md](docs/bench/style.md) one job stopped because two of its checks expected the wrong numbers. The Checks screen is the way out: remove or edit them.
 - A person cannot remove the last check. A new request can still replace all of them.
 - House rules are a request to the model, not a guarantee. "All labels in Hindi" was followed in the one run we made of it; Hindi output quality is not claimed.
-- Every phone in a crew needs the same version of Toli. A phone with an older version is refused when it tries to join.
+- Every phone in a crew needs the same version of Toli. A phone with an older version is refused when it tries to join. The screen does not say why, so update every phone before linking them.
 - The release build accepts only `https://` model addresses. A model served on the same computer over plain `http://` works only in the debug build.
 
 ## Repository
