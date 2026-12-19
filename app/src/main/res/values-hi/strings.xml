@@ -71,6 +71,18 @@
     <string name="role_stage">ऐप दिखाता है</string>
     <string name="role_prover">टेस्ट करता है</string>
     <string name="role_helper">दूसरे सुधार आज़माता है</string>
+    <!-- The role score (shadow mode): what adds most to a phone's score for a role it holds. -->
+    <string name="role_why">%1$s: %2$s</string>
+    <string name="fit_speed">तेज़ AI</string>
+    <string name="fit_start">जल्दी जवाब शुरू करने वाला AI</string>
+    <string name="fit_memory">खाली मेमोरी</string>
+    <string name="fit_cool">ठंडा फ़ोन</string>
+    <string name="fit_power">बैटरी या चार्जर</string>
+    <string name="fit_screen">बड़ी स्क्रीन</string>
+    <string name="fit_link">लिखने वाले फ़ोन से तेज़ कनेक्शन</string>
+    <string name="fit_luck">पहले के सुधार</string>
+    <string name="fit_independence">लिखने वाले से अलग AI</string>
+    <string name="shadow_would">रोल स्कोर इसे देता: %1$s</string>
 
     <!-- Model -->
     <string name="model_title">मॉडल चुनें</string>

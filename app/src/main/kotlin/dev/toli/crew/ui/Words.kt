@@ -11,6 +11,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.toli.core.NodeId
 import dev.toli.core.crew.Doing
+import dev.toli.core.crew.Factor
 import dev.toli.core.crew.NodeStatus
 import dev.toli.core.crew.Role
 import dev.toli.core.job.JobEvent
@@ -69,6 +70,20 @@ fun roleWord(role: Role) = when (role) {
     Role.STAGE -> R.string.role_stage
     Role.PROVER -> R.string.role_prover
     Role.HELPER -> R.string.role_helper
+}
+
+/** The factor that adds most to a role score, in words (Fit.kt). */
+@StringRes
+fun factorWord(f: Factor) = when (f) {
+    Factor.SPEED -> R.string.fit_speed
+    Factor.START -> R.string.fit_start
+    Factor.MEMORY -> R.string.fit_memory
+    Factor.COOL -> R.string.fit_cool
+    Factor.POWER -> R.string.fit_power
+    Factor.SCREEN -> R.string.fit_screen
+    Factor.LINK -> R.string.fit_link
+    Factor.LUCK -> R.string.fit_luck
+    Factor.INDEPENDENCE -> R.string.fit_independence
 }
 
 /** PowerManager's thermal status, 0 to 6, in words. */

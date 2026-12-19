@@ -47,6 +47,10 @@ data class EngineState(
     val partial: Map<Hash, Pair<NodeId, List<CheckResult>>> = emptyMap(),
     /** What this phone and the phones it heard learned about fix strategies. Null when this engine does not learn. */
     val learned: Learned? = null,
+    /** Which phone each role would go to under the role score, and why ([shadowRoles]). It decides nothing. */
+    val shadow: Shadow? = null,
+    /** How many times since this phone started the score would have given the roles differently. */
+    val shadowDiffers: Int = 0,
 ) {
     fun checks(job: String): List<CheckLine> {
         val view = jobs[job] ?: return emptyList()

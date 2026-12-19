@@ -2,6 +2,7 @@ package dev.toli.crew.ui
 
 import dev.toli.core.Hash
 import dev.toli.core.NodeId
+import dev.toli.core.crew.Factor
 import dev.toli.core.crew.NodeStatus
 import dev.toli.core.crew.Role
 import dev.toli.core.job.CHECKS_WHILE_RUNNING
@@ -43,9 +44,11 @@ data class CrewUiState(
  */
 data class GitHubUi(val login: String = "", val code: String = "", val waiting: Boolean = false, val problem: String = "", val deviceFlow: Boolean = false, val notes: Map<String, String> = emptyMap())
 
+/** [why] is, for each role the phone holds, the factor that adds most to its role score. [wouldBe] is what the score would give it, only when that differs. */
 data class PhoneUi(
     val node: NodeId, val name: String, val isSelf: Boolean, val roles: List<Role>,
     val status: NodeStatus?, val path: PathKind?, val rttMs: Int?, val moves: Int, val doing: String,
+    val why: Map<Role, Factor> = emptyMap(), val wouldBe: List<Role>? = null,
 )
 
 sealed interface BrainUi {

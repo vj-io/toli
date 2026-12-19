@@ -28,19 +28,20 @@ def read(path):
     }
 
 
-rows = [read(p) for p in sorted(pathlib.Path(sys.argv[1]).glob("*.jsonl"))]
-print("| Task | Checks | First version | Rounds of fixes | Result | Seconds | of them model |\n|---|---|---|---|---|---|---|")
-for r in rows:
-    name = r["id"] + (" (tuning)" if r["id"] in TUNING else "")
-    if not r["valid"]:
-        print(f"| {name} | not counted, {r['entries']} log entries |")
-        continue
-    first = "passed" if r["first"] else "repaired before its test" if r["failed"] is None else f"{r['failed']} of {r['checks']} failed" if r["failed"] else "page error"
-    print(f"| {name} | {r['checks']} | {first} | {r['rounds']} | {'Done' if r['done'] else 'Stopped: ' + r['why']} | {r['seconds']} | {r['model_s']} |")
-scored = [r for r in rows if r["valid"] and r["id"] not in TUNING]
-if scored:
-    n = len(scored)
-    print(f"\nScored tasks: {n} of 16. Not counted: {sum(not r['valid'] for r in rows)}.")
-    print(f"First try {sum(r['first'] for r in scored)}/{n}, finished {sum(r['done'] for r in scored)}/{n}, "
-          f"caught {sum(r['done'] and not r['first'] for r in scored)}, stopped {sum(not r['done'] for r in scored)}. "
-          f"Median time {statistics.median(r['seconds'] for r in scored):.0f} s.")
+if __name__ == "__main__":  # bench/score2.py reuses read()
+    rows = [read(p) for p in sorted(pathlib.Path(sys.argv[1]).glob("*.jsonl"))]
+    print("| Task | Checks | First version | Rounds of fixes | Result | Seconds | of them model |\n|---|---|---|---|---|---|---|")
+    for r in rows:
+        name = r["id"] + (" (tuning)" if r["id"] in TUNING else "")
+        if not r["valid"]:
+            print(f"| {name} | not counted, {r['entries']} log entries |")
+            continue
+        first = "passed" if r["first"] else "repaired before its test" if r["failed"] is None else f"{r['failed']} of {r['checks']} failed" if r["failed"] else "page error"
+        print(f"| {name} | {r['checks']} | {first} | {r['rounds']} | {'Done' if r['done'] else 'Stopped: ' + r['why']} | {r['seconds']} | {r['model_s']} |")
+    scored = [r for r in rows if r["valid"] and r["id"] not in TUNING]
+    if scored:
+        n = len(scored)
+        print(f"\nScored tasks: {n} of 16. Not counted: {sum(not r['valid'] for r in rows)}.")
+        print(f"First try {sum(r['first'] for r in scored)}/{n}, finished {sum(r['done'] for r in scored)}/{n}, "
+              f"caught {sum(r['done'] and not r['first'] for r in scored)}, stopped {sum(not r['done'] for r in scored)}. "
+              f"Median time {statistics.median(r['seconds'] for r in scored):.0f} s.")

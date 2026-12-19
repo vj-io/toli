@@ -32,10 +32,13 @@ class Device(private val context: Context) {
         val now = System.nanoTime() / 1_000_000
         if (Build.VERSION.SDK_INT >= 30 && (headroomAt == 0L || now - headroomAt > 5_000)) {
             headroomAt = now
-            power.getThermalHeadroom(10).let { if (!it.isNaN() && it >= 0f) headroom = it }
+            power.getThermalHeadroom(10).let { if (!it.isNaN() && it >= 0f) { headroom = it; trend = (trend + it).takeLast(6) } }
         }
         return headroom
     }
+
+    /** The last six headroom readings, oldest first: about 30 s, for the heat trend of the role score. */
+    @Volatile private var trend: List<Float> = emptyList()
 
     /** From the last battery broadcast; null when the phone gives none. */
     fun batteryTempC(): Float? = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -50,7 +53,8 @@ class Device(private val context: Context) {
     /** Memory this app holds now (VmRSS), in kB. Read every second, so not PSS, which walks every page of a model of several GB. */
     fun rssKb(): Long? = runCatching { File("/proc/self/status").useLines { l -> l.first { it.startsWith("VmRSS:") } }.filter(Char::isDigit).toLong() }.getOrNull()
 
-    fun status(node: NodeId, brain: String?, brainIsLocal: Boolean, foreground: Boolean): NodeStatus {
+    /** [tps], [storedTps] and [firstTokenMs] describe this phone's own model, null when it has none or has not measured it. */
+    fun status(node: NodeId, brain: String?, brainIsLocal: Boolean, foreground: Boolean, tps: Float? = null, storedTps: Float? = null, firstTokenMs: Int? = null): NodeStatus {
         val mem = ActivityManager.MemoryInfo().also(activity::getMemoryInfo)
         val screen = context.resources.displayMetrics
         return NodeStatus(
@@ -60,6 +64,7 @@ class Device(private val context: Context) {
             charging = battery.isCharging, thermal = power.currentThermalStatus, headroom = headroom(),
             brain = brain, brainIsLocal = brainIsLocal,
             widthPx = screen.widthPixels, heightPx = screen.heightPixels, density = screen.density, foreground = foreground,
+            tps = tps, storedTps = storedTps, firstTokenMs = firstTokenMs, headroomTrend = trend,
         )
     }
 }

@@ -55,6 +55,8 @@ data class LocalStats(
     val decodeTps: Double? = null,
     /** Peak resident memory of the whole app process (VmHWM), not of the model alone. */
     val peakMemMb: Long? = null,
+    /** Milliseconds from sending the last request to its first words, the model already loaded. For the role score. */
+    val firstTokenMs: Long? = null,
 )
 
 /**
@@ -173,7 +175,11 @@ class LocalModel(
             } else eng.createConversation(config(true))
         } catch (e: Exception) { throw ModelError("The model on this phone could not start this request.", retryable = true, cause = e) }
         try {
-            conv.sendMessageAsync(last.text).collect { m -> emit(ModelDelta.Text(m.text())) }
+            val asked = System.nanoTime(); var first = true
+            conv.sendMessageAsync(last.text).collect { m ->
+                if (first) { first = false; _stats.value = _stats.value.copy(firstTokenMs = (System.nanoTime() - asked) / 1_000_000) }
+                emit(ModelDelta.Text(m.text()))
+            }
             // Speeds are a bonus: a failure reading them must not turn a finished answer into an error.
             val b = runCatching { conv.getBenchmarkInfo() }.getOrNull()
             if (b != null) _stats.value = _stats.value.copy(prefillTps = b.lastPrefillTokensPerSecond, decodeTps = b.lastDecodeTokensPerSecond, peakMemMb = peakMemMb())

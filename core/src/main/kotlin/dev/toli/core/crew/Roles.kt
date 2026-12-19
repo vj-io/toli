@@ -26,7 +26,7 @@ val NodeStatus.tired: Boolean get() = hot || lowBattery
 fun ownChecks(prover: NodeStatus?, lead: NodeStatus?): Boolean = prover?.brainIsLocal == true && lead?.brain != null && !lead.brainIsLocal
 
 /** Clearly recovered. A phone that lost a role must get here to win it back, so roles do not swing at the limit. */
-private val NodeStatus.fresh get() = thermal <= 1 && (headroom ?: 0f) <= COOL_HEADROOM && (batteryPct !in 0 until 20 || charging)
+internal val NodeStatus.fresh get() = thermal <= 1 && (headroom ?: 0f) <= COOL_HEADROOM && (batteryPct !in 0 until 20 || charging)
 
 private val leadOrder = compareBy<NodeStatus>(
     { it.brain != null }, { !it.tired }, { it.brain != null && !it.brainIsLocal }, { it.ramMb }, { it.node },

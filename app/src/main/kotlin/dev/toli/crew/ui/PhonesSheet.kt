@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import dev.toli.core.NodeId
 import dev.toli.core.crew.Doing
 import dev.toli.core.job.Best
+import dev.toli.crew.BuildConfig
 import dev.toli.crew.R
 
 /** Every phone of the crew in full, the one that was tapped first. */
@@ -25,6 +26,9 @@ fun PhonesSheet(phones: List<PhoneUi>, first: NodeId?, onAdd: () -> Unit, onLeav
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
             Say(if (p.isSelf) stringResource(R.string.name_this_phone, p.name) else p.name, Type.strong)
             if (p.roles.isNotEmpty()) Say(p.roles.map { stringResource(roleWord(it)) }.joinToString(". "))
+            // The role score in shadow mode: it decides nothing, it only says what it sees. Alone there is nothing to choose.
+            if (phones.size > 1) p.roles.forEach { r -> p.why[r]?.let { Say(stringResource(R.string.role_why, stringResource(roleWord(r)), stringResource(factorWord(it))), Type.small) } }
+            if (BuildConfig.DEBUG && phones.size > 1) p.wouldBe?.let { w -> Say(stringResource(R.string.shadow_would, w.map { stringResource(roleWord(it)) }.ifEmpty { listOf(stringResource(R.string.doing_ready)) }.joinToString(". ")), Type.small) }
             (told(p)?.takeIf { it != Doing.READY && it != Doing.AWAY }?.let { stringResource(toldWord(it)) } ?: p.doing.takeIf { told(p) == null && it.isNotEmpty() })?.let { Say(it) }
             if (!p.isSelf) Say(linkWords(p) + if (p.moves > 0) ". " + pluralStringResource(R.plurals.path_moves, p.moves, p.moves) else "", Type.small)
             p.status?.let { Say(powerWords(it), Type.small); Say(it.model, Type.small) }

@@ -154,7 +154,10 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     /** Debug builds: a long press on the meter makes this phone say it is hot, so the Lead role can be filmed moving without heating a phone. */
     @Volatile private var hotByHand = false
     fun toggleHot() { hotByHand = BuildConfig.DEBUG && !hotByHand }
-    private fun status() = device.status(link.self, null, false, foreground()).let { if (hotByHand) it.copy(thermal = maxOf(it.thermal, PowerManager.THERMAL_STATUS_SEVERE)) else it }
+    private fun status() = (brains.client as? LocalModel).let { m ->
+        val stats = m?.stats?.value
+        device.status(link.self, null, false, foreground(), stats?.decodeTps?.toFloat(), m?.let { LocalModel.storedTps(app, it.spec)?.toFloat() }, stats?.firstTokenMs?.toInt())
+    }.let { if (hotByHand) it.copy(thermal = maxOf(it.thermal, PowerManager.THERMAL_STATUS_SEVERE)) else it }
     private val engine = CrewEngine(
         link.self, if (BuildConfig.DEBUG) Traced(link) else link, store, driver, { brains.client },
         ::status, { started + SystemClock.elapsedRealtime() }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
@@ -225,6 +228,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         val wasWorking = prefs.getBoolean("working", false) // before the service collector below writes this start's value
         scope.launch { lastExitWords(app, wasWorking)?.let { notice(app.getString(it)) } } // the job itself goes on through engine.start()
         scope.launch(Dispatchers.Default) { while (true) { sampleLoad(); delay(3_000) } }
+        // Shadow mode of the role score: one line each time the real roles or the score's picks change. `adb logcat -s ToliRoles`
+        scope.launch(Dispatchers.Default) { engine.state.map(::shadowLine).distinctUntilChanged().collect { it?.let { line -> Log.i("ToliRoles", line) } } }
         engine.start() // before the first socket: messages that nobody listens to are lost
         scope.launch { link.pairRequests.collect { asked = it; show(PairingUi.Confirm(it.friend.name, it.code)) } }
         scope.launch { connector.invite.collect { if (local.value.pairing is PairingUi.Starting || local.value.pairing is PairingUi.Showing) showInvite() } }

@@ -38,3 +38,13 @@ python3 bench/report.py <results folder>
 The run needs a debug build and its test APK on the phone. An address on your own computer works over `adb reverse`.
 
 The cap holds back each call's input cost while the call runs, not its output cost. So the spend can pass the cap by the output cost of the calls still running when the cap is reached: one call's when calls do not overlap, more when they do.
+
+## One phone against a crew
+
+`run2.sh` runs the same requests on the OnePlus alone and on a crew of the OnePlus and the Galaxy. There are five arms. A: one phone, cloud model. B: crew, the Galaxy on its own E2B, which may write the checks. C: crew, both on the cloud model. D: one phone, E2B. E: crew, E2B on both. Before every job the script waits for the phones to cool down, and it saves both phones' job logs and their battery temperature before and after the job. `score2.py <folder>` prints one row per job and one row per request and arm. A row shows the seconds to proved for Done jobs only, the rounds of fixes, whether the checks came from a different model than the app, and the battery rise. It says "faster" only when each cell has at least two jobs, every one of them ended Done, and the ranges do not overlap. On a run.sh folder it prints the same counts as `report.py`. These runs use only the tuning tasks and are never scored. Test without a phone: `bench/run2_test.sh`.
+
+```
+ADB=adb OP=<OnePlus> SS=<Galaxy> bench/run2.sh state <folder>
+LOCK="<locker>" ADB=adb OP=<OnePlus> SS=<Galaxy> bench/run2.sh series <folder> <order file>
+python3 bench/score2.py <folder>
+```

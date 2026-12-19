@@ -513,7 +513,7 @@ class CrewEngine(
 
     private fun status(): NodeStatus {
         val model = myModel()
-        return myStatus().copy(node = self, brain = model?.name, brainIsLocal = model?.local == true, learned = memory.learned.takeIf { learning != null })
+        return myStatus().copy(node = self, brain = model?.name, brainIsLocal = model?.local == true, learned = memory.learned.takeIf { learning != null }, leadRttMs = if (lead == self) null else link.peers.value[lead]?.rttMs)
     }
 
     private fun beat() {
@@ -1145,15 +1145,29 @@ class CrewEngine(
         if (merged != memory.learned) { memory = memory.copy(learned = merged); attempt { store.save(memory) } }
     }
 
+    /** The score's last picks, and how often they differed from the real roles. Shown and logged only; roles still come from [assignRoles]. */
+    private var shadow: Shadow? = null
+    private var shadowSeen: Pair<Map<NodeId, List<Role>>, Map<NodeId, List<Role>>>? = null
+    private var shadowDiffers = 0
+
+    private fun shadow(crew: Crew) {
+        val next = shadowRoles(crew.phones.values, shadow?.roles ?: roles, resting) // the score's own holders, as if it decided
+        val seen = next.roles to roles
+        if (seen != shadowSeen && next.differs(roles)) shadowDiffers++ // once per new disagreement, not once per heartbeat
+        shadowSeen = seen
+        shadow = next
+    }
+
     private fun publish() {
         val crew = crew()
+        shadow(crew)
         val open = views.values.filterNot { it.over || it.id in paused }.minByOrNull { v -> v.log.last { it.event is JobEvent.Pinned }.at }
         val next = open?.let { nextStep(it, crew, limits) }
         val nodes = listOf(self) + link.peers.value.keys.filter { it != self && it !in left }.sorted()
         _state.value = EngineState(
             self, lead, term,
             nodes.map { PhoneState(it, nameOf(it), roles[it].orEmpty(), statuses[it], known[it], doing(it, crew, next, open)) },
-            members, views.toMap(), waiting + unstored, code, showing, partial.toMap(), memory.learned.takeIf { learning != null },
+            members, views.toMap(), waiting + unstored, code, showing, partial.toMap(), memory.learned.takeIf { learning != null }, shadow, shadowDiffers,
         )
     }
 

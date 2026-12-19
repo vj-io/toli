@@ -61,8 +61,26 @@ fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, costs: 
     )
 }
 
-private fun PhoneState.ui(e: EngineState) =
-    PhoneUi(node, name, node == e.self, roles, status, link?.path, link?.rttMs, link?.moves ?: 0, doing.text)
+private fun PhoneState.ui(e: EngineState) = PhoneUi(
+    node, name, node == e.self, roles, status, link?.path, link?.rttMs, link?.moves ?: 0, doing.text,
+    why = roles.mapNotNull { r -> e.shadow?.fits?.get(node)?.get(r)?.let { r to it.top } }.toMap(),
+    wouldBe = e.shadow?.roles?.get(node)?.takeIf { it.toSet() != roles.toSet() },
+)
+
+/**
+ * One line for the log in shadow mode: the real roles, the roles the score would give with each pick's score and top factor, and
+ * how often the two differed. Null without a score. Example: "real LEAD=a STAGE,PROVER=b | score LEAD=b 0.86 SPEED, STAGE,PROVER=a 0.61 INDEPENDENCE | differs yes, 1 so far"
+ */
+internal fun shadowLine(e: EngineState): String? {
+    val shadow = e.shadow ?: return null
+    val names = e.phones.associate { it.node to it.name }
+    val real = e.phones.filter { it.roles.isNotEmpty() }.joinToString(", ") { "${it.roles.joinToString(",")}=${it.name}" }
+    val score = shadow.roles.filterValues { it.isNotEmpty() }.entries.sortedBy { it.key }.joinToString(", ") { (node, roles) ->
+        val fit = shadow.fits[node]?.get(roles.first())
+        "${roles.joinToString(",")}=${names[node] ?: node}" + (fit?.let { " %.2f %s".format(java.util.Locale.ROOT, it.score, it.top) } ?: "")
+    }
+    return "real $real | score $score | differs ${if (shadow.differs(e.phones.associate { it.node to it.roles })) "yes" else "no"}, ${e.shadowDiffers} so far"
+}
 
 /**
  * The job this phone's model most likely works for: the one the Lead's loop takes first (not over, not waiting, oldest request).
