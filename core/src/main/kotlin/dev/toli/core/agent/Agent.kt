@@ -9,6 +9,7 @@ import dev.toli.core.job.problem
 import dev.toli.core.job.tokensIn
 import dev.toli.core.model.ModelClient
 import dev.toli.core.model.ModelDelta
+import dev.toli.core.model.ModelError
 import dev.toli.core.model.ModelMessage
 import dev.toli.core.model.ModelRequest
 import dev.toli.core.prove.choose
@@ -103,8 +104,19 @@ class Agent(private val model: ModelClient, private val io: CoroutineContext, pr
     private suspend fun ask(system: String, messages: List<ModelMessage>, temperature: Double = 0.1, json: Boolean = false, onText: (String) -> Unit = {}) =
         ask(ModelRequest(system, messages, temperature, if (json) 6_000 else 16_000, json), onText)
 
-    /** One question. A plain-text answer that was cut off is continued, at most [MAX_CONTINUED] times. */
-    suspend fun ask(request: ModelRequest, onText: (String) -> Unit = {}): Answer {
+    /**
+     * One question. A JSON question to the model on the phone is asked once more after a failed call: LiteRT-LM 0.20.1 now and then
+     * fails one call ("Cannot auto-resize tensor kv_cache_…", phone session 5 and LocalModelTest) and answers the next, and a JSON
+     * answer is not shown as it grows. Cloud failures are left to the crew engine's retries.
+     */
+    suspend fun ask(request: ModelRequest, onText: (String) -> Unit = {}): Answer =
+        try { answer(request, onText) } catch (e: ModelError) {
+            if (!model.local || !request.json || !e.retryable) throw e
+            answer(request, onText)
+        }
+
+    /** A plain-text answer that was cut off is continued, at most [MAX_CONTINUED] times. */
+    private suspend fun answer(request: ModelRequest, onText: (String) -> Unit): Answer {
         val text = StringBuilder()
         var turn = request
         var cutOff = false
