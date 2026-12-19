@@ -31,6 +31,8 @@ You can drag a slider through the finished job and see every step again, run the
 
 The phones talk to each other directly over Wi-Fi Direct and the local network, with no server of ours in between. They pair with a QR code and four digits, over mutual TLS 1.3 with pinned keys. A link outlives its sockets: when one path breaks, the session goes on over the other. When the lead phone leaves, another phone takes over the job from the shared log. A phone without a model can borrow one from a phone that has it; the key never leaves the phone where it was entered.
 
+**Who does what.** The rules that give out roles are unchanged. The Lead is a phone that has a model, preferring a cloud model, then more memory. The tester is a second phone in the foreground. A hot or nearly empty phone gives its role away. Every phone also sends what a new role score needs: how fast its own model writes, how long it takes to start answering, its last six heat readings and its delay to the Lead. A score from 0 to 1 per role turns these into a ranking: speed and coolness for the Lead, a different AI and a quick link for the tester, a big screen for the phone that shows the app. The score decides nothing yet. It runs in shadow mode: the crew sheet shows each phone's strongest point for its roles, and in debug builds also the roles the score would have given. `adb logcat -s ToliRoles` prints one line each time the real roles or the score's picks change, with a count of how often they differed. The weights are guesses that have not been tuned on data, and nothing is claimed for them yet.
+
 ## Models
 
 - **Any OpenAI-compatible service.** Enter its address, a model name and a key. The key is stored encrypted on the phone. A spending limit stops calls when it is reached.

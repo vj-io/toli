@@ -44,6 +44,10 @@ data class EngineState(
     val showing: Shown? = null,
     /** Proofs that are running now: the phone that runs each one and the checks it has finished, by version. */
     val partial: Map<Hash, Pair<NodeId, List<CheckResult>>> = emptyMap(),
+    /** Which phone each role would go to under the role score, and why ([shadowRoles]). It decides nothing. */
+    val shadow: Shadow? = null,
+    /** How many times since this phone started the score would have given the roles differently. */
+    val shadowDiffers: Int = 0,
 ) {
     fun checks(job: String): List<CheckLine> {
         val view = jobs[job] ?: return emptyList()

@@ -27,6 +27,18 @@ data class NodeStatus(
     val heightPx: Int = 0,
     val density: Float = 1f,
     val foreground: Boolean = true,
+    // Measurements for the role score (Fit.kt). Read by the shadow score only, never by assignRoles. A phone that does not send them
+    // (an older build) reads as null or empty: the link ignores unknown fields and fills missing ones, so PROTOCOL stays as it is.
+    /** Tokens per second this phone's own model wrote in its last call. Null before its first call, and for a cloud model. */
+    val tps: Float? = null,
+    /** The write speed this phone's speed test stored for its model, known before any call. */
+    val storedTps: Float? = null,
+    /** Milliseconds from asking this phone's own model to its first words, last call. */
+    val firstTokenMs: Int? = null,
+    /** The last [headroom] readings, oldest first, one per refresh (about 5 s apart, at most 6). */
+    val headroomTrend: List<Float> = emptyList(),
+    /** Smoothed round trip from this phone to the Lead. Null on the Lead and before the first ping. */
+    val leadRttMs: Int? = null,
 ) {
     /** How a proof names the phone that ran it. */
     val device get() = "$name ($model)"

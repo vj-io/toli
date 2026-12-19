@@ -71,6 +71,18 @@
     <string name="role_stage">Shows the app</string>
     <string name="role_prover">Tests it</string>
     <string name="role_helper">Tries other fixes</string>
+    <!-- The role score (shadow mode): what adds most to a phone's score for a role it holds. -->
+    <string name="role_why">%1$s: %2$s</string>
+    <string name="fit_speed">a fast AI</string>
+    <string name="fit_start">an AI that answers quickly</string>
+    <string name="fit_memory">free memory</string>
+    <string name="fit_cool">a cool phone</string>
+    <string name="fit_power">battery or charger</string>
+    <string name="fit_screen">a big screen</string>
+    <string name="fit_link">a fast link to the writing phone</string>
+    <string name="fit_luck">earlier fixes</string>
+    <string name="fit_independence">a different AI from the writer</string>
+    <string name="shadow_would">The role score would give it: %1$s</string>
 
     <!-- Model -->
     <string name="model_title">Choose a model</string>
