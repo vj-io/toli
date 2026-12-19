@@ -1366,6 +1366,86 @@ class CrewTest {
         assertEquals(good, a.log(job), "only the Lead adds to a finished app"); assertEquals(good, b.log(job))
         assertTrue(a.log("lead").isEmpty(), "the Lead takes no lines in its own name that it did not write")
         assertTrue(b.log("prover").isEmpty(), "b takes no proof in its name that it did not make")
+        // A member may bring back what it did alone (see below), but only lines it wrote and proofs it made itself.
+        evil.send("a", CrewMsg.Status(NodeStatus("e", "E", "X", 1, 1, 80, false, 0))); delay(3_000)
+        evil.send("a", CrewMsg.Log(forged(job, good, "e", good.last().term + 1, app, "b")))
+        evil.send("a", CrewMsg.Log(forged(job, good, "b", good.last().term + 1, app, "e")))
+        delay(10_000)
+        assertEquals(good, a.log(job), "no proof or line in another phone's name"); assertEquals(good, b.log(job))
+    }
+
+    /** Phone session 6: the OnePlus worked on a finished job alone, the Galaxy with the older copy led when they paired again, and the OnePlus's lines were gone. */
+    @Test fun `a phone that worked alone on a finished app keeps that work when the crew forms again`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        val old = a.log(job)
+        rig.net.cut("a", "b")
+        b.engine.change(job, "Make it blue")
+        rig.until("b changed it alone") { b.view(job).requests.size == 2 && b.view(job).over }
+        b.engine.style(job, Theme(accent = "blue"))
+        rig.until("b styled it alone") { b.events(job).any { it is JobEvent.Styled } }
+        val alone = b.log(job)
+        delay(10_000) // a, the stronger, leads again with the older copy.
+        rig.net.connect("a", "b"); rig.settled("a", "b")
+        rig.until("they agree") { a.log(job) == b.log(job) && a.log(job).size >= alone.size }
+        assertEquals(old, a.log(job).take(old.size))
+        assertEquals(alone, a.log(job), "the Lead took b's lines as they were")
+        assertEquals(listOf(REQUEST, "Make it blue"), a.view(job).requests.map { it.request })
+    }
+
+    /** A wish made right after the crew forms again can arrive before the lines it follows. Applied to the Lead's copy, it would fork the log and those lines would be lost. */
+    @Test fun `a wish from past the Lead's copy of a finished app waits for the lines before it`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a")
+        val member = FakeLink(rig.net, "e"); rig.net.connect("a", "e"); delay(3_000)
+        val answers = ArrayList<CrewMsg>()
+        backgroundScope.launchCollect(member) { answers += it }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        member.send("a", CrewMsg.Status(NodeStatus("e", "E", "X", 1, 1, 80, false, 0))); delay(3_000)
+        val good = a.log(job)
+        val tail = forged(job, good, "e", good.last().term + 1, AppBundle(mapOf("index.html" to "<p>alone</p>")), "e")
+        val wish = LogEntry(job, -1, 0, 1, "e", tail.last().hash, JobEvent.Pinned("Make it red", sha256("Make it red")))
+        member.send("a", CrewMsg.Log(listOf(wish)))
+        rig.until("a asks for the lines before the wish") { answers.any { it is CrewMsg.LogWant && it.job == job && it.fromSeq == good.size } }
+        assertEquals(good, a.log(job), "the wish waits")
+        member.send("a", CrewMsg.Log(tail)); member.send("a", CrewMsg.Log(listOf(wish)))
+        rig.until("the wish follows e's lines") { a.log(job).size > good.size + tail.size }
+        assertEquals(good + tail, a.log(job).take(good.size + tail.size))
+        assertEquals("Make it red", (a.log(job)[good.size + tail.size].event as JobEvent.Pinned).request)
+    }
+
+    @Test fun `a wish from lines the Lead refuses applies to the Lead's copy after one fetch`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a")
+        val member = FakeLink(rig.net, "e"); rig.net.connect("a", "e"); delay(3_000)
+        val answers = ArrayList<CrewMsg>()
+        backgroundScope.launchCollect(member) { answers += it }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        member.send("a", CrewMsg.Status(NodeStatus("e", "E", "X", 1, 1, 80, false, 0))); delay(3_000)
+        val good = a.log(job)
+        val tail = forged(job, good, "e", good.last().term + 1, AppBundle(mapOf("index.html" to "<p>alone</p>")), "b") // b never tested it
+        val wish = LogEntry(job, -1, 0, 1, "e", tail.last().hash, JobEvent.Pinned("Make it red", sha256("Make it red")))
+        member.send("a", CrewMsg.Log(listOf(wish)))
+        rig.until("a asks for the lines before the wish") { answers.any { it is CrewMsg.LogWant && it.job == job } }
+        member.send("a", CrewMsg.Log(tail)); delay(1_000); member.send("a", CrewMsg.Log(listOf(wish)))
+        rig.until("the wish is taken on the Lead's copy") { a.log(job).size > good.size }
+        assertEquals(good, a.log(job).take(good.size))
+        assertEquals("Make it red", (a.log(job)[good.size].event as JobEvent.Pinned).request)
+    }
+
+    @Test fun `when both phones changed a finished app apart the Lead's copy wins and changes still go through`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        rig.net.cut("a", "b")
+        a.engine.change(job, "Make it green"); b.engine.change(job, "Make it blue")
+        rig.until("both changed it alone") { listOf(a, b).all { it.view(job).requests.size == 2 && it.view(job).over } }
+        delay(10_000)
+        rig.net.connect("a", "b"); rig.settled("a", "b")
+        b.engine.change(job, "Make it red")
+        rig.until("the crew changed it") { a.view(job).requests.last().request == "Make it red" && a.view(job).phase == JobPhase.DONE && a.log(job) == b.log(job) }
+        assertEquals(listOf(REQUEST, "Make it green", "Make it red"), b.view(job).requests.map { it.request }, "a fork keeps the Lead's copy")
     }
 
     @Test fun `a phone that changed a finished app while away can still ask for changes`() = runTest {
@@ -1379,8 +1459,8 @@ class CrewTest {
         rig.net.connect("a", "b"); rig.settled("a", "b")
         b.engine.change(job, "Make it red")
         rig.until("the crew changed it") { a.view(job).requests.last().request == "Make it red" && a.view(job).phase == JobPhase.DONE && a.log(job) == b.log(job) }
-        // The Lead cannot tell what b did alone from a forgery, because entries are not signed. Its own copy wins.
-        assertEquals(listOf(REQUEST, "Make it red"), b.view(job).requests.map { it.request })
+        // b's copy extends the Lead's, so the Lead takes what b did alone before the new change.
+        assertEquals(listOf(REQUEST, "Make it blue", "Make it red"), b.view(job).requests.map { it.request })
     }
 
     @Test fun `a term far ahead is ignored, so one message cannot stop all later work`() = runTest {

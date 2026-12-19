@@ -16,7 +16,7 @@ Most Indian homes have a phone and no computer (95.1% against 9.9% in 2022-23, g
 4. **The app runs in a closed box.** It has no network, no files and no contacts.
 5. **A phone tests it with real touches.** Not with script calls: the touches go through the same path as a finger, so a button covered by a note fails, as it would for you.
 6. **Failed checks start a race.** Each phone that has a model tries a different fix. The smallest change that passes every check wins. After three rounds without success Toli stops and says what is still wrong.
-7. **Done needs a proof.** The proof names the exact version, the phone, every result, load time, memory and heat. The job's log is a chain of hashes, so a line that is lost or damaged on the way shows. Lines are not signed, so the crew trusts its paired phones: a phone refuses a proof in its own name that it did not make, and only the Lead adds to a finished job.
+7. **Done needs a proof.** The proof names the exact version, the phone, every result, load time, memory and heat. The job's log is a chain of hashes, so a line that is lost or damaged on the way shows. Lines are not signed, so the crew trusts its paired phones: a phone refuses a proof in its own name that it did not make, and only the Lead adds to a finished job. The one exception: a paired phone that changed a finished job while it was alone brings those lines back when the crew forms again, if each line and each proof is its own.
 
 You can drag a slider through the finished job and see every step again, run the checks again without any model, change the app in words, share it as one file, or pin it to the home screen.
 
