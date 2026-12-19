@@ -67,6 +67,7 @@ private const val REPLACED = "A newer request on the phones replaced this change
 private const val ISSUES_REFUSED = "GitHub does not let this token read or answer the repository's issues. To have issues labelled toli answered, sign in again with the Issues and Pull requests permissions."
 private const val ISSUE_GONE = "GitHub cannot find the issue Toli was answering: it was deleted or moved to another repository. Toli goes on with the next issue."
 private const val GAVE_UP = "GitHub refused Toli's answer to an issue three times, so Toli gave up on that issue and goes on with the next one."
+private const val CLOSED = "Toli did not make this change and will not work on this issue any more: the app was finished again on the phones without a new run of this request. There is no pull request. To ask again, open a new issue labelled toli."
 private const val ISSUE_WAITS = "An issue's pull request waits: no version of the app from before its change is on GitHub yet."
 private const val BRANCH_TAKEN = "A branch for an issue already exists on GitHub with other changes, so Toli opened no pull request for that issue and goes on with the next one."
 /** A 422 GitHub gives an issue call this often ends the issue; it may pass by itself, a refusal to open a pull request with no changes never does. */
@@ -528,7 +529,10 @@ class GitHubSync(
                 keep()
             }
             // A Try again of this request goes on with the issue (runOf); once the job is finished again it is over.
-            if (view.log.drop(end + 1).any { it.event is JobEvent.Done }) end(t, null)
+            if (view.log.drop(end + 1).any { it.event is JobEvent.Done }) {
+                api.comment(view.repo, t.issue, CLOSED) // once: the issue is done after it, and `done` is kept
+                end(t, null)
+            }
             return
         }
         val name = "toli/issue-${t.issue}"

@@ -52,6 +52,7 @@ class TranslatedTest {
         "Toli is working on this: the crew changes the app and tests it on the phones.", "Toli opened #◌ with this change, tested on the phones.",
         "The crew stopped before the change passed its checks, so there is no pull request. Why: ◌",
         "A newer request on the phones replaced this change before it passed its checks, so there is no pull request.",
+        "Toli did not make this change and will not work on this issue any more: the app was finished again on the phones without a new run of this request. There is no pull request. To ask again, open a new issue labelled toli.",
         "Fixes #◌", "Tested on the phones: ◌, ◌.", "Commit status: https://github.com/◌/commit/◌",
     )
 
