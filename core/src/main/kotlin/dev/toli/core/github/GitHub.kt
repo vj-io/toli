@@ -73,6 +73,9 @@ interface GitHubApi {
     suspend fun status(full: String, sha: String, state: String, description: String)
     suspend fun enablePages(full: String): String
     suspend fun pages(full: String): Pages
+    suspend fun issues(full: String, label: String = "toli"): List<Issue>
+    suspend fun comment(full: String, number: Int, body: String)
+    suspend fun pull(full: String, head: String, title: String, body: String, base: String = "main"): Int
 }
 
 class GitHub(private val token: String, val api: String = "https://api.github.com") : GitHubApi {
@@ -230,18 +233,18 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
     }
 
     /** Open issues with [label]. Pull requests share this list on GitHub and are left out. */
-    suspend fun issues(full: String, label: String = "toli"): List<Issue> {
+    override suspend fun issues(full: String, label: String): List<Issue> {
         val r = call("GET", "/repos/$full/issues?labels=$label&state=open&per_page=100")
         return r.arr.map { it as? JsonObject ?: r.bad() }.filter { it["pull_request"] == null }
             .map { Issue(r.int(it["number"]), r.must(it["title"]), it["body"].str(), it["author_association"].str()) }
     }
 
-    suspend fun comment(full: String, number: Int, body: String) {
+    override suspend fun comment(full: String, number: Int, body: String) {
         call("POST", "/repos/$full/issues/$number/comments", buildJsonObject { put("body", body) })
     }
 
     /** Opens a pull request from [head] into [base] and returns its number. */
-    suspend fun pull(full: String, head: String, title: String, body: String, base: String = "main"): Int {
+    override suspend fun pull(full: String, head: String, title: String, body: String, base: String): Int {
         val r = call("POST", "/repos/$full/pulls", buildJsonObject { put("title", title); put("head", head); put("base", base); put("body", body) })
         return r.int(r.obj["number"])
     }

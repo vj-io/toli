@@ -395,8 +395,8 @@
         <item>GitHub पर 100 से ज़्यादा ऐसे कमिट हैं जो Toli ने नहीं देखे। उन्हें एक कमिट में भेजें, या नई रिपॉज़िटरी जोड़ें।</item>
         <item>GitHub cannot find this repository. If it was deleted, unlink the app and link it again.</item>
         <item>GitHub को यह रिपॉज़िटरी नहीं मिल रही। अगर वह हटा दी गई है, तो ऐप को GitHub से अलग करके फिर से जोड़ें।</item>
-        <item>GitHub refused this token for the repository. It needs the Contents, Commit statuses and Pages permissions; sign in again with them.</item>
-        <item>GitHub ने इस रिपॉज़िटरी के लिए यह टोकन नहीं माना। इसे Contents, Commit statuses और Pages की अनुमति चाहिए; उनके साथ फिर से साइन इन करें।</item>
+        <item>GitHub refused this token for the repository. It needs the Contents, Commit statuses, Issues, Pull requests and Pages permissions; sign in again with them.</item>
+        <item>GitHub ने इस रिपॉज़िटरी के लिए यह टोकन नहीं माना। इसे Contents, Commit statuses, Issues, Pull requests और Pages की अनुमति चाहिए; उनके साथ फिर से साइन इन करें।</item>
 
         <item>Tap Try again so the crew finishes your last request, then change the code.</item>
         <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर कोड बदलिए।</item>

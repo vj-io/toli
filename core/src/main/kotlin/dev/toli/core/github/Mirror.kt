@@ -62,8 +62,8 @@ sealed interface Pull {
     data object Nothing : Pull
 }
 
-/** What the newest commit on GitHub means for the job. [ancestors] are the first parents of [head], nearest first. */
-fun pullAction(view: JobView, head: CommitInfo, ancestors: List<String>, files: Map<String, String>): Pull {
+/** What the newest commit on GitHub means for the job. [ancestors] are the first parents of [head], nearest first. [skip] is what [toPush] is given. */
+fun pullAction(view: JobView, head: CommitInfo, ancestors: List<String>, files: Map<String, String>, skip: Set<Int> = emptySet()): Pull {
     val known = view.commits.values.toSet() + view.base
     if (head.sha in known) return Pull.Nothing
     val rows = view.history()
@@ -74,7 +74,7 @@ fun pullAction(view: JobView, head: CommitInfo, ancestors: List<String>, files: 
     val top = view.commits.keys.maxOrNull() ?: 0
     // ancestors[0] is the head's parent, so the first known ancestor at index k means the head is the k-th (from 0) commit above it: the k-th row Toli would send.
     val k = ancestors.indexOfFirst { it in known }
-    toPush(view).getOrNull(k)?.takeIf { it.version == bundle.hash }?.let { return Pull.Record(it.n, head.sha) }
+    toPush(view, skip).getOrNull(k)?.takeIf { it.version == bundle.hash }?.let { return Pull.Record(it.n, head.sha) }
     rows.firstOrNull { it.n > top && it.version == bundle.hash }?.let { return Pull.Record(it.n, head.sha) }
     if (bundle.hash == view.current) rows.lastOrNull { it.version == bundle.hash }?.let { return Pull.Record(it.n, head.sha) }
     editProblem(bundle)?.let { return Pull.Refuse(it) }

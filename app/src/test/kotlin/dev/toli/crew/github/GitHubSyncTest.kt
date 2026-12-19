@@ -8,6 +8,7 @@ import dev.toli.core.github.CommitInfo
 import dev.toli.core.github.GitHubApi
 import dev.toli.core.github.GitHubError
 import dev.toli.core.github.Head
+import dev.toli.core.github.Issue
 import dev.toli.core.github.Pages
 import dev.toli.core.github.commitMessage
 import dev.toli.core.github.repoFiles
@@ -18,6 +19,7 @@ import dev.toli.core.job.EDIT_FAILED
 import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobView
 import dev.toli.core.job.LogEntry
+import dev.toli.core.job.MAX_REQUEST
 import dev.toli.core.job.Metrics
 import dev.toli.core.job.Proof
 import dev.toli.core.job.Step
@@ -57,7 +59,11 @@ private const val UNTESTED = "The phones did not finish testing it"
 private const val DIVERGED = "GitHub has commits Toli does not know. Toli only takes commits made on top of its own."
 private const val TOO_MANY = "GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository."
 private const val GONE = "GitHub cannot find this repository. If it was deleted, unlink the app and link it again."
-private const val REFUSED = "GitHub refused this token for the repository. It needs the Contents, Commit statuses and Pages permissions; sign in again with them."
+private const val REFUSED = "GitHub refused this token for the repository. It needs the Contents, Commit statuses, Issues, Pull requests and Pages permissions; sign in again with them."
+private const val STARTED = "Toli is working on this: the crew changes the app and tests it on the phones."
+private const val STOPPED = "The crew stopped before the change passed its checks, so there is no pull request. Why: "
+private const val REPLACED = "A newer request on the phones replaced this change before it passed its checks, so there is no pull request."
+private fun opened(n: Int) = "Toli opened #$n with this change, tested on the phones."
 private const val K = "j2"
 private const val OTHER = "octo/timer"
 private const val PAGE = "https://octo.github.io/counter/"
@@ -100,8 +106,8 @@ private class Repo(private val time: Time, val root: String = "0".repeat(40), pr
     var fail: (String) -> GitHubError? = { null }
 
     fun count(kind: String) = calls.count { it.second == kind }
-    /** Commits made after the initial one, oldest first. */
-    val written: List<String> get() = commits.keys.drop(1)
+    /** Commits on main after the initial one, oldest first. */
+    val written: List<String> get() = generateSequence(head) { commits.getValue(it).parent }.toList().reversed().drop(1)
     /** A commit made on GitHub, not by Toli. */
     fun push(files: Map<String, String>, message: String): String = add(head, files, message)
 
@@ -117,6 +123,7 @@ private class Repo(private val time: Time, val root: String = "0".repeat(40), pr
         return "octo/$name"
     }
     override suspend fun head(full: String, branch: String, etag: String?): Head? {
+        if (branch != "main") { call("head $branch"); return Head(branches[branch] ?: throw GitHubError.NotFound(), null) }
         call("head")
         if (etag == tag(head)) { notModified++; return null }
         return Head(head, tag(head))
@@ -132,9 +139,35 @@ private class Repo(private val time: Time, val root: String = "0".repeat(40), pr
     }
     override suspend fun files(full: String, treeSha: String): Map<String, String> { call("files"); return commits.getValue(treeSha.removePrefix("t")).files }
     override suspend fun write(full: String, branch: String, parent: String, files: Map<String, String>, message: String, newBranch: Boolean): String {
+        if (newBranch) {
+            call("branch $branch")
+            // unverified: GitHub's words for a ref that exists, recorded nowhere
+            if (branch in branches) throw GitHubError.Invalid("Reference already exists")
+            return "%040x".format(first + commits.size).also { commits[it] = Commit(parent, files, message); branches[branch] = it; lostBranch(branch) }
+        }
         call("write")
+        check(branch == "main")
         if (parent != head) throw GitHubError.Moved()
         return add(parent, files, message)
+    }
+
+    /** Branches other than main, by name. */
+    val branches = HashMap<String, String>()
+    /** Asked after a branch is made: GitHub made it, then the answer was lost. */
+    var lostBranch: (String) -> Unit = {}
+    /** The open issues labelled toli, as GitHub lists them. */
+    val issues = ArrayList<Issue>()
+    /** Every comment, as issue number to text. */
+    val comments = ArrayList<Pair<Int, String>>()
+    class PullRequest(val number: Int, val head: String, val title: String, val body: String, val base: String)
+    val pulls = ArrayList<PullRequest>()
+    /** Merges a pull request on GitHub: a commit on main with the branch's files. */
+    fun merge(branch: String): String = push(commits.getValue(branches.getValue(branch)).files, "Merge pull request from $branch")
+    override suspend fun issues(full: String, label: String): List<Issue> { call("issues"); return issues.toList() }
+    override suspend fun comment(full: String, number: Int, body: String) { call("comment"); comments += number to body }
+    override suspend fun pull(full: String, head: String, title: String, body: String, base: String): Int {
+        call("pull")
+        return (100 + pulls.size).also { pulls += PullRequest(it, head, title, body, base) }
     }
     override suspend fun status(full: String, sha: String, state: String, description: String) { call("status"); statuses += "$sha $state $description" }
 
@@ -167,6 +200,9 @@ private class Hub(private val repos: Map<String, Repo>) : GitHubApi {
     override suspend fun status(full: String, sha: String, state: String, description: String) = repos.getValue(full).status(full, sha, state, description)
     override suspend fun enablePages(full: String): String = error("not used")
     override suspend fun pages(full: String): Pages = error("not used")
+    override suspend fun issues(full: String, label: String) = repos.getValue(full).issues(full, label)
+    override suspend fun comment(full: String, number: Int, body: String) = repos.getValue(full).comment(full, number, body)
+    override suspend fun pull(full: String, head: String, title: String, body: String, base: String) = repos.getValue(full).pull(full, head, title, body, base)
 }
 
 /** The engine as the sync sees it: the Lead appends each wish at once, unless [lose] says it was lost on the way. [wishes] are job [J]'s. */
@@ -196,6 +232,17 @@ private class Crew(view: JobView, phones: List<PhoneState> = emptyList(), more: 
         edits += note to from
         val v = view(job)
         if (!refuseEdits && v.current != bundle.hash && v.changeable) add(JobEvent.Edited(bundle.hash, bundle, SELF, note.take(500), from), job)
+    }
+
+    /** Every change request sent, as job to request. */
+    val changes = ArrayList<Pair<String, String>>()
+    /** The change requests the Lead loses, as when the app is closed before the wish reaches it. */
+    var loseChanges = false
+    /** Like CrewEngine.change: the request, trimmed and cut to MAX_REQUEST as pin() does, is a Pinned on the job, running or not. */
+    fun change(job: String, request: String) {
+        changes += job to request
+        val text = request.trim().take(MAX_REQUEST)
+        if (!loseChanges) add(JobEvent.Pinned(text, sha256(text)), job)
     }
 }
 
@@ -228,7 +275,9 @@ class GitHubSyncTest {
     private val repo = Repo(time)
 
     private var inFront = true
-    private fun sync(crew: Crew, client: () -> GitHubApi? = { repo }) = GitHubSync(crew.state, crew::pushed, crew::edit, client, { inFront }, { time.now }, time::wait)
+    /** The issue record as the phone keeps it between starts. */
+    private var stored = ""
+    private fun sync(crew: Crew, client: () -> GitHubApi? = { repo }) = GitHubSync(crew.state, crew::pushed, crew::edit, crew::change, client, { inFront }, { time.now }, time::wait, stored) { stored = it }
 
     /** Runs one sync for [ms] of virtual time, then stops it the way a phone that is switched off does. */
     private suspend fun CoroutineScope.runFor(crew: Crew, ms: Long, client: () -> GitHubApi? = { repo }) {
@@ -452,7 +501,7 @@ class GitHubSyncTest {
             val calls = repo.calls.size
             val notModified = repo.notModified
             time.pass(5 * 60_000)
-            assertEquals("each poll is one head read", List(5) { "head" }, repo.calls.drop(calls).map { it.second })
+            assertEquals("each poll is one head read, besides the issue list", List(5) { "head" }, repo.calls.drop(calls).map { it.second }.filter { it != "issues" })
             assertEquals("sent with If-None-Match and answered 304", 5, repo.notModified - notModified)
             job.cancel()
         }
@@ -1477,5 +1526,557 @@ class GitHubSyncTest {
         val edited = ready + JobEvent.Edited(apps[5].hash, apps[5], "a", "edit 6")
         assertFalse("a newer version is not proved", publishable(edited + JobEvent.Pushed(6, apps[5].hash, "%040x".format(6)), SELF))
         assertFalse("linked from another phone", publishable(onGitHub(repo.root, by = "other"), SELF))
+    }
+
+    // ---- Task 8: issues become requests ----
+
+    /** Versions the crew makes for an issue: the page gains a Clear button. */
+    private val fixes = (7..9).map { AppBundle(mapOf("index.html" to "<html><head><title>t</title></head><body>v$it <button>Clear</button></body></html>", "app.js" to "// v$it")) }
+    private fun issue(n: Int, by: String = "OWNER", title: String = "Add a Clear button", body: String = "A button that empties every field.") = Issue(n, title, body, by)
+    private fun requestOf(i: Issue) = "#${i.number} ${i.title}\n\n${i.body}"
+    private val branch3 = "toli/issue-3"
+
+    /** The crew's run for a change: checks and a plan, then [builds] (a build, then its self-repair, each a row), a proof of the last, then Done, or [stopped]. Time passes after each entry, so the sync sees every row as it comes. */
+    private suspend fun answers(crew: Crew, builds: List<AppBundle>, stopped: String? = null) {
+        val run = listOf(
+            JobEvent.ChecksReady("a", (1..4).map { UiId("a$it", "button", "go") }, checks, "m", 1),
+            JobEvent.Planned("Counter", listOf("one"), "m", 1),
+        ) + builds.map { JobEvent.Built(it.hash, it, "a", "build", "m1", 1) } + proved(builds.last(), ok = stopped == null) +
+            (if (stopped == null) JobEvent.Done(builds.last().hash) else JobEvent.Stopped(stopped))
+        for (e in run) { crew.add(e); time.pass(1_000) }
+    }
+
+    /** Issue 3 taken and answered with a pull request of [builds].last(); the sync is left running. */
+    private suspend fun CoroutineScope.answered(crew: Crew, builds: List<AppBundle> = listOf(fixes[0])) = launch { sync(crew).run() }.also {
+        time.pass(1_000)
+        answers(crew, builds)
+        time.pass(1_000)
+    }
+
+    @Test(timeout = 20_000) fun anOwnersIssueOnAFinishedJobBecomesAChangeAnsweredWithAPullRequestOfTheVersionThatPassed() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        lateinit var main: String
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            main = repo.head
+            assertEquals(listOf(3 to STARTED), repo.comments)
+            assertEquals(listOf(J to requestOf(issue(3))), crew.changes)
+            answers(crew, listOf(fixes[0], fixes[1])) // rows 6 and 7
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals("nothing of the issue is on main", main, repo.head)
+        assertEquals(5, repo.written.size)
+        assertEquals(setOf(1, 2, 3, 4, 5), crew.view.commits.keys)
+        val row = crew.view.history().last()
+        assertEquals(7, row.n)
+        val c = repo.commits.getValue(repo.branches.getValue(branch3))
+        assertEquals("on main's head", main, c.parent)
+        assertEquals(repoFiles(crew.view, row, "OnePlus 10T"), c.files)
+        assertEquals(commitMessage(row, "OnePlus 10T"), c.message)
+        val pr = repo.pulls.single()
+        assertEquals(listOf(branch3, "main", "Fixes #3"), listOf(pr.head, pr.base, pr.title))
+        assertTrue(pr.body, pr.body.startsWith("Fixes #3\n\n"))
+        assertTrue(pr.body, "Tested on the phones: 4 of 4 checks proved on OnePlus 10T, 1 Jan 1970, 00:00 UTC." in pr.body) // the Done's time
+        assertTrue(pr.body, checks.all { "- ${it.title}\n" in pr.body + "\n" })
+        assertEquals(listOf(3 to STARTED, 3 to opened(pr.number)), repo.comments)
+    }
+
+    @Test(timeout = 20_000) fun anIssueWhoseChangeStopsGetsTheReasonAndNoPullRequest() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            answers(crew, listOf(fixes[0]), stopped = "It still failed after 3 rounds of fixes.")
+            time.pass(3 * 60_000)
+            job.cancel()
+        }
+        assertEquals(listOf(3 to STARTED, 3 to STOPPED + "It still failed after 3 rounds of fixes."), repo.comments)
+        assertEquals(0, repo.count("pull"))
+        assertTrue(repo.branches.isEmpty())
+        assertEquals(5, repo.written.size)
+    }
+
+    /** Review Focus 5: an issue's text becomes a model request, so only the owner's, a member's or a collaborator's is taken. */
+    @Test(timeout = 20_000) fun issuesByStrangersOrContributorsAreIgnored() {
+        val crew = Crew(five(repo.root))
+        repo.issues += listOf("NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", "", "owner").mapIndexed { i, who -> issue(i + 1, by = who) }
+        runBlocking { runFor(crew, 5 * 60_000) }
+        assertTrue("the list was read", repo.count("issues") >= 5)
+        assertEquals(emptyList<Pair<Int, String>>(), repo.comments)
+        assertEquals(emptyList<Pair<String, String>>(), crew.changes)
+        assertEquals("nothing is kept", "", stored)
+    }
+
+    @Test(timeout = 20_000) fun anIssueByTheOwnerAMemberOrACollaboratorIsTakenAndAStrangersOlderOneIsNot() {
+        for (who in listOf("OWNER", "MEMBER", "COLLABORATOR")) {
+            val r = Repo(time)
+            stored = ""
+            val crew = Crew(five(r.root))
+            r.issues += listOf(issue(1, by = "NONE"), issue(2, by = "CONTRIBUTOR"), issue(4, by = who))
+            runBlocking { runFor(crew, 1_000) { r } }
+            assertEquals(who, listOf(4 to STARTED), r.comments)
+            assertEquals(who, listOf(J to requestOf(issue(4))), crew.changes)
+        }
+    }
+
+    @Test(timeout = 20_000) fun oneIssueAtATimePerJob() {
+        val crew = Crew(five(repo.root))
+        val reset = issue(4, title = "Add a Reset button", body = "Back to zero.")
+        repo.issues += listOf(issue(3), reset)
+        repo.fail = { if (it == "pull") GitHubError.Failed(0, "The connection to GitHub was lost.") else null }
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            answers(crew, listOf(fixes[0]))
+            time.pass(3 * 60_000) // the job is finished, and issue 3 waits for its pull request
+            assertEquals(listOf(J to requestOf(issue(3))), crew.changes)
+            repo.fail = { null }
+            time.pass(60_000) // the pull request opens
+            assertEquals(1, crew.changes.size)
+            time.pass(60_000) // the next poll takes issue 4
+            job.cancel()
+        }
+        assertEquals(listOf(J to requestOf(issue(3)), J to requestOf(reset)), crew.changes)
+        assertEquals("the branch is made once", 1, repo.count("branch $branch3"))
+        assertEquals("and read once, before it was made", 1, repo.count("head $branch3"))
+        assertEquals(1, repo.pulls.size)
+        assertTrue("the Done's time, not the pull request's", "1 Jan 1970, 00:00 UTC." in repo.pulls.single().body)
+    }
+
+    @Test(timeout = 20_000) fun anAnsweredIssueIsNotTakenAgainAlsoAfterARestart() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3) // it stays open until the pull request is merged
+        runBlocking {
+            answered(crew).let { time.pass(5 * 60_000); it.cancel() }
+            val before = repo.count("issues")
+            runFor(crew, 5 * 60_000) // a new start, with what the phone kept
+            assertTrue("the list was read again", repo.count("issues") > before)
+        }
+        assertEquals(listOf(J to requestOf(issue(3))), crew.changes)
+        assertEquals(2, repo.comments.size)
+        assertEquals(1, repo.pulls.size)
+    }
+
+    @Test(timeout = 20_000) fun theRowsOfAnIssueStayOffMainThroughARestartWhileItsChangeRuns() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        lateinit var main: String
+        runBlocking {
+            val a = launch { sync(crew).run() }
+            time.pass(1_000)
+            main = repo.head
+            crew.add(JobEvent.ChecksReady("a", (1..4).map { UiId("a$it", "button", "go") }, checks, "m", 1))
+            crew.add(JobEvent.Built(fixes[0].hash, fixes[0], "a", "build", "m1", 1)) // row 6
+            crew.add(proved(fixes[0], ok = false))
+            time.pass(1_000)
+            assertEquals(5, repo.written.size)
+            a.cancel() // the app is closed while the crew works
+            val b = launch { sync(crew).run() }
+            time.pass(1_000)
+            crew.add(JobEvent.Built(fixes[1].hash, fixes[1], "a", "repair", "m1", 1)) // row 7
+            time.pass(1_000)
+            crew.add(proved(fixes[1]))
+            crew.add(JobEvent.Done(fixes[1].hash))
+            time.pass(1_000)
+            b.cancel()
+        }
+        assertEquals(main, repo.head)
+        assertEquals(5, repo.written.size)
+        assertEquals(repoFiles(crew.view, crew.view.history().last(), "OnePlus 10T"), repo.commits.getValue(repo.branches.getValue(branch3)).files)
+        assertTrue("the proof of the version that passed", "4 of 4 checks proved" in repo.pulls.single().body)
+    }
+
+    @Test(timeout = 20_000) fun aPhoneEditWhileThePullRequestIsOpenGoesToMainWithTheIssuesChange() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        lateinit var main: String
+        val edit = AppBundle(fixes[0].files + ("app.js" to "// edited on a phone")) // made from the issue's version
+        runBlocking {
+            val job = answered(crew)
+            main = repo.head
+            assertEquals(1, repo.pulls.size)
+            crew.add(JobEvent.Edited(edit.hash, edit, "a", "edit 7"))
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(6, repo.written.size)
+        val c = repo.commits.getValue(repo.head)
+        assertEquals(repo.written[4], c.parent)
+        assertEquals(main, c.parent)
+        assertEquals(repoFiles(crew.view, crew.view.history().first { it.n == 7 }, "OnePlus 10T"), c.files)
+        assertTrue("<button>Clear</button>" in c.files.getValue("index.html"))
+        assertEquals("row 6 is only on the issue's branch", setOf(1, 2, 3, 4, 5, 7), crew.view.commits.keys)
+    }
+
+    @Test(timeout = 20_000) fun aMergedPullRequestIsRecordedWithoutAnEdit() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        lateinit var merge: String
+        runBlocking {
+            val job = answered(crew)
+            merge = repo.merge(branch3)
+            time.pass(60_000)
+            job.cancel()
+        }
+        assertEquals(emptyList<Pair<String, String>>(), crew.edits)
+        assertEquals(merge, crew.view.commits[6])
+        assertEquals("nothing is written to main", 5, repo.count("write"))
+        assertEquals(listOf("$merge success 4 of 4 checks proved on OnePlus 10T"), statusesOf(merge))
+    }
+
+    @Test(timeout = 20_000) fun anIssueWaitsWhileTheJobRunsOrIsStoppedAndIsTakenOnceItIsFinished() {
+        val crew = Crew(five(repo.root, done = false))
+        repo.issues += issue(3)
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(2 * 60_000)
+            assertEquals("not asked while the job runs", 0, repo.count("issues"))
+            crew.add(JobEvent.Stopped("You stopped it."))
+            time.pass(2 * 60_000)
+            assertEquals("nor while it is stopped", 0, repo.count("issues"))
+            crew.add(JobEvent.Done(apps[4].hash))
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(listOf(J to requestOf(issue(3))), crew.changes)
+    }
+
+    @Test(timeout = 20_000) fun aNewRequestDuringTheIssuesChangeEndsItWithACommentAndThePersonsRowsGoToMain() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            crew.add(JobEvent.ChecksReady("a", (1..4).map { UiId("a$it", "button", "go") }, checks, "m", 1))
+            crew.add(JobEvent.Built(fixes[0].hash, fixes[0], "a", "build", "m1", 1)) // row 6, for the issue
+            time.pass(1_000)
+            crew.add(JobEvent.Pinned("make it count down", sha256("make it count down"))) // the person's own request
+            time.pass(1_000)
+            answers(crew, listOf(fixes[1])) // row 7
+            time.pass(2 * 60_000)
+            job.cancel()
+        }
+        assertEquals(listOf(3 to STARTED, 3 to REPLACED), repo.comments)
+        assertEquals(0, repo.count("pull"))
+        assertTrue(repo.branches.isEmpty())
+        assertEquals(setOf(1, 2, 3, 4, 5, 7), crew.view.commits.keys)
+        assertEquals(listOf(J to requestOf(issue(3))), crew.changes)
+    }
+
+    @Test(timeout = 20_000) fun aBranchWhoseAnswerWasLostIsTheOneThePullRequestIsOpenedFrom() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        var lost = false
+        repo.lostBranch = { if (!lost) { lost = true; throw GitHubError.Failed(0, "The connection to GitHub was lost.") } }
+        runBlocking { answered(crew).let { time.pass(60_000); it.cancel() } }
+        assertEquals(1, repo.count("branch $branch3"))
+        assertEquals(branch3, repo.pulls.single().head)
+        assertEquals(opened(repo.pulls.single().number), repo.comments.last().second)
+    }
+
+    @Test(timeout = 20_000) fun aPullRequestThatIsOpenAlreadyEndsTheIssueWithoutAnotherComment() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        // unverified: GitHub's words for a second pull request from one branch, recorded nowhere
+        repo.fail = { if (it == "pull") GitHubError.Invalid("Validation Failed A pull request already exists for octo:toli/issue-3.") else null }
+        runBlocking { answered(crew).let { time.pass(3 * 60_000); it.cancel() } }
+        assertEquals("asked once", 1, repo.count("pull"))
+        assertEquals(listOf(3 to STARTED), repo.comments)
+    }
+
+    @Test(timeout = 20_000) fun anUnlinkWhileGitHubAnswersSendsNothingMore() {
+        for (kind in listOf("issues", "comment", "head $branch3", "branch $branch3", "pull")) {
+            val r = Repo(time)
+            stored = ""
+            val crew = Crew(five(r.root))
+            r.issues += issue(3)
+            var unlinked = false
+            r.fail = { if (it == kind && !unlinked) { unlinked = true; crew.add(JobEvent.Unlinked(SELF)) }; null }
+            runBlocking {
+                val job = launch { sync(crew) { r }.run() }
+                time.pass(1_000)
+                if (crew.view.repo.isNotEmpty()) answers(crew, listOf(fixes[0]))
+                time.pass(3 * 60_000)
+                job.cancel()
+            }
+            assertTrue(kind, unlinked)
+            assertEquals(kind, kind, r.calls.last().second)
+            if (kind != "comment") assertEquals(kind, if (kind == "issues") emptyList() else listOf(J to requestOf(issue(3))), crew.changes)
+            else assertEquals(kind, emptyList<Pair<String, String>>(), crew.changes)
+        }
+    }
+
+    @Test(timeout = 20_000) fun aChangeLostWithTheAppIsTakenAgainAndARequestSentTwiceIsOneRun() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        crew.loseChanges = true
+        runBlocking {
+            runFor(crew, 3 * 60_000) // the wish never reaches the Lead; this start does not send it again
+            assertEquals(1, crew.changes.size)
+            assertEquals(1, repo.comments.size)
+            crew.loseChanges = false
+            val job = launch { sync(crew).run() } // a new start
+            time.pass(61_000)
+            assertEquals(2, crew.changes.size)
+            crew.add(JobEvent.Pinned(requestOf(issue(3)), sha256(requestOf(issue(3))))) // the first wish after all, late
+            time.pass(1_000)
+            answers(crew, listOf(fixes[0]))
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(listOf(3 to STARTED, 3 to STARTED, 3 to opened(repo.pulls.single().number)), repo.comments)
+    }
+
+    @Test(timeout = 20_000) fun anIssueWaitsWhileALaptopCommitIsNotTakenIn() {
+        val crew = Crew(five(repo.root))
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            laptop(crew)
+            crew.refuseEdits = true // the Lead does not take it yet
+            repo.issues += issue(3)
+            time.pass(3 * 60_000)
+            job.cancel()
+        }
+        assertEquals("the laptop's commit was sent", 1, crew.edits.size)
+        assertEquals(emptyList<Pair<String, String>>(), crew.changes)
+        assertEquals(emptyList<Pair<Int, String>>(), repo.comments)
+    }
+
+    @Test(timeout = 20_000) fun anIssuesBranchWaitsWhileALaptopCommitOnMainIsNotTakenIn() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            laptop(crew) // while the crew works on the issue
+            crew.refuseEdits = true
+            answers(crew, listOf(fixes[0]))
+            time.pass(3 * 60_000)
+            job.cancel()
+        }
+        assertEquals("the laptop's commit was sent", 1, crew.edits.size)
+        assertTrue(repo.branches.isEmpty())
+        assertEquals(0, repo.count("pull"))
+    }
+
+    @Test(timeout = 20_000) fun aForbiddenIssueListShowsTheTokenNoteAndHoldsUpNoCommit() {
+        val crew = Crew(five(repo.root))
+        repo.fail = { if (it == "issues") GitHubError.Failed(403, "Resource not accessible by personal access token") else null }
+        val s = sync(crew)
+        runBlocking {
+            val job = launch { s.run() }
+            time.pass(1_000)
+            assertEquals(REFUSED, s.notes.value[J])
+            crew.add(JobEvent.Edited(apps[5].hash, apps[5], "a", "edit 6"))
+            time.pass(1_000)
+            assertEquals("at once, with no back-off", 6, repo.written.size)
+            assertEquals("still shown", REFUSED, s.notes.value[J])
+            job.cancel()
+        }
+    }
+
+    @Test(timeout = 20_000) fun aLongIssueIsCutAsAPersonsRequestIsAndItsChangeIsStillAnswered() {
+        val crew = Crew(five(repo.root))
+        val long = issue(3, body = "Make it so. ".repeat(500))
+        repo.issues += long
+        runBlocking { answered(crew).cancel() }
+        assertEquals(listOf(J to requestOf(long).take(MAX_REQUEST).trim()), crew.changes)
+        assertEquals(1, repo.pulls.size)
+    }
+
+    @Test(timeout = 20_000) fun theIssueListIsAskedAtMostOnceAMinuteWhileAnotherJobsEntriesWakeTheSync() {
+        val other = Repo(time, first = 1000)
+        val crew = Crew(five(repo.root), more = listOf(five(other.root, id = K, full = OTHER, done = false)))
+        runBlocking {
+            val job = launch { sync(crew) { Hub(mapOf(FULL to repo, OTHER to other)) }.run() }
+            repeat(10) { crew.add(JobEvent.Styled(Theme(), "a"), K); time.pass(1_000) }
+            assertEquals(1, repo.count("issues"))
+            time.pass(60_000)
+            assertEquals(2, repo.count("issues"))
+            job.cancel()
+        }
+    }
+
+    @Test(timeout = 20_000) fun aRestoredVersionWhosePushWasNotHeardIsTakenBackAsItsOwnRowNotTheIssuesRow() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        var lost = false
+        runBlocking {
+            val job = answered(crew, listOf(fixes[0], fixes[1])) // rows 6 and 7, on the issue's branch
+            crew.lose = { n -> n == 8 && !lost.also { lost = true } } // GitHub took row 8; its answer never reached the Lead
+            crew.add(JobEvent.Edited(fixes[0].hash, fixes[0], "a", "Restored version 6")) // row 8, with the version of issue row 6
+            crew.add(proved(fixes[0]))
+            crew.add(JobEvent.Done(fixes[0].hash)) // the crew tested it again
+            time.pass(15_000)
+            time.pass(60_000) // the next poll finds row 8's commit on main (G23)
+            job.cancel()
+        }
+        assertTrue(lost)
+        assertEquals(6, repo.written.size)
+        assertEquals(mapOf(8 to repo.head), crew.view.commits.filterKeys { it > 5 })
+        assertEquals("row 8 is not written again", 6, repo.count("write"))
+    }
+
+    @Test(timeout = 20_000) fun aPersonsEarlierRequestInTheIssuesWordsIsNotTakenForTheIssuesRun() {
+        val crew = Crew(five(repo.root))
+        val i = issue(3)
+        crew.add(JobEvent.Pinned(requestOf(i), sha256(requestOf(i)))) // typed on a phone before the issue was opened
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            answers(crew, listOf(fixes[0])) // row 6, the person's
+            time.pass(1_000)
+            assertEquals(6, repo.written.size)
+            repo.issues += i
+            time.pass(2 * 60_000) // taken at a later poll
+            assertEquals(listOf(J to requestOf(i)), crew.changes)
+            time.pass(60_000)
+            assertTrue("no answer before the crew ran", repo.branches.isEmpty())
+            answers(crew, listOf(fixes[1])) // row 7
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(repoFiles(crew.view, crew.view.history().last(), "OnePlus 10T"), repo.commits.getValue(repo.branches.getValue(branch3)).files)
+        assertEquals(6, repo.written.size)
+    }
+
+    @Test(timeout = 20_000) fun aNewRepositoryGetsTheIssuesRowsTakesItsOwnIssue3AndShowsNoNoteOfTheOldOne() {
+        val other = Repo(time, root = "1".repeat(40), first = 0x100)
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        val reset = issue(3, title = "Add a Reset button", body = "Back to zero.")
+        other.issues += reset
+        val hub = Hub(mapOf(FULL to repo, OTHER to other))
+        val s = sync(crew, { hub })
+        runBlocking {
+            val job = launch { s.run() }
+            time.pass(1_000)
+            answers(crew, listOf(fixes[0])) // row 6, on the old repository's branch
+            time.pass(1_000)
+            assertEquals(1, repo.pulls.size)
+            repo.fail = { if (it == "issues") GitHubError.Failed(403, "Resource not accessible by personal access token") else null }
+            time.pass(60_000)
+            assertEquals(REFUSED, s.notes.value[J])
+            crew.add(JobEvent.Unlinked(SELF))
+            crew.add(JobEvent.Linked(OTHER, SELF, other.root))
+            time.pass(1_000)
+            assertEquals("row 6 goes to the new repository's main", 6, other.written.size)
+            assertEquals("the old repository's note is gone", null, s.notes.value[J])
+            time.pass(60_000)
+            job.cancel()
+        }
+        assertEquals(listOf(J to requestOf(issue(3)), J to requestOf(reset)), crew.changes)
+        assertEquals(listOf(3 to STARTED), other.comments)
+    }
+
+    @Test(timeout = 20_000) fun aPullRequestAndItsCommentThatFailAreTriedAgainFromWhereTheyStoppedAlsoAfterARestart() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        val lost = GitHubError.Failed(0, "The connection to GitHub was lost.")
+        repo.fail = { if (it == "pull" && repo.count("pull") == 1 || it == "comment" && repo.count("comment") in 2..3) lost else null }
+        runBlocking {
+            answered(crew).cancel() // the branch is made, the pull request fails, and the app is closed
+            val b = launch { sync(crew).run() } // a new start: the pull request opens; its comment fails
+            time.pass(61_000) // and fails again at the next poll
+            b.cancel()
+            assertEquals(1, repo.pulls.size)
+            runFor(crew, 1_000) // another start: the comment
+        }
+        assertEquals("the branch is read and made once", listOf(1, 1), listOf(repo.count("head $branch3"), repo.count("branch $branch3")))
+        assertEquals(2, repo.count("pull"))
+        assertEquals(1, repo.pulls.size)
+        assertEquals(listOf(3 to STARTED, 3 to opened(100)), repo.comments)
+    }
+
+    @Test(timeout = 20_000) fun aPullRequestGitHubRefusesForAnotherReasonIsAskedAgainAndTheIssueStaysOpen() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        repo.fail = { if (it == "pull" && repo.count("pull") == 1) GitHubError.Invalid("Validation Failed") else null }
+        runBlocking { answered(crew).let { time.pass(60_000); it.cancel() } }
+        assertEquals(2, repo.count("pull"))
+        assertEquals(listOf(3 to STARTED, 3 to opened(repo.pulls.single().number)), repo.comments)
+    }
+
+    @Test(timeout = 20_000) fun aRequestTypedWhileGitHubListsTheIssuesKeepsThemWaiting() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        var typed = false
+        repo.fail = { if (it == "issues" && !typed) { typed = true; crew.add(JobEvent.Pinned("make it count down", sha256("make it count down"))) }; null }
+        runBlocking { runFor(crew, 3 * 60_000) }
+        assertTrue(typed)
+        assertEquals(emptyList<Pair<Int, String>>(), repo.comments)
+        assertEquals(emptyList<Pair<String, String>>(), crew.changes)
+    }
+
+    /** The brief's "parent = main head". In this race the pull request's diff takes the phone edit's own lines out again (see the report). */
+    @Test(timeout = 20_000) fun theIssuesBranchIsMadeOnMainsHeadAlsoWhenAPhoneEditReachedMainInTheSamePass() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        val edit = AppBundle(fixes[0].files + ("app.js" to "// edited on a phone"))
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            crew.add(JobEvent.ChecksReady("a", (1..4).map { UiId("a$it", "button", "go") }, checks, "m", 1))
+            crew.add(JobEvent.Built(fixes[0].hash, fixes[0], "a", "build", "m1", 1)) // row 6, for the issue
+            crew.add(proved(fixes[0]))
+            time.pass(1_000)
+            crew.add(JobEvent.Done(fixes[0].hash))
+            crew.add(JobEvent.Edited(edit.hash, edit, "a", "edit 7")) // before the sync looks again
+            time.pass(1_000)
+            job.cancel()
+        }
+        assertEquals(6, repo.written.size)
+        val c = repo.commits.getValue(repo.branches.getValue(branch3))
+        assertEquals(repo.head, c.parent)
+        assertEquals("the version that passed, not the edit", repoFiles(crew.view, crew.view.history().first { it.n == 6 }, "OnePlus 10T"), c.files)
+    }
+
+    @Test(timeout = 20_000) fun aTokenGitHubNoLongerKnowsWhenItListsTheIssuesStopsTheLoop() {
+        val crew = Crew(five(repo.root))
+        repo.fail = { if (it == "issues") GitHubError.Unauthorized() else null }
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(60_000)
+            assertTrue("run returned", job.isCompleted)
+        }
+    }
+
+    @Test(timeout = 20_000) fun aForbiddenIssueListShowsItsNoteAtOnceAndNotAfterTheTokenMayReadIssues() {
+        val crew = Crew(five(repo.root))
+        runBlocking {
+            runFor(crew, 2 * 60_000) // every row is on GitHub
+            repo.fail = { if (it == "issues") GitHubError.Failed(403, "Resource not accessible by personal access token") else null }
+            val s = sync(crew)
+            val job = launch { s.run() } // a new start with nothing to send: nothing wakes the sync before the next poll
+            time.pass(1_000)
+            assertEquals(REFUSED, s.notes.value[J])
+            repo.fail = { null } // the person gives the token the permission
+            time.pass(2 * 60_000)
+            assertEquals(null, s.notes.value[J])
+            job.cancel()
+        }
+    }
+
+    @Test(timeout = 20_000) fun aNewSignInTakesTheIssueNoteAwayWhileTheJobRuns() {
+        val crew = Crew(five(repo.root))
+        repo.fail = { if (it == "issues") GitHubError.Failed(403, "Resource not accessible by personal access token") else null }
+        var api: GitHubApi = Hub(mapOf(FULL to repo))
+        val s = sync(crew, { api })
+        runBlocking {
+            val job = launch { s.run() }
+            time.pass(1_000)
+            assertEquals(REFUSED, s.notes.value[J])
+            crew.add(JobEvent.Pinned("make it count down", sha256("make it count down"))) // the job runs, so its issues are not listed
+            repo.fail = { null }
+            api = Hub(mapOf(FULL to repo)) // signed in again, with the Issues permission
+            time.pass(60_000)
+            assertEquals(null, s.notes.value[J])
+            job.cancel()
+        }
     }
 }

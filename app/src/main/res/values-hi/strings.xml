@@ -411,7 +411,7 @@
     <string name="github_code_later">कोड से साइन इन अभी तैयार नहीं है। इसकी जगह टोकन पेस्ट करें।</string>
     <string name="github_signed_in">%1$s के रूप में साइन इन</string>
     <string name="github_kept">टोकन सिर्फ़ इसी फ़ोन पर एन्क्रिप्ट होकर रखा है।</string>
-    <string name="github_scope">चुनी हुई रिपॉज़िटरी तक सीमित टोकन ज़्यादा सीमित, यानी बेहतर चुनाव है। उसे Contents, Commit statuses और Pages की अनुमति चाहिए।</string>
+    <string name="github_scope">चुनी हुई रिपॉज़िटरी तक सीमित टोकन ज़्यादा सीमित, यानी बेहतर चुनाव है। उसे Contents, Commit statuses, Issues, Pull requests और Pages की अनुमति चाहिए।</string>
     <string name="github_revoke">आप GitHub पर भी टोकन रद्द कर सकते हैं।</string>
     <string name="github_sign_out">साइन आउट</string>
     <string name="github_code_about">यह कोड GitHub पर लिखें, फिर Toli को मंज़ूरी दें।</string>

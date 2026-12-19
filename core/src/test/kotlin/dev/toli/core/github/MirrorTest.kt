@@ -274,6 +274,13 @@ class MirrorTest {
         assertEquals(Pull.Record(4, sha('4')), pullAction(view, info(sha('4')), listOf(sha('3'), sha('2'), sha('1'), sha('0')), files))
     }
 
+    @Test fun `rows made for an issue are left out of the position pick as they are left out of the push (G23)`() {
+        // Rows 3 and 4 answer an issue and stay off main; row 5 restores row 3's version on a phone, and its Pushed was lost.
+        val view = rows(listOf(apps[0], apps[1], apps[2], apps[3], apps[2]), JobEvent.Pushed(1, apps[0].hash, sha('1')), JobEvent.Pushed(2, apps[1].hash, sha('2')), JobEvent.Done(apps[2].hash))
+        val files = repoFiles(view, rowOf(view, 5), phone)
+        assertEquals(Pull.Record(5, sha('p')), pullAction(view, info(sha('p')), listOf(sha('2'), sha('1'), sha('0')), files, skip = setOf(3, 4)))
+    }
+
     @Test fun `a row taken from an older repository is pushed to a new one`() {
         val e = app("laptop")
         val view = five(JobEvent.Edited(e.hash, e, "a", "From GitHub", sha('9')), JobEvent.Unlinked("a"), JobEvent.Linked("o/new", "a", sha('8')))

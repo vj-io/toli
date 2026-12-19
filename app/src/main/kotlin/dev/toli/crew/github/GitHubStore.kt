@@ -26,5 +26,10 @@ class GitHubStore(context: Context) {
 
     fun clear() { prefs.edit().clear().commit() }
 
+    /** The issues Toli took (GitHubSync's record, no secret). Their own file, so signing out keeps them: an answered issue is not taken again. */
+    private val issues = context.applicationContext.getSharedPreferences("toli_github_issues", Context.MODE_PRIVATE)
+    fun issues(): String = issues.getString("taken", "").orEmpty()
+    fun saveIssues(text: String) { issues.edit().putString("taken", text).commit() }
+
     override fun toString() = "GitHubStore"
 }
