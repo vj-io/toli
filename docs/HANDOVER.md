@@ -20,7 +20,11 @@ Proven on the two test phones (OnePlus 10T, Galaxy A17):
 - A phone that changed a finished job while alone keeps that change when it pairs again (fix merged 19 Dec; a theme change survived).
 - Showcase: a kirana udhaar book (customers, credit, payments, balances, total owed, search, saved) proved 5 of 5 in 7 min 51 s. See `briefs/showcase/results.md` in the project folder.
 
+- Share to Toli (text): text shared from another app lands in the request field with "Shared text added. Read it, then tap Build it."; nothing starts by itself (OnePlus, 19 Dec, shared by an adb intent rather than from WhatsApp itself).
+
 Built and tested on the computer only (gate green), not yet on a phone:
+- Check review: when a check fails the same way on every fix, the Lead's model judges whether the check or the app is wrong; a wrong check is repaired or taken out, shown on the card as "Toli fixed N wrong check(s)", and the same version is proved again. Once per check per job. Made after the tuition register stopped on two checks that used a student they never added. This added a log event, so pairing protocol is 4.
+- Share to Toli (one image): goes through the camera photo path.
 - `toli.share(text)`: built apps can open the share sheet (owner allows first; one sheet at a time, three a minute; test runs only record it).
 - The "Phone load" tile on a finished job (where the model ran, job time, heat, battery, Toli's peak memory, last on-phone model speed).
 - The memory figure on the card is labelled "Toli memory": it is the whole Toli process, model included, not the built app. Android gives no public way to measure the app's own WebView process.
@@ -31,7 +35,7 @@ Built and tested on the computer only (gate green), not yet on a phone:
 - JDK 17, Android SDK platform 36. `local.properties` with `sdk.dir=...` (git-ignored).
 - The gate the team runs before every merge commit:
   `./gradlew :core:test --rerun :app:testDebugUnitTest --rerun :app:assembleDebug :app:compileDebugAndroidTestKotlin`
-  Last green on `main` 6f4117a: core 495 tests, app 246 tests, 0 failed. Merge with `git merge --no-commit --no-ff <branch>`, run the gate, then commit.
+  Last green on `main` de94f7b: core 510 tests, app 249 tests, 0 failed. Merge with `git merge --no-commit --no-ff <branch>`, run the gate, then commit.
 - Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk` on every phone of a crew. All phones of a crew need the same build (pairing protocol 4 since check reviews joined the log on 19 Dec).
 - On-phone tests: `./gradlew :app:connectedDebugAndroidTest`.
 - Cloud model during development: an OpenAI-compatible endpoint on the laptop (the team used a local proxy on port 8791). The $50 contest credits were not spent; do not spend them on development.
@@ -48,7 +52,7 @@ From `CLAUDE.md` and team decisions:
 
 ## Open problems, most important first
 
-1. Weak checks from a small model: in the khata run the search check had one customer (does not prove filtering) and the "saved" check re-added the customer after the reload. Checks are the product's promise; a review pass on checks (by the Lead's model, or rules for search and reload) would help most.
+1. Weak checks from a small model: in the khata run the search check had one customer (does not prove filtering) and the "saved" check re-added the customer after the reload. Checks are the product's promise. The check review (above) repairs checks only once they block the crew; checks that pass but prove too little (one row for a search, re-adding data after a reload) are still not caught. A rule for search and reload checks in the checks writer's prompt is the next step, but it changes the benchmarked prompt.
 2. Speed: in the khata run the phone model took 375 s of 471 s writing checks. A faster path (the Lead writes checks when the phone model is slow, as a setting) trades independence for speed; decide on purpose.
 3. A phone stopped for more than 15 minutes does not rejoin its crew; pair again.
 4. Rejoin fix limits (see `fix-solo-tail` merge): work is still lost if both phones changed the job while apart, and only a line's writer and proof tester are checked.
