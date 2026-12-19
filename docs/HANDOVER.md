@@ -10,7 +10,7 @@ Written 19 December 2026 for the teammate who continues the build. Read `README.
 
 ## State of `main` (local, 19 Dec)
 
-`main` holds everything below. It was last pushed to `github.com/vj-io/toli` at v0.2.0 (18 Dec); nothing after that is pushed. Ask the team lead before any push, tag or release.
+`main` holds everything below. It was pushed to `github.com/vj-io/toli` and released as v0.3.0 on 19 Dec 2026 (lead approved). Ask the team lead before any later push, tag or release.
 
 Proven on the two test phones (OnePlus 10T, Galaxy A17):
 - Two phones pair with four digits and share jobs; a job is written, built and tested across both; a failed check starts a fix race between the phones.

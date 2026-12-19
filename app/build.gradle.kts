@@ -17,8 +17,8 @@ android {
         applicationId = "dev.toli.crew"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
         // The client id of Toli's GitHub OAuth app is public. Without it, "Sign in with GitHub" is hidden and only "Paste a token" shows.
