@@ -67,7 +67,6 @@ private fun opened(n: Int) = "Toli opened #$n with this change, tested on the ph
 private const val ISSUES_REFUSED = "GitHub does not let this token read or answer the repository's issues. To have issues labelled toli answered, sign in again with the Issues and Pull requests permissions."
 private const val ISSUE_GONE = "GitHub cannot find the issue Toli was answering: it was deleted or moved to another repository. Toli goes on with the next issue."
 private const val GAVE_UP = "GitHub refused Toli's answer to an issue three times, so Toli gave up on that issue and goes on with the next one."
-private const val ISSUE_WAITS = "An issue's pull request waits: the version Toli changed for it is not on GitHub's main yet. Merge Toli's earlier pull request first."
 private const val BRANCH_TAKEN = "A branch for an issue already exists on GitHub with other changes, so Toli opened no pull request for that issue and goes on with the next one."
 private const val K = "j2"
 private const val OTHER = "octo/timer"
@@ -2172,12 +2171,12 @@ class GitHubSyncTest {
         assertEquals(1, repo.pulls.size)
     }
 
-    @Test(timeout = 20_000) fun anIssueWhoseRunStartedFromAnotherIssuesUnmergedVersionWaitsWithANoteUntilThatMerge() {
+    /** Ruling G40: a start row that is only on another issue's branch is walked back to the newest row on GitHub. */
+    @Test(timeout = 20_000) fun anIssueWhoseRunStartedFromAnotherIssuesUnmergedVersionIsBranchedFromTheNewestRowOnGitHub() {
         val crew = Crew(five(repo.root))
         val reset = issue(4, title = "Add a Reset button", body = "Back to zero.")
         repo.issues += listOf(issue(3), reset)
         val s = sync(crew)
-        lateinit var merge: String
         runBlocking {
             val job = launch { s.run() }
             time.pass(1_000)
@@ -2186,16 +2185,40 @@ class GitHubSyncTest {
             assertEquals(listOf(J to requestOf(issue(3)), J to requestOf(reset)), crew.changes)
             answers(crew, listOf(fixes[1])) // row 7, made from row 6, which is only on issue 3's branch
             time.pass(61_000)
-            assertEquals(null, repo.branches["toli/issue-4"])
-            assertEquals(ISSUE_WAITS, s.notes.value[J])
-            merge = repo.merge(branch3)
+            job.cancel()
+        }
+        val br = repo.commits.getValue(repo.branches.getValue("toli/issue-4"))
+        assertEquals("row 5's commit, not waiting for issue 3's merge", repo.written[4], br.parent)
+        assertEquals(repoFiles(crew.view, crew.view.history().first { it.n == 7 }, "OnePlus 10T"), br.files)
+        assertEquals(2, repo.pulls.size)
+        assertEquals(null, s.notes.value[J])
+    }
+
+    @Test(timeout = 20_000) fun theIssueAfterOneGivenUpIsBranchedFromTheNewestRowOnGitHubAndAnswered() {
+        val crew = Crew(five(repo.root))
+        val reset = issue(4, title = "Add a Reset button", body = "Back to zero.")
+        repo.issues += listOf(issue(3), reset)
+        repo.fail = { if (it == "pull" && repo.pulls.isEmpty()) GitHubError.Invalid("Validation Failed No commits between main and toli/issue-3") else null }
+        val s = sync(crew)
+        runBlocking {
+            val job = launch { s.run() }
+            time.pass(1_000)
+            answers(crew, listOf(fixes[0])) // row 6: issue 3 is given up after three refusals, so row 6 has no commit
+            time.pass(100_000)
+            assertEquals(GAVE_UP, s.notes.value[J])
+            repo.fail = { null }
+            time.pass(61_000) // issue 4 is taken
+            assertEquals(listOf(J to requestOf(issue(3)), J to requestOf(reset)), crew.changes)
+            answers(crew, listOf(fixes[1])) // row 7, started from row 6
             time.pass(61_000)
             job.cancel()
         }
-        assertEquals(merge, crew.view.commits[6])
-        assertEquals("on the merge, which holds row 6", merge, repo.commits.getValue(repo.branches.getValue("toli/issue-4")).parent)
-        assertEquals(2, repo.pulls.size)
-        assertEquals(null, s.notes.value[J])
+        assertEquals(setOf(1, 2, 3, 4, 5), crew.view.commits.keys)
+        val br = repo.commits.getValue(repo.branches.getValue("toli/issue-4"))
+        assertEquals("row 5's commit, the newest earlier row on GitHub", repo.written[4], br.parent)
+        assertEquals(repoFiles(crew.view, crew.view.history().first { it.n == 7 }, "OnePlus 10T"), br.files)
+        assertEquals("toli/issue-4", repo.pulls.single().head)
+        assertEquals(opened(repo.pulls.single().number), repo.comments.last { it.first == 4 }.second)
     }
 
     @Test(timeout = 20_000) fun aFailingPullRequestWaitsTheJobsBackOffWhileAnotherJobKeepsLogging() {

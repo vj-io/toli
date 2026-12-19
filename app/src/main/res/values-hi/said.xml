@@ -403,8 +403,8 @@
         <item>Toli जिस issue का जवाब दे रहा था, वह GitHub को नहीं मिल रहा: उसे हटा दिया गया या किसी और रिपॉज़िटरी में ले जाया गया। Toli अगले issue पर काम करेगा।</item>
         <item>GitHub refused Toli\'s answer to an issue three times, so Toli gave up on that issue and goes on with the next one.</item>
         <item>GitHub ने एक issue पर Toli का जवाब तीन बार नहीं माना, इसलिए Toli ने वह issue छोड़ दिया और अगले पर काम करेगा।</item>
-        <item>An issue\'s pull request waits: the version Toli changed for it is not on GitHub\'s main yet. Merge Toli\'s earlier pull request first.</item>
-        <item>एक issue का pull request रुका है: Toli ने जिस वर्शन को उसके लिए बदला, वह अभी GitHub के main पर नहीं है। पहले Toli का पिछला pull request मर्ज करें।</item>
+        <item>An issue\'s pull request waits: no version of the app from before its change is on GitHub yet.</item>
+        <item>एक issue का pull request रुका है: उसके बदलाव से पहले का ऐप का कोई भी वर्शन अभी GitHub पर नहीं है।</item>
         <item>A branch for an issue already exists on GitHub with other changes, so Toli opened no pull request for that issue and goes on with the next one.</item>
         <item>किसी issue की branch GitHub पर पहले से है और उसमें दूसरे बदलाव हैं, इसलिए Toli ने उस issue के लिए pull request नहीं खोला और अगले issue पर काम करेगा।</item>
 

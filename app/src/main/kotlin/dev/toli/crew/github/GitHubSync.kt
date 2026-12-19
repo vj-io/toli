@@ -67,7 +67,7 @@ private const val REPLACED = "A newer request on the phones replaced this change
 private const val ISSUES_REFUSED = "GitHub does not let this token read or answer the repository's issues. To have issues labelled toli answered, sign in again with the Issues and Pull requests permissions."
 private const val ISSUE_GONE = "GitHub cannot find the issue Toli was answering: it was deleted or moved to another repository. Toli goes on with the next issue."
 private const val GAVE_UP = "GitHub refused Toli's answer to an issue three times, so Toli gave up on that issue and goes on with the next one."
-private const val ISSUE_WAITS = "An issue's pull request waits: the version Toli changed for it is not on GitHub's main yet. Merge Toli's earlier pull request first."
+private const val ISSUE_WAITS = "An issue's pull request waits: no version of the app from before its change is on GitHub yet."
 private const val BRANCH_TAKEN = "A branch for an issue already exists on GitHub with other changes, so Toli opened no pull request for that issue and goes on with the next one."
 /** A 422 GitHub gives an issue call this often ends the issue; it may pass by itself, a refusal to open a pull request with no changes never does. */
 private const val ISSUE_TRIES = 3
@@ -532,8 +532,8 @@ class GitHubSync(
             val row = view.history().last { it.version == done.version }
             val phone = phone(view, row)
             val files = repoFiles(view, row, phone)
-            // Held while the row the run started from is only on another issue's branch: its pull request is not merged yet.
-            val parent = view.commits[rows(view, pin)] ?: return tell(job, ISSUE_WAITS)
+            // A start row that is only on another issue's branch, or on none, walks back to the newest earlier row on GitHub (Ruling G40).
+            val parent = (rows(view, pin) downTo 1).firstNotNullOfOrNull { view.commits[it] } ?: return tell(job, ISSUE_WAITS)
             if (issueNote[job] == ISSUE_WAITS) tell(job, null)
             val made = try { api.head(view.repo, name)?.sha } catch (e: GitHubError.NotFound) { null }
             if (gone()) return
