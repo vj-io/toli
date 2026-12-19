@@ -63,14 +63,26 @@ private val TRUSTED = setOf("OWNER", "MEMBER", "COLLABORATOR")
 /** What Toli says on an issue. Read on GitHub, so English only. */
 private const val STARTED = "Toli is working on this: the crew changes the app and tests it on the phones."
 private const val REPLACED = "A newer request on the phones replaced this change before it passed its checks, so there is no pull request."
+/** Why a job's issues are not answered, shown on the phone. Only the issues of the token or repository wait; commits go on. */
+private const val ISSUES_REFUSED = "GitHub does not let this token read or answer the repository's issues. To have issues labelled toli answered, sign in again with the Issues and Pull requests permissions."
+private const val ISSUE_GONE = "GitHub cannot find the issue Toli was answering: it was deleted or moved to another repository. Toli goes on with the next issue."
+private const val GAVE_UP = "GitHub refused Toli's answer to an issue three times, so Toli gave up on that issue and goes on with the next one."
+private const val ISSUE_WAITS = "An issue's pull request waits: the version Toli changed for it is not on GitHub's main yet. Merge Toli's earlier pull request first."
+private const val BRANCH_TAKEN = "A branch for an issue already exists on GitHub with other changes, so Toli opened no pull request for that issue and goes on with the next one."
+/** A 422 GitHub gives an issue call this often ends the issue; it may pass by itself, a refusal to open a pull request with no changes never does. */
+private const val ISSUE_TRIES = 3
 private val WHEN = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC)
 
 /**
- * An issue taken into a job, with the repository and first commit it came from. [at] is the job's log size when its request was sent and
- * [request] that request's hash; [branch] and [pull] are kept as soon as GitHub made them, so a try after a failure goes on from there.
+ * An issue taken into a job, with the repository and first commit it came from. [at] is the job's log size when its request [text] was sent
+ * and [request] its hash; [branch] and [pull] are kept as soon as GitHub made them, so a try after a failure goes on from there. [stop] is
+ * the log index of the Stopped whose reason is on the issue, [tries] the 422s GitHub gave.
  */
 @Serializable
-private class Taken(val job: String, val link: String, val issue: Int, val at: Int, val request: Hash, var branch: String = "", var pull: Int = 0, var done: Boolean = false)
+private class Taken(
+    val job: String, val link: String, val issue: Int, val at: Int, val request: Hash, val text: String,
+    var branch: String = "", var pull: Int = 0, var done: Boolean = false, var stop: Int = -1, var tries: Int = 0,
+)
 
 /** The note for a refusal that will not pass by itself: a repository GitHub cannot find, or a token without a permission. */
 private fun noteOf(e: Exception) = when {
@@ -253,7 +265,7 @@ class GitHubSync(
     private val sent = HashSet<Taken>()
     /** When each job's issues were last listed. */
     private val listed = HashMap<String, Long>()
-    /** Why a job's issues are not answered (a token without the Issues or Pull requests permission, a repository gone); shown while no other note is, until the issues are read again. */
+    /** Why a job's issues are not answered; shown while no other note is. [ISSUES_REFUSED] stays until a new sign-in or link, the others until the issues are read again. */
     private val issueNote = HashMap<String, String>()
 
     /** Runs until GitHub refuses the token. A job that fails waits on its own, so it never holds up another. */
@@ -275,7 +287,7 @@ class GitHubSync(
                         val main = mirror(api, job.id)
                         statuses(api, job.id)
                         retry.remove(job.id)
-                        if (main != null) issues(api, job.id, main)
+                        if (main != null) issues(api, job.id)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: GitHubError.Unauthorized) {
@@ -310,6 +322,7 @@ class GitHubSync(
     private fun known(view: JobView) = view.commits.values.toSet() + view.base
     private fun say(job: String, text: String?) = _notes.update { m -> (text ?: issueNote[job]).let { if (it == null) m - job else m + (job to it) } }
     private fun link(view: JobView) = "${view.repo} ${view.base}"
+    private fun tell(job: String, note: String?) { if (note == null) issueNote.remove(job) else issueNote[job] = note; say(job, refused[job]) }
 
     /** Returns main's head once every row Toli sends is on it and in the log; null while something is still on its way. */
     private suspend fun mirror(api: GitHubApi, job: String): String? {
@@ -424,12 +437,27 @@ class GitHubSync(
 
     /**
      * Where an issue's request is in the log, and where its run ended: at a Done, a Stopped or another request; null while it runs.
-     * The same request sent again by a later start of the app is the same run. Null while the request is not in the log.
+     * The same request sent again by a later start of the app is the same run, and so is a Try again after a Stopped, unless a Done or
+     * another request came first. Null while the request is not in the log.
      */
     private fun runOf(view: JobView, t: Taken): Pair<Int, Int?>? {
         val log = view.log
         val pin = (t.at until log.size).firstOrNull { (log[it].event as? JobEvent.Pinned)?.hash == t.request } ?: return null
-        return pin to (pin + 1 until log.size).firstOrNull { i -> log[i].event.let { it is JobEvent.Done || it is JobEvent.Stopped || it is JobEvent.Pinned && it.hash != t.request } }
+        var i = pin + 1
+        while (i < log.size) {
+            when (val e = log[i].event) {
+                is JobEvent.Done -> return pin to i
+                is JobEvent.Pinned -> if (e.hash != t.request) return pin to i
+                is JobEvent.Stopped -> {
+                    val next = (i + 1 until log.size).firstOrNull { log[it].event.let { n -> n is JobEvent.Done || n is JobEvent.Pinned } }
+                    if (next == null || (log[next].event as? JobEvent.Pinned)?.hash != t.request) return pin to i
+                    i = next
+                }
+                else -> {}
+            }
+            i++
+        }
+        return pin to null
     }
 
     /** The rows made for this job's issues in its current repository, from each request to the end of its run (or on, while it runs). They reach main only through the pull request. */
@@ -438,72 +466,111 @@ class GitHubSync(
         (rows(view, pin) + 1)..rows(view, end?.plus(1) ?: view.log.size)
     }
 
-    /** The issues of a job fail on their own: a token without their permissions shows its note and holds up no commit. */
-    private suspend fun issues(api: GitHubApi, job: String, main: String) {
+    /**
+     * The issues of a job fail on their own: a token without their permissions shows its note and holds up no commit; GitHub not finding
+     * the issue, or refusing an answer [ISSUE_TRIES] times, ends it with a note. Anything else waits the job's back-off.
+     */
+    private suspend fun issues(api: GitHubApi, job: String) {
+        if (issueNote[job] == ISSUES_REFUSED) return // asked again after a new sign-in or link
         try {
-            answer(api, job, main)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: GitHubError.Unauthorized) {
-            throw e
-        } catch (e: Exception) {
-            noteOf(e)?.let { issueNote[job] = it; say(job, it) }
+            answer(api, job)
+        } catch (e: GitHubError) {
+            if (e is GitHubError.Failed && e.status == 403) return tell(job, ISSUES_REFUSED)
+            if (e is GitHubError.Unauthorized) throw e
+            val view = mine(state.value).firstOrNull { it.id == job } ?: throw e
+            val t = taken.firstOrNull { it.job == job && it.link == link(view) && !it.done } ?: throw e
+            when {
+                lost(e) -> end(t, ISSUE_GONE)
+                e is GitHubError.Invalid && ++t.tries >= ISSUE_TRIES -> end(t, GAVE_UP)
+                else -> { keep(); throw e }
+            }
         }
+    }
+
+    /** GitHub cannot find the issue: deleted (404, 410), or moved to another repository (301). */
+    private fun lost(e: GitHubError) = e is GitHubError.NotFound || e is GitHubError.Failed && e.status in setOf(301, 410)
+
+    private fun end(t: Taken, note: String?) {
+        t.done = true
+        keep()
+        if (note != null) tell(t.job, note)
     }
 
     /**
      * Takes an open issue labelled toli, opened by the owner, a member or a collaborator, into a finished job as a change request, one at a
-     * time, and answers it: a pull request of the version its run ended with, on [main] (main's head, which the log knows), or a comment
-     * saying why there is none. Unlinked or linked anew while GitHub answers: nothing more is sent.
+     * time, and answers it: a pull request of the version its run ended with, on the commit its run started from (Ruling G38), or a
+     * comment saying why there is none. Unlinked or linked anew while GitHub answers: nothing more is sent.
      */
-    private suspend fun answer(api: GitHubApi, job: String, main: String) {
+    private suspend fun answer(api: GitHubApi, job: String) {
         val view = mine(state.value).firstOrNull { it.id == job } ?: return
         val link = link(view)
         fun gone() = mine(state.value).none { it.id == job && link(it) == link }
         val t = taken.firstOrNull { it.job == job && it.link == link && !it.done } ?: return take(api, view, link, ::gone)
         val (pin, end) = runOf(view, t) ?: run {
-            if (t !in sent) taken -= t // lost with an earlier start of the app: taken again (a later start finds the same)
+            // Lost with an earlier start of the app, or not yet in this phone's copy of the log: sent again once by each start, never taken again.
+            if (t !in sent && view.done != null) { sent += t; change(job, t.text) }
             return
         }
         val last = end?.let { view.log[it] } ?: return // the crew is working on it
         val done = last.event as? JobEvent.Done
         if (done == null) {
             val why = (last.event as? JobEvent.Stopped)?.why
-            api.comment(view.repo, t.issue, if (why == null) REPLACED else "The crew stopped before the change passed its checks, so there is no pull request. Why: $why")
-            t.done = true
-            keep()
+            if (why == null) {
+                api.comment(view.repo, t.issue, REPLACED)
+                return end(t, null)
+            }
+            if (t.stop != end) {
+                api.comment(view.repo, t.issue, "The crew stopped before the change passed its checks, so there is no pull request. Why: $why")
+                t.stop = end
+                keep()
+            }
+            // A Try again of this request goes on with the issue (runOf); a Done or another request after the Stopped ends it.
+            if (view.log.drop(end + 1).any { it.event is JobEvent.Done || it.event is JobEvent.Pinned }) end(t, null)
             return
         }
         val name = "toli/issue-${t.issue}"
         if (t.branch.isEmpty()) {
             val row = view.history().last { it.version == done.version }
             val phone = phone(view, row)
-            // A branch made by a try whose answer was lost is the one to use.
+            val files = repoFiles(view, row, phone)
+            // Held while the row the run started from is only on another issue's branch: its pull request is not merged yet.
+            val parent = view.commits[rows(view, pin)] ?: return tell(job, ISSUE_WAITS)
+            if (issueNote[job] == ISSUE_WAITS) tell(job, null)
             val made = try { api.head(view.repo, name)?.sha } catch (e: GitHubError.NotFound) { null }
             if (gone()) return
-            t.branch = made ?: api.write(view.repo, name, main, repoFiles(view, row, phone), commitMessage(row, phone), newBranch = true)
+            if (made != null) {
+                // A branch made by a try whose answer was lost is the one to use; one with other changes is not Toli's to open.
+                val c = api.commit(view.repo, made)
+                val same = c.parents == listOf(parent) && try { api.files(view.repo, c.tree) == files } catch (e: GitHubError.Unsupported) { false }
+                if (gone()) return
+                if (!same) return end(t, BRANCH_TAKEN)
+            }
+            t.branch = made ?: api.write(view.repo, name, parent, files, commitMessage(row, phone), newBranch = true)
             keep()
             if (gone()) return
         }
         if (t.pull == 0) {
             val proof = view.log.subList(pin, end).mapNotNull { (it.event as? JobEvent.Proved)?.proof }.last { it.version == done.version }
             val passed = proof.results.map { r -> view.checks.firstOrNull { it.id == r.checkId }?.title ?: r.checkId }
-            val body = listOf("Fixes #${t.issue}", "Tested on the phones: ${proved(proof)}, ${WHEN.format(Instant.ofEpochMilli(last.at))}.", passed.joinToString("\n") { "- $it" })
+            // The evidence card links to the status, so it is on the branch's commit before the pull request opens.
+            api.status(view.repo, t.branch, "success", proved(proof))
+            if (gone()) return
+            val body = listOf(
+                "Fixes #${t.issue}", "Tested on the phones: ${proved(proof)}, ${WHEN.format(Instant.ofEpochMilli(last.at))}.",
+                passed.joinToString("\n") { "- $it" }, "Commit status: https://github.com/${view.repo}/commit/${t.branch}",
+            )
             t.pull = try {
                 api.pull(view.repo, name, "Fixes #${t.issue}", body.joinToString("\n\n"))
             } catch (e: GitHubError.Invalid) {
                 // Opened by a try whose answer was lost: GitHub links it to the issue already.
                 if ("already exists" !in e.message.orEmpty()) throw e
-                t.done = true
-                keep()
-                return
+                return end(t, null)
             }
             keep()
             if (gone()) return
         }
         api.comment(view.repo, t.issue, "Toli opened #${t.pull} with this change, tested on the phones.")
-        t.done = true
-        keep()
+        end(t, null)
     }
 
     /** Only a finished job takes a request: a running one would be interrupted, a stopped one waits for the person. The list is read at most once a minute. */
@@ -515,11 +582,11 @@ class GitHubSync(
         val issue = open.filter { it.association in TRUSTED && taken.none { t -> t.link == link && t.issue == it.number } }.minByOrNull { it.number } ?: return
         fun finished() = !gone() && state.value.jobs[view.id]?.done != null
         if (!finished()) return
-        api.comment(view.repo, issue.number, STARTED)
+        try { api.comment(view.repo, issue.number, STARTED) } catch (e: GitHubError) { if (lost(e)) return else throw e } // gone before it was taken
         if (!finished()) return
         // The same words a person would type, cut as CrewEngine cuts a request, so its Pinned is found by its hash.
         val request = "#${issue.number} ${issue.title}\n\n${issue.body}".trim().take(MAX_REQUEST).trim()
-        taken += Taken(view.id, link, issue.number, state.value.jobs.getValue(view.id).log.size, sha256(request)).also { sent += it }
+        taken += Taken(view.id, link, issue.number, state.value.jobs.getValue(view.id).log.size, sha256(request), request).also { sent += it }
         keep()
         change(view.id, request)
     }

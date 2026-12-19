@@ -397,6 +397,16 @@
         <item>GitHub को यह रिपॉज़िटरी नहीं मिल रही। अगर वह हटा दी गई है, तो ऐप को GitHub से अलग करके फिर से जोड़ें।</item>
         <item>GitHub refused this token for the repository. It needs the Contents, Commit statuses, Issues, Pull requests and Pages permissions; sign in again with them.</item>
         <item>GitHub ने इस रिपॉज़िटरी के लिए यह टोकन नहीं माना। इसे Contents, Commit statuses, Issues, Pull requests और Pages की अनुमति चाहिए; उनके साथ फिर से साइन इन करें।</item>
+        <item>GitHub does not let this token read or answer the repository\'s issues. To have issues labelled toli answered, sign in again with the Issues and Pull requests permissions.</item>
+        <item>GitHub इस टोकन को रिपॉज़िटरी के issues पढ़ने या उनका जवाब देने नहीं देता। toli लेबल वाले issues का जवाब पाने के लिए Issues और Pull requests की अनुमति के साथ फिर से साइन इन करें।</item>
+        <item>GitHub cannot find the issue Toli was answering: it was deleted or moved to another repository. Toli goes on with the next issue.</item>
+        <item>Toli जिस issue का जवाब दे रहा था, वह GitHub को नहीं मिल रहा: उसे हटा दिया गया या किसी और रिपॉज़िटरी में ले जाया गया। Toli अगले issue पर काम करेगा।</item>
+        <item>GitHub refused Toli\'s answer to an issue three times, so Toli gave up on that issue and goes on with the next one.</item>
+        <item>GitHub ने एक issue पर Toli का जवाब तीन बार नहीं माना, इसलिए Toli ने वह issue छोड़ दिया और अगले पर काम करेगा।</item>
+        <item>An issue\'s pull request waits: the version Toli changed for it is not on GitHub\'s main yet. Merge Toli\'s earlier pull request first.</item>
+        <item>एक issue का pull request रुका है: Toli ने जिस वर्शन को उसके लिए बदला, वह अभी GitHub के main पर नहीं है। पहले Toli का पिछला pull request मर्ज करें।</item>
+        <item>A branch for an issue already exists on GitHub with other changes, so Toli opened no pull request for that issue and goes on with the next one.</item>
+        <item>किसी issue की branch GitHub पर पहले से है और उसमें दूसरे बदलाव हैं, इसलिए Toli ने उस issue के लिए pull request नहीं खोला और अगले issue पर काम करेगा।</item>
 
         <item>Tap Try again so the crew finishes your last request, then change the code.</item>
         <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर कोड बदलिए।</item>

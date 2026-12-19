@@ -52,7 +52,7 @@ class TranslatedTest {
         "Toli is working on this: the crew changes the app and tests it on the phones.", "Toli opened #◌ with this change, tested on the phones.",
         "The crew stopped before the change passed its checks, so there is no pull request. Why: ◌",
         "A newer request on the phones replaced this change before it passed its checks, so there is no pull request.",
-        "Fixes #◌", "Tested on the phones: ◌, ◌.",
+        "Fixes #◌", "Tested on the phones: ◌, ◌.", "Commit status: https://github.com/◌/commit/◌",
     )
 
     private fun sentences(): List<Pair<String, String>> = listOf(File("src/main/kotlin"), File(app, "kotlin")).flatMap { root ->
