@@ -239,8 +239,9 @@ class GitHubSync(
     /** Why a linked job is not mirrored, in English, by job. */
     val notes: StateFlow<Map<String, String>> = _notes.asStateFlow()
 
-    /** A head that gave no Record: not read again while it, and whether the job is over, stay the same. */
-    private class Held(val sha: String, val over: Boolean)
+    /** A head that gave no Record: not read again while it, whether the job is over, and its log stay the same. */
+    // The log size too: an edit's row can be appended and proved within one pass, leaving [over] as it was, yet that row is what turns the head into a Record.
+    private class Held(val sha: String, val over: Boolean, val log: Int)
 
     /** When a job that failed is tried again, and the back-off after that. */
     private class Retry(val at: Long, val next: Long)
@@ -331,16 +332,16 @@ class GitHubSync(
         var view = state.value.jobs[job] ?: return null
         val head = readHead(api, job, view.repo)
         if (head !in known(view)) {
-            held[job]?.let { if (it.sha == head && it.over == view.over) return null }
+            held[job]?.let { if (it.sha == head && it.over == view.over && it.log == view.log.size) return null }
             val pull = pull(api, view, head)
             // Unlinked, linked anew, or the job started or ended while GitHub answered: nothing of this head is taken.
             if (mine(state.value).none { it.id == job && it.repo == view.repo && it.base == view.base && it.over == view.over }) return null
             when (pull) {
                 is Pull.Record -> if (!acked(job, pull.n, view.history().first { it.n == pull.n }.version, pull.commit)) return null
                 // The crew tests it like any hand edit; a wish the Lead does not take is not sent again until the job changes.
-                is Pull.Edit -> { say(job, refused[job]); edit(job, pull.bundle, pull.note, pull.from); held[job] = Held(head, view.over); return null }
-                is Pull.Refuse -> { say(job, pull.reason); refusal[job] = Triple("${view.repo} ${view.base}", head, pull.reason); held[job] = Held(head, view.over); return null }
-                Pull.Nothing -> { held[job] = Held(head, view.over); return null } // the job runs; looked at again when it is over
+                is Pull.Edit -> { say(job, refused[job]); edit(job, pull.bundle, pull.note, pull.from); held[job] = Held(head, view.over, view.log.size); return null }
+                is Pull.Refuse -> { say(job, pull.reason); refusal[job] = Triple("${view.repo} ${view.base}", head, pull.reason); held[job] = Held(head, view.over, view.log.size); return null }
+                Pull.Nothing -> { held[job] = Held(head, view.over, view.log.size); return null } // the job runs; looked at again when it is over
             }
             view = state.value.jobs[job] ?: return null // with the Pushed just recorded, so that row is not sent again
         }

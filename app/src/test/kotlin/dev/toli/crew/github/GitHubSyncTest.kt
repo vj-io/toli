@@ -231,11 +231,14 @@ private class Crew(view: JobView, phones: List<PhoneState> = emptyList(), more: 
     val edits = ArrayList<Pair<String, String>>()
     /** The Lead takes no edit, as when the app moved on meanwhile. */
     var refuseEdits = false
+    /** The crew's whole run of an edit (tested, done) ends before the sync looks again, as on a phone whose pass was busy. */
+    var finishAtOnce = false
     /** Like CrewEngine.edit: the current version changes nothing, and only a finished app takes an edit. */
     fun edit(job: String, bundle: AppBundle, note: String, from: String) {
         edits += note to from
         val v = view(job)
         if (!refuseEdits && v.current != bundle.hash && v.changeable) add(JobEvent.Edited(bundle.hash, bundle, SELF, note.take(500), from), job)
+        if (!refuseEdits && finishAtOnce && v.current != bundle.hash && v.changeable) { add(proved(bundle), job); add(JobEvent.Done(bundle.hash), job) }
     }
 
     /** Every change request sent, as job to request. */
@@ -1003,6 +1006,28 @@ class GitHubSyncTest {
         val notes = Samples.all.values.flatMap { it.state.github.notes.values }
         assertTrue("the samples show a note", notes.isNotEmpty())
         assertEquals(emptyList<String>(), notes.filter { n -> translated(n, hindi).none { it in 'ऀ'..'ॿ' } })
+    }
+
+    @Test(timeout = 20_000) fun aLaptopEditWhoseRunEndsBeforeTheNextLookIsRecordedAndTheNextPhoneRowGoesOnTopOfIt() {
+        val crew = Crew(five(repo.root)).also { it.finishAtOnce = true }
+        lateinit var sha: String
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            sha = laptop(crew)
+            time.pass(60_000) // the edit is taken, tested and done within the one pass: the job is over before and after it
+            assertEquals(listOf("Change the label (from GitHub ${sha.take(7)})" to sha), crew.edits)
+            time.pass(60_000)
+            assertEquals("Pushed for row 6 with the laptop's commit", sha, crew.view.commits[6])
+            crew.add(JobEvent.Edited(apps[5].hash, apps[5], "a", "edit 7")) // a seventh row on a phone
+            crew.add(JobEvent.Done(apps[5].hash))
+            time.pass(60_000)
+            job.cancel()
+        }
+        assertEquals(sha, crew.view.commits[6])
+        assertEquals("row 7 is written on top of the laptop's commit", sha, repo.commits.getValue(repo.written[6]).parent)
+        assertEquals(repo.written[6], crew.view.commits[7])
+        assertEquals(6, repo.count("write"))
     }
 
     @Test(timeout = 20_000) fun aLaptopCommitWinsOverAPhoneRowNotSentYetWhichIsLeftOffGitHub() {
