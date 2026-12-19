@@ -484,12 +484,13 @@
     <string name="lead_low">%1$s की बैटरी कम है, इसलिए अब %2$s कोड लिखता है।</string>
 
     <!-- Built apps that ask to remind and vibrate -->
-    <string name="bridge_ask">“%1$s” आपको याद दिलाना और फ़ोन वाइब्रेट करना चाहता है। इजाज़त दें?</string>
-    <string name="bridge_about">यह इस फ़ोन पर रिमाइंडर लगा सकता है और फ़ोन वाइब्रेट कर सकता है, और कुछ नहीं। इसे कभी भी टोली में ऐप के कार्ड पर बदलें।</string>
+    <string name="bridge_ask">“%1$s” आपको याद दिलाना, फ़ोन वाइब्रेट करना और टेक्स्ट शेयर करना चाहता है। इजाज़त दें?</string>
+    <string name="bridge_about">यह इस फ़ोन पर रिमाइंडर लगा सकता है, फ़ोन वाइब्रेट कर सकता है और भेजने के लिए टेक्स्ट के साथ शेयर शीट खोल सकता है, और कुछ नहीं। टेक्स्ट कहाँ जाए, यह हमेशा आप चुनते हैं। इसे कभी भी टोली में ऐप के कार्ड पर बदलें।</string>
     <string name="bridge_allow">इजाज़त दें</string>
     <string name="bridge_channel">आपके ऐप्स के रिमाइंडर</string>
-    <string name="bridge_stop">रिमाइंडर और वाइब्रेशन बंद करें</string>
-    <string name="bridge_start">रिमाइंडर और वाइब्रेशन चालू करें</string>
+    <string name="bridge_share">इससे भेजें</string>
+    <string name="bridge_stop">रिमाइंडर, वाइब्रेशन और शेयर बंद करें</string>
+    <string name="bridge_start">रिमाइंडर, वाइब्रेशन और शेयर चालू करें</string>
 
     <!-- What the cloud costs: spent of the limit, a cheaper second model, and what one app cost -->
     <string name="spent_so_far">अब तक खर्च: $%2$s में से $%1$s, लगभग ₹%3$s।</string>

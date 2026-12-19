@@ -11,6 +11,6 @@ class ExportHtmlTest {
         val stub = html.indexOf("if (!window.toli) window.toli = ")
         assertTrue(html, stub >= 0)
         assertTrue("before the app's own scripts", stub < html.indexOf("<script src="))
-        for (call in listOf("vibrate", "remind", "cancelReminder")) assertTrue(call, "$call: () => Promise.resolve(false)" in html)
+        for (call in listOf("vibrate", "remind", "cancelReminder", "share")) assertTrue(call, "$call: () => Promise.resolve(false)" in html)
     }
 }

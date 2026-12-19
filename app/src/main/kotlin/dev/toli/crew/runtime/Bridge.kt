@@ -13,6 +13,8 @@ internal sealed interface Ask {
     data class Vibrate(val ms: Long) : Ask
     data class Remind(val id: String, val at: Long, val title: String, val text: String) : Ask
     data class Cancel(val id: String) : Ask
+    /** Opens the system share sheet with [text]. The owner picks where it goes there; Toli sends nothing itself. */
+    data class Share(val text: String) : Ask
 }
 
 /**
@@ -35,13 +37,21 @@ internal fun plainName(name: String) =
     name.replace(Regex("[\\p{Cc}\\p{Z}]"), " ").replace(Regex("[^\\p{L}\\p{M}\\p{N}\u200C\u200D '.,:!?&()-]"), "").trim()
 
 /**
- * The one door from a built app to the phone: vibrate, set a reminder, cancel one. Nothing else passes, and nothing before the owner allows it.
+ * Text an app shares, as the share sheet gets it: line breaks stay, every other control character and each mark that turns text around becomes a space.
+ * Letters of any script, their marks and the joiners Devanagari needs stay, and so do symbols like ₹ and emoji. Cut to [Bridge.SHARE] characters.
+ */
+internal fun plainText(text: String) =
+    text.replace("\r\n", "\n").replace(Regex("[\\p{Cc}&&[^\\n]]|[\u202A-\u202E\u2066-\u2069]"), " ").trim().take(Bridge.SHARE)
+
+/**
+ * The one door from a built app to the phone: vibrate, set a reminder, cancel one, open the share sheet. Nothing else passes, and nothing before the owner allows it.
  * Every limit is kept here, on Toli's side; the page's script only carries the calls. No Android in this file, so the limits are tested on a computer.
  *
  * [load] and [keep] hold the app's [Grant]. [question] asks the owner, false when it cannot now (another question is open), and hears yes, no,
  * or null when the question was closed without a button. Only a yes or a no is kept; a closed question counts as no until this bridge is gone,
  * which is when the app closes. A question that could not be shown is asked on the next call.
  * [phone] does what was allowed and says whether it could: on a test phone it only writes it down.
+ * A share sheet counts as open from the moment it opens until [back]: one at a time, and at most [SHARES] a minute.
  */
 internal class Bridge(
     private val load: () -> Grant,
@@ -51,6 +61,8 @@ internal class Bridge(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private var buzzed: Long? = null
+    private var sharing = false
+    private val shared = ArrayDeque<Long>()
     private var waiting: MutableList<Pair<Ask, (Boolean) -> Unit>>? = null
     private var unanswered = false
 
@@ -71,6 +83,9 @@ internal class Bridge(
         }
     }
 
+    /** The share sheet closed: the app is in front again. */
+    fun back() { sharing = false }
+
     private fun waited() = waiting.orEmpty().also { waiting = null }
 
     private fun use(ask: Ask): Boolean {
@@ -86,8 +101,13 @@ internal class Bridge(
                 Grant(grant.allowed, pending + (ask.id to Due(ask.at, ask.title, ask.text)), if (new) made + t else made)
             }
             is Ask.Cancel -> grant.copy(reminders = pending - ask.id)
+            is Ask.Share -> {
+                while (shared.firstOrNull()?.let { t - it >= MINUTE } == true) shared.removeFirst()
+                if (sharing || shared.size >= SHARES) return false else grant
+            }
         }
         if (!runCatching { phone(ask) }.getOrDefault(false)) return false
+        if (ask is Ask.Share) { sharing = true; shared += t }
         if (next != grant) keep(next)
         return true
     }
@@ -104,6 +124,9 @@ internal class Bridge(
         const val MESSAGE = 2048
         const val WAITING = 20
         const val YEAR = 365L * 24 * 3600 * 1000
+        const val SHARE = 1000
+        const val SHARES = 3
+        const val MINUTE = 60_000L
 
         /** What is set again after the phone restarts, which drops every alarm: the reminders still ahead, and only for an app that is allowed. */
         fun rearm(grant: Grant, now: Long) = grant.copy(reminders = if (grant.allowed == true) grant.reminders.filterValues { it.at > now } else emptyMap())
@@ -134,7 +157,7 @@ internal class Bridge(
         }
 
         /**
-         * Reads one message from the page: the number its answer goes back under, and the call, null when it is not one of the three or breaks a limit.
+         * Reads one message from the page: the number its answer goes back under, and the call, null when it is not one of the four or breaks a limit.
          * Null for a message that has no such number or is longer than [MESSAGE] characters. The page is untrusted, so every part is checked for its type.
          */
         fun read(message: String?): Pair<String, Ask?>? {
@@ -149,6 +172,7 @@ internal class Bridge(
                 "vibrate" -> number(0)?.takeIf { it >= 1 }?.let { Ask.Vibrate(minOf(it, BUZZ.toDouble()).toLong()) }
                 "remind" -> number(1)?.let { at -> id?.let { Ask.Remind(it, at.toLong(), text(2).orEmpty().take(TITLE), text(3).orEmpty().take(TEXT)) } }
                 "cancel" -> id?.let(Ask::Cancel)
+                "share" -> text(0)?.let(::plainText)?.takeIf { it.isNotEmpty() }?.let(Ask::Share)
                 else -> null
             }
         }

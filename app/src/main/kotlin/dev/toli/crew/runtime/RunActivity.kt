@@ -52,6 +52,7 @@ class RunActivity : ComponentActivity() {
     private lateinit var site: Site
     @Volatile private var sensors = false // read on the browser's own thread
     private var asking = false
+    private var bridge: Bridge? = null
     private var answered: ((Boolean) -> Unit)? = null
     private val phonePermission = registerForActivityResult(RequestMultiplePermissions()) { r -> answered?.invoke(r.isNotEmpty() && r.values.all { it }); answered = null }
 
@@ -74,9 +75,9 @@ class RunActivity : ComponentActivity() {
             }
         }
         WebViewCompat.addDocumentStartJavaScript(web, Sandbox.script(this, "sandbox.js"), ORIGINS)
-        // Reminders and vibration, once the owner allows them for this app. The bridge checks every call; the page reaches nothing else.
-        // Only while the app is in front: one left in the background cannot buzz or ask.
-        val bridge = Bridge({ PhoneBridge.grant(this, key) }, { PhoneBridge.keep(this, key, it) }, ::askOnce, { PhoneBridge.act(this, key, it) })
+        // Reminders, vibration and the share sheet, once the owner allows them for this app. The bridge checks every call; the page reaches nothing else.
+        // Only while the app is in front: one left in the background, or under an open share sheet, cannot buzz, share or ask.
+        val bridge = Bridge({ PhoneBridge.grant(this, key) }, { PhoneBridge.keep(this, key, it) }, ::askOnce, { PhoneBridge.act(this, key, it) }).also { bridge = it }
         WebViewCompat.addWebMessageListener(web, "toliBridge", own) { _, m, origin, main, reply ->
             val (n, ask) = Bridge.heard(main, origin.scheme, origin.host, origin.port, site.host) { runCatching { m.data }.getOrNull() } ?: return@addWebMessageListener
             bridge.call(ask.takeIf { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }) { reply.postMessage("$n $it") }
@@ -119,7 +120,7 @@ class RunActivity : ComponentActivity() {
     }
 
     override fun onPause() { super.onPause(); if (::web.isInitialized) web.onPause() }
-    override fun onResume() { super.onResume(); if (::web.isInitialized) web.onResume() }
+    override fun onResume() { super.onResume(); bridge?.back(); if (::web.isInitialized) web.onResume() } // back from a share sheet, if one was open
     override fun onDestroy() { super.onDestroy(); if (::web.isInitialized) { root.removeView(web); web.destroy() } }
 
     /** Asks the owner, every time. One question at a time, so an app cannot bury the owner in questions. */

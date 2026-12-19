@@ -89,6 +89,7 @@ class PromptsTest {
         assertContains(Prompts.BUILD, "toli.remind(id, whenMs, title, text)")
         assertContains(Prompts.BUILD, "toli.cancelReminder(id)")
         assertContains(Prompts.BUILD, "toli.vibrate(ms)")
+        assertContains(Prompts.BUILD, "toli.share(text)")
     }
 
     @Test fun `build prompt says toli css is loaded`() {
