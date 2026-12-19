@@ -103,6 +103,11 @@ fun traceOf(lines: List<String>, names: Map<NodeId, String> = emptyMap()): Trace
             is JobEvent.Unlinked -> step(ev.by, TraceRole.PERSON, "Unlinked from GitHub")
             is JobEvent.Pushed -> step(e.node, TraceRole.LEAD, "On GitHub: version ${ev.n}", ev.commit, version = ev.version)
             is JobEvent.Published -> step(e.node, TraceRole.LEAD, "Published", ev.url)
+            is JobEvent.CheckReviewed -> step(ev.by, TraceRole.LEAD, when {
+                !ev.checkWrong -> "Check ${ev.old.id} reviewed and left as it was"
+                ev.new == null -> "Check ${ev.old.id} reviewed: wrong, taken out"
+                else -> "Check ${ev.old.id} reviewed: wrong, put right"
+            }, ev.reason, ev.model)
         }
         v += e
     }

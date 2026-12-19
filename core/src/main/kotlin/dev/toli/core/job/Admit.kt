@@ -2,6 +2,7 @@ package dev.toli.core.job
 
 import dev.toli.core.Hash
 import dev.toli.core.ToliJson
+import dev.toli.core.agent.expects
 import dev.toli.core.sha256
 
 const val MAX_ROUNDS = 3
@@ -113,6 +114,16 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
             ev.note.length > 2_000 -> "the entry is too large"
             ev.checks.isEmpty() || ev.checks.size > MAX_CHECKS || ev.ui.size > MAX_UI || ev.checks.distinctBy { it.id }.size != ev.checks.size ||
                 ev.checks.any { c -> c.steps.size !in 1..40 || c.steps.any { it.target()?.substringBefore('#') !in (ev.ui.map { u -> u.id } + null) } } -> "the checks are not usable"
+            else -> null
+        }
+        is JobEvent.CheckReviewed -> when {
+            ev.old.id in reviewed -> "this check was judged already"
+            live.none { it == ev.old } -> "no such check"
+            ev.reason.length > 500 || ev.model.length > 200 -> "the entry is too large"
+            !ev.checkWrong -> unless(ev.new == null, "only a wrong check is changed")
+            ev.new == null -> unless(live.size > 1, LAST_CHECK)
+            ev.new.id != ev.old.id || ev.new.steps.size !in 1..40 || ev.new.steps.none { it.expects } ||
+                ev.new.steps.any { it.target()?.substringBefore('#') !in (ui.map { u -> u.id } + null) } -> "the checks are not usable"
             else -> null
         }
         is JobEvent.Stopped, is JobEvent.Styled -> null

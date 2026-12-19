@@ -1,5 +1,6 @@
 package dev.toli.core.agent
 
+import dev.toli.core.ToliJson
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
@@ -216,6 +217,47 @@ How to work: $strategy${houseRules(rules)}
 
     fun wholeFiles(names: List<String>) =
         "The FIND lines for ${names.joinToString(" and ")} do not appear exactly once in the file. Send the complete new text of ${names.joinToString(" and ")} now, each under its === line, with nothing left out, then === END."
+
+    // ---- 4. Review: the Lead's own model, once per check, when every fix failed that check the same way ----
+
+    val REVIEW = """
+You judge one test of a small phone app. The app was built from the user's request. A real phone ran the test on several versions of the app, each one a fix of the last, and every version failed it in exactly the same way. Either the test is wrong or the app is wrong.
+
+The test is wrong when:
+- it chooses, taps or reads data it never entered: every test starts on the empty, freshly opened app;
+- it expects a value or wording the request does not give, or a calculation that is wrong;
+- no app that does what the request asks could pass it.
+The app is wrong when the test is sound and the app does not do what the request asks.
+
+Reply with one JSON object and nothing else, in one of these forms:
+{"verdict":"app","reason":""}
+{"verdict":"check","reason":"","check":{"steps":[]}}
+{"verdict":"check","reason":"","drop":true}
+"check" holds the corrected steps. Use "drop" only when no correct test of these words of the request can be written.
+"reason" is one short sentence for the user, in the language of the request: what was wrong.
+
+Rules for corrected steps:
+1. They test the same words of the request, at least as strictly as before. Never take out an expectation to make the test pass: put the setup or the value right.
+2. They start on the empty app and first enter everything they choose, tap or read, like a careful user would.
+3. They use only the element ids listed, in the same step form as the test below. "#2" means the second row.
+4. They end with an expectation.
+""".trim()
+
+    fun review(requests: List<String>, ui: List<UiId>, check: Check, result: CheckResult): String = """
+The request:
+${asked(requests)}
+
+Elements of the app (data-testid, kind, purpose):
+${elements(ui)}
+
+The test: ${check.title}
+It tests these words of the request: "${check.why}"
+Steps:
+${check.steps.mapIndexed { i, s -> "${i + 1}. ${ToliJson.encodeToString(Step.serializer(), s)}  (${say(s)})" }.joinToString("\n")}
+
+What the phone measured on every version:
+Step ${(result.failedStep ?: check.steps.lastIndex) + 1} failed. Expected: ${result.expected ?: "the step to work"}. Measured: ${result.got ?: "it did not work"}.${result.page?.let { "\nWords on the page then: \"\"\"${it.take(400)}\"\"\"" }.orEmpty()}
+""".trim()
 
     const val CONTINUE = "You were cut off. Go on from exactly where you stopped. Do not repeat anything and do not add any comment."
 

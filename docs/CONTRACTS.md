@@ -29,4 +29,6 @@ The types in `core/src/main/kotlin/dev/toli/core` are the contract. This page sa
 
 `Pinned`, `ChecksReady`, `Planned`, `Built(round 0)`, `Proved`. When the proof fails: `RaceStarted(n)`, one `Built(round n, lane k)` per lane, `Proved` for each, `FixKept`. Up to three rounds, then `Stopped`. When a proof passes: `Done`.
 
+Before the crew stops because every fix failed a check the same way, the Lead's own model judges each such check once in the job: one `CheckReviewed` per check. A check judged wrong is replaced (same id) or taken out, the old proofs and rounds no longer count, and the same version is proved again with no new build. Otherwise `Stopped` follows as before.
+
 Each check that caught a bug is marked `source = "regression"` and runs again for every later version of the same app.

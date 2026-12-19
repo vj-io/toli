@@ -444,6 +444,15 @@
         <item>सुधार की दौड़ %1$s लेन %2$s ने जीती</item>
         <item>Check %1$s taken out</item>
         <item>जाँच %1$s हटाई गई</item>
+        <!-- The Lead's model judged a check that every fix failed the same way -->
+        <item>Check %1$s reviewed and left as it was</item>
+        <item>जाँच %1$s परखी गई और जैसी थी वैसी रखी गई</item>
+        <item>Check %1$s reviewed: wrong, taken out</item>
+        <item>जाँच %1$s परखी गई: ग़लत थी, हटाई गई</item>
+        <item>Check %1$s reviewed: wrong, put right</item>
+        <item>जाँच %1$s परखी गई: ग़लत थी, ठीक की गई</item>
+        <item>The review of the check gave no usable answer.</item>
+        <item>जाँच की परख से कोई काम का जवाब नहीं मिला।</item>
         <item>The Lead moved to another phone</item>
         <item>काम संभालने का ज़िम्मा दूसरे फ़ोन पर गया</item>
         <item>Finished with every check passed</item>

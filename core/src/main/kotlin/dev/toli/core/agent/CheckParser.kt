@@ -185,6 +185,29 @@ private fun JsonObject.text(vararg names: String): String? = field(*names).plain
 private fun JsonElement?.plain(): String? = (this as? JsonPrimitive)?.contentOrNull
 private fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
 
+/** The verdict of a review. [steps] are the corrected steps of a wrong check, null when it is to be taken out. */
+class ReadReview(val checkWrong: Boolean, val steps: List<Step>?, val reason: String)
+
+/**
+ * Never throws; null when the reply cannot be used. Corrected steps are read as strictly as a check written by hand: a step that names an element
+ * outside [ui], or cannot be read, makes the whole reply unusable rather than a weaker check.
+ */
+fun readReview(reply: String, ui: List<UiId>): ReadReview? {
+    val o = findJson(reply) as? JsonObject ?: return null
+    val reason = o.text("reason", "why").orEmpty().trim().take(500).ifEmpty { return null }
+    return when (o.text("verdict")?.trim()?.lowercase()) {
+        "app" -> ReadReview(false, null, reason)
+        "check" -> {
+            if (o.text("drop") == "true") return ReadReview(true, null, reason)
+            val check = o.field("check") as? JsonObject ?: return null
+            val read = readChecks(JsonObject(mapOf("checks" to JsonArray(listOf(check)))).toString(), ui)
+            if (read.dropped.isNotEmpty()) return null
+            ReadReview(true, read.checks.singleOrNull()?.steps ?: return null, reason)
+        }
+        else -> null
+    }
+}
+
 /** {"answers":[{"n":1,"calc":"...","value":...}]} as number to (calc, value). */
 internal fun readNumbered(reply: String): Map<Int, Pair<String?, String?>> {
     val root = findJson(reply)

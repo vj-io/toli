@@ -218,6 +218,35 @@ class JobLogTest {
         assertEquals(Next.Finish(v0.hash), nextStep(after.add(proof(v0, "c1" to true)), solo))
     }
 
+    @Test fun `a review changes one check once, keeps its id, never takes out the last one, and old proofs stop counting`() {
+        val ui = listOf(UiId("a", "button", ""), UiId("b", "text", ""))
+        val failing = start.add(pinned(), JobEvent.ChecksReady("a", ui, listOf(c1, c2), "m", 1), built(v0), proof(v0, "c1" to true, "c2" to false))
+        val c2now = failing.live.single { it.id == "c2" } // a failed check is marked as a regression
+        val right = c2now.copy(steps = listOf(Step.Tap("a"), Step.ExpectVisible("b")), source = "request")
+        fun review(v: JobView, old: Check = c2now, new: Check? = right, wrong: Boolean = true) = v.refuses(v.next(JobEvent.CheckReviewed(old, new, wrong, "it never tapped a", "a", "m")))
+        assertNull(review(failing))
+        val repaired = failing.add(JobEvent.CheckReviewed(c2now, right, true, "it never tapped a", "a", "m"))
+        assertEquals(right, repaired.live.single { it.id == "c2" })
+        assertNull(repaired.proofOf(v0.hash), "the proof of the old check does not cover the new one")
+        assertEquals(Next.Prove(v0.hash, "a", null), nextStep(repaired, crew(status("a"))), "the same version is tested again, without a start-up repair")
+        assertNotNull(review(repaired, right), "a check is judged once in a job")
+        assertNotNull(review(failing.add(JobEvent.CheckReviewed(c2now, null, false, "the app is wrong", "a", "m"))), "also when it was found sound")
+        assertNotNull(review(failing, c2), "the old check must be the live one")
+        assertNotNull(review(failing, new = right.copy(id = "c9")), "the same id")
+        assertNotNull(review(failing, new = right.copy(steps = listOf(Step.Tap("a"), Step.ExpectVisible("zzz")))), "only ids of the ui")
+        assertNotNull(review(failing, new = right.copy(steps = listOf(Step.Tap("a")))), "it still expects something")
+        assertNotNull(review(failing, wrong = false), "a sound check is not changed")
+        assertNull(review(failing, new = null), "a wrong check may go while another stays")
+        val alone = failing.add(JobEvent.Disputed("c1", "x", "a"))
+        assertEquals(LAST_CHECK, review(alone, new = null), "never the last check")
+        assertNotNull(review(failing.add(JobEvent.Stopped("x"))), "not after the end")
+    }
+
+    @Test fun `a phone that does not know an event type cannot read the entry`() {
+        // Why a new event type needs every phone of a crew on the same Toli: ignoreUnknownKeys covers fields, not types.
+        kotlin.test.assertFailsWith<kotlinx.serialization.SerializationException> { dev.toli.core.ToliJson.decodeFromString(JobEvent.serializer(), """{"t":"fromTheFuture"}""") }
+    }
+
     @Test fun `checks set on a stopped job reopen it and clear the spending`() {
         val stopped = ready.add(built(v0), JobEvent.Stopped("budget"))
         assertTrue(stopped.add(set(n1)).let { it.stopped == null && it.spent == Spent() && it.races.isEmpty() })
@@ -452,7 +481,12 @@ class JobLogTest {
             }
             return v
         }
-        val same = twoRounds { "It is hidden" }
+        val doubted = twoRounds { "It is hidden" }
+        val review = assertIs<Next.Review>(nextStep(doubted, solo), "first the Lead's model judges the check")
+        assertEquals(listOf("c2" to "It is hidden"), review.checks.map { (c, r) -> c.id to r.got })
+        assertIs<Next.Stop>(nextStep(doubted, solo, Limits(calls = 1)), "out of budget: no review")
+        assertIs<Next.Stop>(nextStep(doubted, crew(status("a", brain = null))), "no model: no review")
+        val same = doubted.add(JobEvent.CheckReviewed(review.checks[0].first, null, false, "the app is wrong", "a", "m"))
         val stop = assertIs<Next.Stop>(nextStep(same, solo))
         assertTrue("“two”" in stop.why && "Expected: “b” is visible. Measured: It is hidden." in stop.why, stop.why)
         assertIs<Next.StartRace>(nextStep(twoRounds { "It is hidden $it" }, solo), "the measured value changes")
@@ -468,7 +502,7 @@ class JobLogTest {
             worse = worse.add(assertIs<Next.Keep>(nextStep(worse, solo)).kept)
         }
         assertEquals(v0.hash, worse.current)
-        assertTrue("“two”" in assertIs<Next.Stop>(nextStep(worse, solo)).why)
+        assertEquals(listOf("c2"), assertIs<Next.Review>(nextStep(worse, solo)).checks.map { it.first.id })
         // The person takes the check out: the rest is tested again, and c1 never failed the same way twice.
         val disputed = same.add(JobEvent.Stopped(stop.why), JobEvent.Disputed("c2", "wrong", "a"))
         val retested = disputed.add(JobEvent.Proved(Proof(disputed.current!!, "a", "X", listOf(CheckResult("c1", false, 0, "“a” is visible", "It is hidden")), Metrics(1))))
