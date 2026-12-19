@@ -43,7 +43,7 @@ fun exportHtml(bundle: AppBundle): String {
     val head = """<meta charset="utf-8">""" +
         (if (Regex("""name\s*=\s*["']?viewport""", RegexOption.IGNORE_CASE).containsMatchIn(html)) "" else """<meta name="viewport" content="width=device-width, initial-scale=1">""") +
         """<meta http-equiv="Content-Security-Policy" content="${Sandbox.INLINE_CSP}">""" + map +
-        """<script>if (!window.toli) window.toli = { vibrate: () => Promise.resolve(false), remind: () => Promise.resolve(false), cancelReminder: () => Promise.resolve(false) };</script>"""
+        """<script>if (!window.toli) window.toli = { vibrate: () => Promise.resolve(false), remind: () => Promise.resolve(false), cancelReminder: () => Promise.resolve(false), share: () => Promise.resolve(false) };</script>"""
     val at = listOf("<head[^>]*>", "<html[^>]*>", "<!doctype[^>]*>").firstNotNullOfOrNull { Regex(it, RegexOption.IGNORE_CASE).find(html)?.range?.last?.plus(1) } ?: 0
     return html.substring(0, at) + head + html.substring(at)
 }

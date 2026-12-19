@@ -53,13 +53,18 @@ internal object PhoneBridge {
         keep(c, key, grant.copy(allowed = allow, reminders = if (allow) grant.reminders else emptyMap()))
     }
 
-    /** Does what the bridge let through. False for a reminder that could not show: Toli may not post notifications, or the owner blocked their kind. */
+    /**
+     * Does what the bridge let through. False for a reminder that could not show: Toli may not post notifications, or the owner blocked their kind.
+     * [c] is the app's screen, which a share sheet opens over.
+     */
     fun act(c: Context, key: String, ask: Ask): Boolean {
         when (ask) {
             is Ask.Vibrate -> c.getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createOneShot(ask.ms, VibrationEffect.DEFAULT_AMPLITUDE))
             is Ask.Remind -> if (channel(c).importance == NotificationManager.IMPORTANCE_NONE || !NotificationManagerCompat.from(c).areNotificationsEnabled()) return false
                 else set(c, key, ask.id, Due(ask.at, ask.title, ask.text))
             is Ask.Cancel -> cancel(c, key, ask.id)
+            // The system's own sheet: the owner picks the app and sends from there. Started from the app's screen, so it opens over it.
+            is Ask.Share -> c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, ask.text), c.getString(R.string.bridge_share)))
         }
         return true
     }

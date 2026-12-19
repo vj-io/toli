@@ -26,12 +26,22 @@ class BridgeTest {
         assertEquals("3" to Ask.Cancel("fee"), Bridge.read("""{"n":"3","op":"cancel","args":["fee"]}"""))
     }
 
-    /** What assets/toli/bridge.js posted, run under node, for remind('fee', new Date(5000), 'Fee due'), vibrate('200'), cancelReminder(7) and vibrate(NaN). */
+    @Test fun readsAShareAndCleansItsText() {
+        assertEquals("5" to Ask.Share("Asha, \u20B9450 is due.\nPlease pay."), Bridge.read("""{"n":"5","op":"share","args":["  Asha, \u20B9450 is due.\r\nPlease pay.\u0007 "]}"""))
+        assertEquals("cut to 1000", "6" to Ask.Share("x".repeat(1000)), Bridge.read("""{"n":"6","op":"share","args":["${"x".repeat(1500)}"]}"""))
+        assertEquals("tabs and other controls become spaces, marks that turn text around go", "7" to Ask.Share("a b c"), Bridge.read("""{"n":"7","op":"share","args":["a\tb\u202Ec\u2066"]}"""))
+        val hindi = "\u0906\u0936\u093E \u091C\u0940, \u20B9450 \u092C\u093E\u0915\u0940 \u0939\u0948\u0964 \u0915\u094D\u200D\u0937 \u0915\u094D\u200C\u0937"
+        assertEquals("Devanagari and its joiners stay", "8" to Ask.Share(hindi), Bridge.read("""{"n":"8","op":"share","args":["$hindi"]}"""))
+        for (args in listOf("[]", "[5]", "[null]", """[""]""", """[" \u0000\n "]""")) assertEquals(args, "1" to null, Bridge.read("""{"n":"1","op":"share","args":$args}"""))
+    }
+
+    /** What assets/toli/bridge.js posted, run under node, for remind('fee', new Date(5000), 'Fee due'), vibrate('200'), cancelReminder(7), vibrate(NaN) and share('Pay \u20B9450\nby Friday'). */
     @Test fun readsWhatThePageScriptSends() {
         assertEquals("1" to Ask.Remind("fee", 5000, "Fee due", ""), Bridge.read("""{"n":"1","op":"remind","args":["fee",5000,"Fee due",""]}"""))
         assertEquals("2" to Ask.Vibrate(200), Bridge.read("""{"n":"2","op":"vibrate","args":[200]}"""))
         assertEquals("3" to Ask.Cancel("7"), Bridge.read("""{"n":"3","op":"cancel","args":["7"]}"""))
         assertEquals("4" to null, Bridge.read("""{"n":"4","op":"vibrate","args":[null]}"""))
+        assertEquals("5" to Ask.Share("Pay \u20B9450\nby Friday"), Bridge.read("""{"n":"5","op":"share","args":["Pay ₹450\nby Friday"]}"""))
     }
 
     @Test fun refusesWhatIsNotACallItKnows() {
@@ -90,6 +100,43 @@ class BridgeTest {
         clock += 1
         assertEquals(true, call(Ask.Vibrate(200)))
         assertEquals(2, done.size)
+    }
+
+    @Test fun oneShareSheetAtATimeAndAtMostThreeAMinute() {
+        grant = Grant(allowed = true)
+        assertEquals(true, call(Ask.Share("a")))
+        assertEquals("the first sheet is still open", false, call(Ask.Share("b")))
+        bridge.back()
+        assertEquals(true, call(Ask.Share("b")))
+        bridge.back()
+        assertEquals(true, call(Ask.Share("c")))
+        bridge.back()
+        assertEquals("three in this minute already", false, call(Ask.Share("d")))
+        clock += 59_999
+        assertEquals(false, call(Ask.Share("d")))
+        clock += 1
+        assertEquals("the first is a minute old", true, call(Ask.Share("d")))
+        assertEquals(listOf<Ask>(Ask.Share("a"), Ask.Share("b"), Ask.Share("c"), Ask.Share("d")), done)
+        assertEquals("other calls go on while a sheet is open", true, call(Ask.Vibrate(100)))
+    }
+
+    @Test fun sharesWaitingForTheOwnerOpenOneSheet() {
+        val got = mutableListOf<Boolean>()
+        repeat(3) { bridge.call(Ask.Share("s$it")) { got += it } }
+        assertEquals("nothing before the answer", emptyList<Ask>(), done)
+        questions.single()(true)
+        assertEquals(listOf(true, false, false), got)
+        assertEquals(listOf<Ask>(Ask.Share("s0")), done)
+    }
+
+    @Test fun aSheetThatDidNotOpenIsFalseAndNotCounted() {
+        var open = false
+        val b = Bridge({ grant }, { grant = it }, { true }, { if (open) { done += it; true } else throw IllegalStateException("no activity") }) { clock }
+        grant = Grant(allowed = true)
+        repeat(4) { assertEquals(false, call(Ask.Share("x"), b)) }
+        open = true
+        assertEquals("neither held open nor counted", true, call(Ask.Share("x"), b))
+        assertEquals(Grant(allowed = true), grant)
     }
 
     @Test fun remindsOnlyWithinTheNextYear() {

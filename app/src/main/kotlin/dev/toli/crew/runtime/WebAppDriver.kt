@@ -536,7 +536,7 @@ class WebAppDriver(context: Context) : AppDriver {
         /** The probe's name in this web view. It is random, so that an app cannot tell by a fixed name that it is being tested; a search of window's properties still finds it. */
         private val probe = "t" + UUID.randomUUID().toString().replace("-", "")
         private val errors = LinkedHashMap<String, String>()
-        /** A tested app is answered as if its owner allowed reminders and vibration, within the same limits; the calls are only written down here. */
+        /** A tested app is answered as if its owner allowed reminders, vibration and sharing, within the same limits; the calls are only written down here, and no share sheet opens. */
         val asked = CopyOnWriteArrayList<Ask>()
         private var granted = Grant(allowed = true)
         private var bridge = onPaper()
@@ -604,6 +604,7 @@ class WebAppDriver(context: Context) : AppDriver {
             WebViewCompat.addWebMessageListener(web, "toliBridge", Bridge.origins(s.host)) { _, m, origin, main, reply ->
                 val (n, ask) = Bridge.heard(main, origin.scheme, origin.host, origin.port, s.host) { runCatching { m.data }.getOrNull() } ?: return@addWebMessageListener
                 bridge.call(ask) { reply.postMessage("$n $it") }
+                bridge.back() // no sheet opens on paper, so none stays open
             }
         }
 

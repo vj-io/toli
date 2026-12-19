@@ -156,7 +156,7 @@ class RunActivityTest {
 
     /** Sets a reminder [at] milliseconds ahead and vibrates, then shows both answers. */
     private fun reminding(at: Long) = page("<p></p><script>Promise.all([toli.remind('fee', Date.now() + $at, 'Fee due', 'Pay the tutor'), toli.vibrate(100)]).then((r) => { document.querySelector('p').textContent = r.join(' ') })</script>")
-    private val wants = "“Fees” wants to remind you and vibrate. Allow?"
+    private val wants = "“Fees” wants to remind you, vibrate and share text. Allow?"
     /** Built here, not taken from [PhoneBridge]: the same address Android files the alarm under. Null when no alarm waits. */
     private fun alarm(key: String, id: String) = PendingIntent.getBroadcast(context, 0, Intent(context, Reminder::class.java).setData(Uri.parse("toli://$key/$id")), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE)
     private fun notifications() { if (Build.VERSION.SDK_INT >= 33) device.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS) }

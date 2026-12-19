@@ -484,12 +484,13 @@
     <string name="lead_low">%1$s is low on battery, so %2$s writes the code now.</string>
 
     <!-- Built apps that ask to remind and vibrate -->
-    <string name="bridge_ask">“%1$s” wants to remind you and vibrate. Allow?</string>
-    <string name="bridge_about">It can set reminders on this phone and make it vibrate, nothing else. Change this any time on the app\'s card in Toli.</string>
+    <string name="bridge_ask">“%1$s” wants to remind you, vibrate and share text. Allow?</string>
+    <string name="bridge_about">It can set reminders on this phone, make it vibrate and open the share sheet with text for you to send, nothing else. You always pick where it goes. Change this any time on the app\'s card in Toli.</string>
     <string name="bridge_allow">Allow</string>
     <string name="bridge_channel">Reminders from your apps</string>
-    <string name="bridge_stop">Stop reminders and vibration</string>
-    <string name="bridge_start">Allow reminders and vibration</string>
+    <string name="bridge_share">Send with</string>
+    <string name="bridge_stop">Stop reminders, vibration and sharing</string>
+    <string name="bridge_start">Allow reminders, vibration and sharing</string>
 
     <!-- What the cloud costs: spent of the limit, a cheaper second model, and what one app cost -->
     <string name="spent_so_far">Spent so far: $%1$s of $%2$s, about ₹%3$s.</string>
