@@ -10,6 +10,14 @@ Written 19 December 2026 for the teammate who continues the build. Read `README.
 
 ## State of `main` (local, 19 Dec)
 
+- `main` is at `ad4efd8` (19 Dec). Gate green: core 609 tests, app 270 tests, 0 failed. Pairing PROTOCOL 6. v0.3.0 is released (`a6e04cc`); the features below that are marked "after v0.3.0" are on `main` only.
+- Merged branches: `github`, `fix-solo-tail`, `fix-memory`, `fix-issue-close`, `share-bridge`, `load-card`, `share-in`, `check-repair`, `review-trigger`, `review-reply`, `learn`, `improve`, `a11y`, `mutate`, `roles`. Not merged: `w/mtp`, `w/paired`.
+- Tested on the two phones on 19 Dec (logs: `briefs/features/ptest-logs/` in the project folder): checks that bite (2 of 4 deliberate breakages caught, about 16 s more), the accessibility check and "Fix these" (3 problems, then none, 4 of 4 checks proved, about 3 min), a kept "Something's wrong?" report ("1 thing to improve tonight"), the learned line on the crew sheet (97 fix rounds), and each phone's strongest point. Crew vs one phone, one run each: GST app 53 s vs 61 s; to-do app 66 s with 0 fix rounds vs 115 s with 2 (`briefs/features/roles-logs/cloud/score.txt`).
+- Known limits from that session:
+  - the improve test built nothing twice, because the model said no change was needed, so no overnight improvement has been shown to succeed;
+  - the OnePlus measures 10 dp text as 9 dp, probably because of the system font scale;
+  - the learned numbers did not get the re-pair test.
+
 `main` holds everything below. It was pushed to `github.com/vj-io/toli` and released as v0.3.0 on 19 Dec 2026 (lead approved). Ask the team lead before any later push, tag or release.
 
 Proven on the two test phones (OnePlus 10T, Galaxy A17):
@@ -22,7 +30,7 @@ Proven on the two test phones (OnePlus 10T, Galaxy A17):
 
 - Share to Toli (text): text shared from another app lands in the request field with "Shared text added. Read it, then tap Build it."; nothing starts by itself (OnePlus, 19 Dec, shared by an adb intent rather than from WhatsApp itself).
 
-Built and tested on the computer only (gate green), not yet on a phone:
+Built on the computer with the gate green; the items named in the 19 Dec phone-test line above (deliberate breakages, accessibility, improve reports, learned line, role strongest point) have since run on the phones, the rest not yet:
 - Check review: when a check fails the same way on every fix, the Lead's model judges whether the check or the app is wrong; a wrong check is repaired or taken out, shown on the card as "Toli fixed N wrong check(s)", and the same version is proved again. Once per check per job. Made after the tuition register stopped on two checks that used a student they never added. This added a log event, so pairing protocol is 4; 5 since a review can add elements the corrected check needs, which a fix round then builds; 6 since proofs carry the accessibility measurement.
 - Accessibility advice: each test run measures the app's first screen against four rules (44 dp to tap, 14 dp text, a name for screen readers, colour contrast) and the card shows "Accessibility: N problems" with a "Fix these" button that sends a change request. Advice only, `Proof.pass` ignores it. The rules are in `core/.../prove/A11y.kt`, the page reader in `assets/toli/a11y.js`; `python tools/a11y_check.py` runs the reader in desktop Chromium with toli.css (a pinned copy) and refreshes the fixtures the core tests judge; there the three example apps and the splitter test app gave no problems, and the planted button gave three. Toli.css gives buttons and fields 44 px, so a planted fault must undo `min-height` and the accent background. Checkboxes and radios in toli.css are 24 px and are reported as small to tap. On a phone: `WebAppDriverTest.thePlantedButtonHasThreeAccessibilityProblemsAndAGoodOneNone`, not yet run. Proofs carry the measurement, so the pairing protocol is 6.
 - Share to Toli (one image): goes through the camera photo path.
@@ -40,7 +48,7 @@ Built and tested on the computer only (gate green), not yet on a phone:
 - JDK 17, Android SDK platform 36. `local.properties` with `sdk.dir=...` (git-ignored).
 - The gate the team runs before every merge commit:
   `./gradlew :core:test --rerun :app:testDebugUnitTest --rerun :app:assembleDebug :app:compileDebugAndroidTestKotlin`
-  Last green on `main` de94f7b: core 510 tests, app 249 tests, 0 failed. On branch `mutate` (deliberate breakages, 19 Dec): core 531, app 250, 0 failed. Merge with `git merge --no-commit --no-ff <branch>`, run the gate, then commit.
+  Last green on `main` ad4efd8: core 609 tests, app 270 tests, 0 failed. Merge with `git merge --no-commit --no-ff <branch>`, run the gate, then commit.
 - Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk` on every phone of a crew. All phones of a crew need the same build (pairing protocol 6 since a proof can carry the accessibility measurement and its deliberate breakages; 5 since a check review can add elements, 19 Dec).
 - On-phone tests: `./gradlew :app:connectedDebugAndroidTest`.
 - Cloud model during development: an OpenAI-compatible endpoint on the laptop (the team used a local proxy on port 8791). The $50 contest credits were not spent; do not spend them on development.
