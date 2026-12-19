@@ -8,9 +8,11 @@ Written 19 December 2026 for the teammate who continues the build. Read `README.
 - Top 15 announced 22 December. Final 26 and 27 December in Bengaluru, on an iQOO 16 handed out there.
 - Scoring, Round 2: technical merit 35, innovation 20, business 20, phone readiness 15, team video 10. Final: working on the iQOO 16 30, use of AI and the phone 20, HackTracker 10 (battery, heat, memory, CPU/GPU, frame rate, phone features, agent behaviour), innovation 15, business 15, pitch 10.
 
-## State of `main` (local, 19 Dec)
+## State of `main` (19 Dec)
 
-- `main` is at `ad4efd8` (19 Dec). Gate green: core 609 tests, app 270 tests, 0 failed. Pairing PROTOCOL 6. v0.3.0 is released (`a6e04cc`); the features below that are marked "after v0.3.0" are on `main` only.
+- `main` is at `5f9d82d` (19 Dec). Gate green: core 610 tests, app 270 tests, 0 failed. Pairing PROTOCOL 6. **v0.3.1 is released** (`088c2d0`, `toli-0.3.1.apk`, sha256 365f7ab7…, same release key) and holds every feature below; v0.3.0 (`a6e04cc`) predates learn, improve, a11y, mutate and roles.
+- Release check, learned the hard way: the R8 release build of 0.3.1 first crashed at launch (WorkManager's Room database stripped; fixed with two keep rules in `app/proguard-rules.pro`). Debug builds do not run R8, so phone tests cannot catch this. Before every release, build `./gradlew :app:assembleRelease -Prc`, install it on a phone and open it.
+- Round 2 links: film https://youtu.be/o-rGz3ysTXU (unlisted), deck `toli-round2-deck.pdf` on the v0.3.1 release.
 - Merged branches: `github`, `fix-solo-tail`, `fix-memory`, `fix-issue-close`, `share-bridge`, `load-card`, `share-in`, `check-repair`, `review-trigger`, `review-reply`, `learn`, `improve`, `a11y`, `mutate`, `roles`. Not merged: `w/mtp`, `w/paired`.
 - Tested on the two phones on 19 Dec (logs: `briefs/features/ptest-logs/` in the project folder): checks that bite (2 of 4 deliberate breakages caught, about 16 s more), the accessibility check and "Fix these" (3 problems, then none, 4 of 4 checks proved, about 3 min), a kept "Something's wrong?" report ("1 thing to improve tonight"), the learned line on the crew sheet (97 fix rounds), and each phone's strongest point. Crew vs one phone, one run each: GST app 53 s vs 61 s; to-do app 66 s with 0 fix rounds vs 115 s with 2 (`briefs/features/roles-logs/cloud/score.txt`).
 - Known limits from that session:
@@ -18,7 +20,7 @@ Written 19 December 2026 for the teammate who continues the build. Read `README.
   - the OnePlus measures 10 dp text as 9 dp, probably because of the system font scale;
   - the learned numbers did not get the re-pair test.
 
-`main` holds everything below. It was pushed to `github.com/vj-io/toli` and released as v0.3.0 on 19 Dec 2026 (lead approved). Ask the team lead before any later push, tag or release.
+`main` holds everything below. It is pushed to `github.com/vj-io/toli`; released as v0.3.0 and then v0.3.1 on 19 Dec 2026 (lead approved). Ask the team lead before any later push, tag or release.
 
 Proven on the two test phones (OnePlus 10T, Galaxy A17):
 - Two phones pair with four digits and share jobs; a job is written, built and tested across both; a failed check starts a fix race between the phones.
@@ -48,7 +50,7 @@ Built on the computer with the gate green; the items named in the 19 Dec phone-t
 - JDK 17, Android SDK platform 36. `local.properties` with `sdk.dir=...` (git-ignored).
 - The gate the team runs before every merge commit:
   `./gradlew :core:test --rerun :app:testDebugUnitTest --rerun :app:assembleDebug :app:compileDebugAndroidTestKotlin`
-  Last green on `main` ad4efd8: core 609 tests, app 270 tests, 0 failed. Merge with `git merge --no-commit --no-ff <branch>`, run the gate, then commit.
+  Last green on `main` 088c2d0: core 610 tests, app 270 tests, 0 failed. Merge with `git merge --no-commit --no-ff <branch>`, run the gate, then commit.
 - Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk` on every phone of a crew. All phones of a crew need the same build (pairing protocol 6 since a proof can carry the accessibility measurement and its deliberate breakages; 5 since a check review can add elements, 19 Dec).
 - On-phone tests: `./gradlew :app:connectedDebugAndroidTest`.
 - Cloud model during development: an OpenAI-compatible endpoint on the laptop (the team used a local proxy on port 8791). The $50 contest credits were not spent; do not spend them on development.

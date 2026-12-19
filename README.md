@@ -154,6 +154,8 @@ To try the release build on a phone that already has Toli, build it as `dev.toli
 
 ## Known limits
 
+- "Improve now" can stop with "The model did not write any files." when the model decides the app already does what was asked (seen twice on 19 Dec: the requested search box already existed). The card does not yet show the model's reason.
+- On the OnePlus 10T, the accessibility check read text styled at 10 dp as 9 dp, probably because of the phone's font size setting.
 - While the lead phone repairs an app that fails to start, the testing phone only shows "Opening the app for the first check". The repair is in the log, but not on that screen.
 - After a takeover the new lead stays lead for later jobs, even when the phone that left comes back with a stronger on-phone model. Leaving the crew and pairing again resets the roles.
 - Checks mostly type, choose and read the screen. They seldom press a button such as "Calculate", so that path is tested less.

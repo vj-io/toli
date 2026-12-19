@@ -12,7 +12,7 @@ export ADB=/Applications/Unity/Hub/Editor/6000.4.6f1/PlaybackEngines/AndroidPlay
 ## Minute 0 to 15: facts, install, model file
 
 1. **USB debugging.** Settings > About phone: tap the version number until developer options open; turn on USB debugging. vivo phones may also ask for "Install via USB". Accept the prompt on the phone. UNCHECKED on the iQOO (menu names from public documentation).
-2. **Choose the build before the models go on.** The release APK (`toli-0.3.0.apk`, signed CN=Toli) and a debug build have different signatures. One replaces the other only after `adb uninstall dev.toli.crew`, and that deletes the models, the jobs and the GPU result. The tests in step 9 need the debug build. The `-Prc` release build is `dev.toli.crew.rc`, sits beside the debug build and has its own model folder (run the script with `PKG=dev.toli.crew.rc`). Read from `app/build.gradle.kts` and the audit; UNCHECKED on the iQOO.
+2. **Choose the build before the models go on.** The release APK (`toli-0.3.1.apk`, signed CN=Toli) and a debug build have different signatures. One replaces the other only after `adb uninstall dev.toli.crew`, and that deletes the models, the jobs and the GPU result. The tests in step 9 need the debug build. The `-Prc` release build is `dev.toli.crew.rc`, sits beside the debug build and has its own model folder (run the script with `PKG=dev.toli.crew.rc`). Read from `app/build.gradle.kts` and the audit; UNCHECKED on the iQOO.
 3. **Run the script.** `adb devices` shows the serial. Then:
 
    ```
