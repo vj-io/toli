@@ -20,8 +20,8 @@ import javax.net.ssl.X509ExtendedTrustManager
 
 /** Largest frame, length field included. It equals the largest TLS record, so one write is one record. */
 internal const val MAX_FRAME = 16_384
-/** The first byte of every hello. Phones whose numbers differ do not link. 2 since Toli 0.2.0, whose log has events 0.1.0 does not know. */
-internal const val PROTOCOL = 2
+/** The first byte of every hello. Phones whose numbers differ do not link. 3 since GitHub events joined the log; 2 since Toli 0.2.0, whose log has events 0.1.0 does not know. */
+internal const val PROTOCOL = 3
 private const val MAX_NAME = 40
 
 /** What a frame holds. On the wire: length of the rest (4 bytes), kind (1 byte), body. */
