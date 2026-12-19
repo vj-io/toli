@@ -100,7 +100,7 @@ class LocalModel(
     val file: File get() = File(modelDir(app), spec.fileName)
 
     /**
-     * Null until [selfTestGpu] ran for this model, app version and [SELFTEST_VERSION]; then whether the GPU passed and is faster. Kept in a file, read fresh
+     * Null until [selfTestGpu] ran for this model, app version and [SELFTEST_VERSION]; then whether the GPU passed and is faster. It now decides photo reading only; jobs follow [JOBS_ON_GPU]. Kept in a file, read fresh
      * each time, because the test runs in another process and SharedPreferences are cached per process.
      */
     val gpuVerdict: Boolean? get() = readVerdict(File(app.filesDir, "speed"), spec.id, BuildConfig.VERSION_CODE)
@@ -137,7 +137,7 @@ class LocalModel(
         gate.withLock {
             idle?.cancel()
             try {
-                val eng = load(useGpu = forceGpu ?: (gpuVerdict == true))
+                val eng = load(useGpu = gpuFor(forceGpu, gpuVerdict, forJobs = true))
                 generate(eng, req, last)
             } finally {
                 if (unloadWhenFree) { unloadWhenFree = false; closeEngine() } else scheduleIdleUnload()
@@ -225,7 +225,7 @@ class LocalModel(
     }
 
     /**
-     * Decides once per model and app version whether the GPU should be used. First the same copy-this-text prompt runs greedily on
+     * Decides once per model and app version whether the GPU should be used for reading photos (jobs follow [JOBS_ON_GPU], not this verdict). First the same copy-this-text prompt runs greedily on
      * CPU and GPU with speculative decoding off on both, and the texts must be identical: this tests the GPU's arithmetic, not the
      * drafter (GPU output is known to be silently wrong on some phones). Then both backends run a prompt of about 800 tokens with
      * speculative decoding as each will really use it ([specMode], on the GPU only if [gpuSpec]), and the GPU is kept only if it
@@ -329,7 +329,7 @@ class LocalModel(
                 }.getOrNull()
                 val vision = when (dev.toli.core.agent.PhotoRequest.visionBackend(named?.second?.map { it.name })) { "CPU" -> Backend.CPU(threads, null); else -> null }
                     ?.takeIf { named?.first != false } ?: throw ModelError("The model on this phone cannot read photos.", retryable = false)
-                val gpu = forceGpu ?: (gpuVerdict == true)
+                val gpu = gpuFor(forceGpu, gpuVerdict, forJobs = false)
                 val e = Engine(config(gpu, specChoice.forVision(gpu)).copy(visionBackend = vision, maxNumImages = 1, speculativeDecodingConfig = null))
                 try {
                     e.initialize()
@@ -363,6 +363,21 @@ class LocalModel(
  * with this setting, so raise [SELFTEST_VERSION] when it flips: stored verdicts are then tested again (SpecChoiceTest fails until then).
  */
 internal const val SPEC_ON_GPU = false
+
+/**
+ * Whether jobs (model answers) run on the GPU when the self-test verdict says GPU. Off: jobs run on the CPU on every phone, and the
+ * verdict chooses only for reading photos. Evidence: docs/bench/model.md section 9, E2B on the OnePlus 10T, one request finished of
+ * two; the GPU with the mode off ended with a model error, while the CPU with the mode on finished 2 of 4 whole jobs. Measure again on
+ * a new phone, and flip this one constant if the GPU then finishes jobs. Never key it by device.
+ */
+internal const val JOBS_ON_GPU = false
+
+/**
+ * The backend for one request. [force] (benchmarks, arm checks) wins in both directions. Otherwise reading a photo follows the
+ * self-test [verdict], and jobs follow it only when [jobsOnGpu].
+ */
+internal fun gpuFor(force: Boolean?, verdict: Boolean?, forJobs: Boolean, jobsOnGpu: Boolean = JOBS_ON_GPU): Boolean =
+    force ?: (verdict == true && (!forJobs || jobsOnGpu))
 
 /**
  * Whether an engine or conversation gets [LocalModel.specMode]. The GPU numerics check ([numerics]) compares CPU and GPU arithmetic,

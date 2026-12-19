@@ -1,0 +1,66 @@
+Decision rule for the paired GPU job repeat on the OnePlus 10T. Written and committed before the first job of the series.
+
+Code: branch w/paired in wt/mtp2 at main e2e9f7e25e4683e935e88a6d0176ca81b04c6a61, no code changes.
+APKs built from it: app-debug.apk sha256 5c20513d2a0800b89a6ceccfa879a2e3680e60b75a60f13027bde9f4c93da563
+                    app-debug-androidTest.apk sha256 a0591f15476126477a18bd5f1230da26bbc6fe4f5c037718597262815f9201bc
+
+Question: as shipped, the OnePlus self-test picks the GPU, and the GPU writes with speculative decoding off (SPEC_ON_GPU = false).
+Does that arm (gpu-off) finish whole jobs as well as the CPU with speculative decoding on (cpu-on)?
+
+Setup: OnePlus 10T only, model E2B ("gemma-4-E2B on this phone"), no cloud model, one phone, JobTest with a 15-minute cap
+(-e toliUrl local -e toliModel E2B -e toliMinutes 15). Same APKs, model file, phone and cooling rule for every job; jobs never overlap.
+
+Arms (JobTest arguments):
+  cpu-on  = -e toliGpu no  -e toliGpuSpec no    CPU; the CPU always gets speculative decoding
+  gpu-off = -e toliGpu yes -e toliGpuSpec no    GPU with speculative decoding off, as the app ships it
+
+Pairs (both arms back to back, same request, request text sent unchanged from bench/tasks.json):
+  pair 1  gst-04      cpu-on, then gpu-off
+  pair 2  gst-04      gpu-off, then cpu-on
+  pair 3  kharcha-11  cpu-on, then gpu-off
+  pair 4  kharcha-11  gpu-off, then cpu-on
+Why this assignment: each request gets each order once, and the first arm alternates from pair to pair.
+
+Before the series:
+  - am force-stop dev.toli.crew, once (the two-phone session left a Wi-Fi Direct group up and the app polling).
+    ip addr show p2p0 is logged before and after the series.
+  - On-phone copies of shared_prefs/toli_brain.xml and files/speed. Both are compared and restored at the end.
+  - One GPU self-test of E2B in the test process (LocalBenchTest#bench, the app's own gpuSpec), to check that this build's
+    self-test picks the GPU on this phone. That bench puts the verdict file back afterwards, so its verdict is then written
+    by hand into files/speed (the seed). The seed exists only so that the app does not start its own background self-test
+    during or between jobs; the forced arms do not read it. It is removed at the end by the speed folder restore.
+  - Then 10 minutes of rest. The battery temperature after that is the series' reference reading, T0.
+
+Cooling before every job, the first included: wait until the battery temperature is at most T0 + 1.0 C and the thermal
+status is 0, reading every 30 s. Every wait is logged (start, end, readings). Cap: 45 minutes. If the cap is reached, the job
+starts anyway and is flagged "cooling cap" in the results (reported, not excluded). The phone stays on USB as it is: charging
+heat is not controlled, and no system setting is changed.
+
+Outcomes per job, from the job's own log (files/crew/jobs/<id>.jsonl) and the JobTest output:
+  - end state: done, stopped (with its reason) or cut off at the 15-minute cap
+  - checks passed per proved version, versions built, seconds from the first to the last log entry
+  - backend, write tok/s and peak memory at the end (JobTest "model at the end", when logged)
+  - battery temperature and thermal status before and after the job
+Each job writes its own checks, so check counts are per job and never pooled across jobs or pairs.
+
+Arm identity, checked per job before it is scored:
+  - the JobTest arm line shows forceGpu matching the arm (false for cpu-on, true for gpu-off) and gpuSpec false;
+  - every built event says "gemma-4-E2B on this phone";
+  - when logged, the backend at the end matches the arm (cpu or gpu);
+  - no dev.toli.crew:speedtest process after the job, and the speed files are the same before and after it.
+A job that fails any of these is excluded, counted and named.
+
+Model error: a job stopped with a LocalModel ModelError message (they all begin "The model"), or the instrumented
+process crashed during the job.
+
+Exclusions (not outcomes of an arm): the test skipped by an assumption (for example still in a crew), lost adb or phone
+link, an incoming call, an arm-identity failure. Each is counted and named. A pair with an excluded job is run once more at
+the end of the series, in the same order; if it is excluded again, it is reported as excluded. No verdict unless at least
+3 pairs are evaluated.
+
+Rule, over evaluated pairs only:
+  Keep the GPU for jobs if gpu-off ends Done in at least as many pairs as cpu-on, and no gpu-off job stops with a model error.
+  Otherwise recommend jobs on the CPU (the self-test verdict then governs only reading).
+Report per pair, never pooled. Each arm runs once per pair: the result is an observation from single runs, not a rate.
+
+The series stops early only for a call (mCallState not 0), lost adb or a coordinator message; jobs already run are reported.

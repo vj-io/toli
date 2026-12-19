@@ -1,0 +1,91 @@
+WAIT start 2026-12-19 02:21:56 rule: battery <= 273 (T0 263 + 1.0 C) and thermal 0, cap 45 min
+  02:21:56 battery 335 thermal 2
+  02:22:26 battery 337 thermal 2
+  02:22:56 battery 338 thermal 1
+  02:23:26 battery 338 thermal 1
+  02:23:57 battery 337 thermal 1
+  02:24:27 battery 336 thermal 1
+  02:24:57 battery 334 thermal 0
+  02:25:27 battery 332 thermal 0
+  02:25:57 battery 330 thermal 0
+  02:26:27 battery 327 thermal 0
+  02:26:58 battery 325 thermal 0
+  02:27:28 battery 323 thermal 0
+  02:27:58 battery 321 thermal 0
+  02:28:28 battery 319 thermal 0
+  02:28:58 battery 318 thermal 0
+  02:29:28 battery 316 thermal 0
+  02:29:59 battery 314 thermal 0
+  02:30:29 battery 312 thermal 0
+  02:30:59 battery 310 thermal 0
+  02:31:29 battery 310 thermal 0
+  02:31:59 battery 307 thermal 0
+  02:32:29 battery 306 thermal 0
+  02:33:00 battery 304 thermal 0
+  02:33:30 battery 303 thermal 0
+  02:34:00 battery 301 thermal 0
+  02:34:30 battery 300 thermal 0
+  02:35:00 battery 298 thermal 0
+  02:35:30 battery 297 thermal 0
+  02:36:01 battery 296 thermal 0
+  02:36:31 battery 295 thermal 0
+  02:37:01 battery 293 thermal 0
+  02:37:31 battery 293 thermal 0
+  02:38:01 battery 291 thermal 0
+  02:38:31 battery 290 thermal 0
+  02:39:02 battery 290 thermal 0
+  02:39:32 battery 288 thermal 0
+  02:40:02 battery 287 thermal 0
+  02:40:32 battery 286 thermal 0
+  02:41:02 battery 285 thermal 0
+  02:41:32 battery 285 thermal 0
+  02:42:03 battery 283 thermal 0
+  02:42:33 battery 283 thermal 0
+  02:43:03 battery 282 thermal 0
+  02:43:33 battery 281 thermal 0
+  02:44:03 battery 280 thermal 0
+  02:44:33 battery 280 thermal 0
+  02:45:04 battery 280 thermal 0
+  02:45:34 battery 278 thermal 0
+  02:46:04 battery 278 thermal 0
+  02:46:34 battery 277 thermal 0
+  02:47:04 battery 277 thermal 0
+  02:47:35 battery 276 thermal 0
+  02:48:05 battery 275 thermal 0
+  02:48:35 battery 274 thermal 0
+  02:49:05 battery 274 thermal 0
+  02:49:35 battery 274 thermal 0
+  02:50:05 battery 273 thermal 0
+WAIT end 2026-12-19 02:50:05 cooling cap: no
+ARM gpu-off task kharcha-11 model E2B gpu yes gpuSpec no tag pair4-a-gpu-off-kharcha-11 phone OnePlus 10T T0 263
+before battery 273 thermal 0 2026-12-19 02:50:06
+speed files before: total 24;-rw-rw-rw- 1 u0_a39 u0_a39 3 2026-12-18 23:33 gemma-4-E2B-2-t2;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 04:25 gemma-4-E4B-1;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 22:35 gemma-4-E4B-2;-rw------- 1 u0_a39 u0_a39 9 2026-12-19 00:15 gemma-4-E4B-2-t2;-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1;-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2;
+FAILURES!!!
+Tests run: 1,  Failures: 1
+after battery 299 thermal 0 2026-12-19 02:55:27
+speed files after: total 24;-rw-rw-rw- 1 u0_a39 u0_a39 3 2026-12-18 23:33 gemma-4-E2B-2-t2;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 04:25 gemma-4-E4B-1;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 22:35 gemma-4-E4B-2;-rw------- 1 u0_a39 u0_a39 9 2026-12-19 00:15 gemma-4-E4B-2-t2;-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1;-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2;
+speedtest process after: []
+12-19 02:50:08.959 I/ToliTest( 8821): arm gpu-off model gemma-4-E2B forceGpu true gpuSpec false verdict true specMode ON
+12-19 02:50:10.376 I/ToliTest( 8821): job 8ab45c2d-3b5c-4e5a-8031-3e1f3a7b802d
+12-19 02:50:10.378 I/ToliTest( 8821): 0 s CHECKS round 0 proofs 0 
+12-19 02:52:40.320 I/ToliTest( 8821): 149 s PLAN round 0 proofs 0 
+12-19 02:52:44.011 I/ToliTest( 8821): 153 s BUILD round 0 proofs 0 
+12-19 02:53:51.938 I/ToliTest( 8821): 221 s PROVE round 0 proofs 0 
+12-19 02:53:54.305 I/ToliTest( 8821): 223 s FIX round 1 proofs 1 
+12-19 02:54:10.606 I/ToliTest( 8821): 240 s FIX round 2 proofs 1 
+12-19 02:54:46.905 I/ToliTest( 8821): 276 s FIX round 3 proofs 1 
+12-19 02:55:23.958 I/ToliTest( 8821): 313 s STOPPED round 3 proofs 1 3 rounds of fixes did not pass every check.
+12-19 02:55:25.379 I/ToliTest( 8821): log 0 s Pinned 
+12-19 02:55:25.379 I/ToliTest( 8821): log 149 s ChecksReady 149899 ms Calculates the total monthly expense | Verifies the total expense calculation | Verifies data persistence by reloading
+12-19 02:55:25.379 I/ToliTest( 8821): log 153 s Planned रोज़ का खर्च: [The app allows users to record daily expenses., Users input the expense name, amount, and month., It displays the running total expenses for the current month.]
+12-19 02:55:25.380 I/ToliTest( 8821): log 221 s Built round 0 lane 0 71701 ms {index.html=1308, style.css=1401, app.js=2354} First version
+12-19 02:55:25.380 I/ToliTest( 8821): log 223 s Proved 0/3 [c1 step 2: expected “expense-month” accepts “2026-12-20”, got It does not accept this text, c2 step 2: expected “expense-month” accepts “2026-12-20”, got It does not accept this text, c3 step 2: expected “expense-month” accepts “2026-12-20”, got It does not accept this text] [] Metrics(loadMs=55, jsHeapKb=null, appPssKb=843612, slowFrames=7, frames=108, thermalStatus=0, batteryTempC=28.8, widthPx=1080, heightPx=1143, density=2.55)
+12-19 02:55:25.380 I/ToliTest( 8821): log 223 s RaceStarted 
+12-19 02:55:25.380 I/ToliTest( 8821): log 240 s FixKept 
+12-19 02:55:25.380 I/ToliTest( 8821): log 240 s RaceStarted 
+12-19 02:55:25.380 I/ToliTest( 8821): log 276 s FixKept 
+12-19 02:55:25.380 I/ToliTest( 8821): log 276 s RaceStarted 
+12-19 02:55:25.380 I/ToliTest( 8821): log 313 s FixKept 
+12-19 02:55:25.380 I/ToliTest( 8821): log 313 s Stopped 3 rounds of fixes did not pass every check.
+12-19 02:55:25.544 I/ToliTest( 8821): model at the end: LocalStats(loaded=true, backend=gpu, loadMs=7149, prefillTps=1012.4478139713228, decodeTps=22.95029180193616, peakMemMb=896)
+12-19 02:55:25.545 I/ToliTest( 8821): network during the job: 2100 bytes sent, 1400 received

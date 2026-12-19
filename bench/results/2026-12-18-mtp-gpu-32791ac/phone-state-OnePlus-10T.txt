@@ -2,10 +2,10 @@
 
 ## 18:09, before installing build 32791ac (brain settings copied on the phone, then install)
 == OnePlus 10T battery 261 thermal 0
-    <string name="baseUrl">http://localhost:8791/v1</string>
-    <string name="cap">10.0</string>
-    <string name="model">codex</string>
-    <string name="brain">LOCAL</string>
+    <string name="baseUrl">(24 chars)</string>
+    <string name="cap">(4 chars)</string>
+    <string name="model">(5 chars)</string>
+    <string name="brain">(5 chars)</string>
 -rw-rw---- 1 u0_a39 u0_a39 368 2026-12-18 18:09 files/mtp-brain-backup.xml
 
 Performing Streamed Install
@@ -17,10 +17,10 @@ Success
 
 ## 19:36, end of round 0 (brain settings compared with the 18:09 copy; this build's speed files removed)
 OnePlus 10T brain settings unchanged
-    <string name="baseUrl">http://localhost:8791/v1</string>
-    <string name="cap">10.0</string>
-    <string name="model">codex</string>
-    <string name="brain">LOCAL</string>
+    <string name="baseUrl">(24 chars)</string>
+    <string name="cap">(4 chars)</string>
+    <string name="model">(5 chars)</string>
+    <string name="brain">(5 chars)</string>
 
 verdict gemma-4-E2B-2: gpu
 verdict gemma-4-E4B-tps-2: 5.319047568350447
@@ -42,10 +42,10 @@ total 12
 gemma-4-E4B-1: untrusted
 gemma-4-E4B-tps-1: 7.1779378260552935
 gemma-4-E4B-tps-2: 5.898882367170842
-    <string name="baseUrl">http://localhost:8791/v1</string>
-    <string name="cap">10.0</string>
-    <string name="model">codex</string>
-    <string name="brain">LOCAL</string>
+    <string name="baseUrl">(24 chars)</string>
+    <string name="cap">(4 chars)</string>
+    <string name="model">(5 chars)</string>
+    <string name="brain">(5 chars)</string>
 -rw-rw---- 1 u0_a39 u0_a39 368 2026-12-18 19:49 files/mtp-brain-backup-r1.xml
       96
 blobs
@@ -65,10 +65,10 @@ total 12
 gemma-4-E4B-1: untrusted
 gemma-4-E4B-tps-1: 7.1779378260552935
 gemma-4-E4B-tps-2: 5.898882367170842
-    <string name="baseUrl">http://localhost:8791/v1</string>
-    <string name="cap">10.0</string>
-    <string name="model">codex</string>
-    <string name="brain">LOCAL</string>
+    <string name="baseUrl">(24 chars)</string>
+    <string name="cap">(4 chars)</string>
+    <string name="model">(5 chars)</string>
+    <string name="brain">(5 chars)</string>
 -rw-rw---- 1 u0_a39 u0_a39 368 2026-12-18 22:28 files/mtp-brain-backup-r1.xml
       96
 blobs

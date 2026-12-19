@@ -1,0 +1,86 @@
+WAIT start 2026-12-19 00:37:21 rule: battery <= 273 (T0 263 + 1.0 C) and thermal 0, cap 45 min
+  00:37:22 battery 318 thermal 1
+  00:37:52 battery 322 thermal 1
+  00:38:22 battery 323 thermal 1
+  00:38:52 battery 324 thermal 0
+  00:39:22 battery 323 thermal 0
+  00:39:52 battery 323 thermal 0
+  00:40:23 battery 322 thermal 0
+  00:40:53 battery 321 thermal 0
+  00:41:23 battery 319 thermal 0
+  00:41:53 battery 318 thermal 0
+  00:42:23 battery 316 thermal 0
+  00:42:53 battery 314 thermal 0
+  00:43:23 battery 314 thermal 0
+  00:43:54 battery 312 thermal 0
+  00:44:24 battery 310 thermal 0
+  00:44:54 battery 308 thermal 0
+  00:45:24 battery 307 thermal 0
+  00:45:54 battery 306 thermal 0
+  00:46:24 battery 304 thermal 0
+  00:46:55 battery 303 thermal 0
+  00:47:25 battery 301 thermal 0
+  00:47:55 battery 301 thermal 0
+  00:48:25 battery 300 thermal 0
+  00:48:55 battery 298 thermal 0
+  00:49:26 battery 297 thermal 0
+  00:49:56 battery 296 thermal 0
+  00:50:26 battery 295 thermal 0
+  00:50:56 battery 293 thermal 0
+  00:51:26 battery 293 thermal 0
+  00:51:56 battery 291 thermal 0
+  00:52:26 battery 290 thermal 0
+  00:52:57 battery 290 thermal 0
+  00:53:27 battery 288 thermal 0
+  00:53:57 battery 288 thermal 0
+  00:54:27 battery 288 thermal 0
+  00:54:57 battery 287 thermal 0
+  00:55:28 battery 287 thermal 0
+  00:55:58 battery 286 thermal 0
+  00:56:28 battery 285 thermal 0
+  00:56:58 battery 285 thermal 0
+  00:57:28 battery 285 thermal 0
+  00:57:58 battery 283 thermal 0
+  00:58:29 battery 283 thermal 0
+  00:58:59 battery 282 thermal 0
+  00:59:29 battery 282 thermal 0
+  00:59:59 battery 281 thermal 0
+  01:00:29 battery 280 thermal 0
+  01:00:59 battery 280 thermal 0
+  01:01:30 battery 280 thermal 0
+  01:02:00 battery 280 thermal 0
+  01:02:30 battery 278 thermal 0
+  01:03:00 battery 278 thermal 0
+  01:03:30 battery 278 thermal 0
+  01:04:00 battery 277 thermal 0
+  01:04:31 battery 277 thermal 0
+  01:05:01 battery 276 thermal 0
+  01:05:31 battery 275 thermal 0
+  01:06:01 battery 275 thermal 0
+  01:06:31 battery 274 thermal 0
+  01:07:01 battery 274 thermal 0
+  01:07:32 battery 274 thermal 0
+  01:08:02 battery 273 thermal 0
+WAIT end 2026-12-19 01:08:02 cooling cap: no
+ARM cpu-on task gst-04 model E2B gpu no gpuSpec no tag pair2-b-cpu-on-gst-04 phone OnePlus 10T T0 263
+before battery 273 thermal 0 2026-12-19 01:08:02
+speed files before: total 24;-rw-rw-rw- 1 u0_a39 u0_a39 3 2026-12-18 23:33 gemma-4-E2B-2-t2;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 04:25 gemma-4-E4B-1;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 22:35 gemma-4-E4B-2;-rw------- 1 u0_a39 u0_a39 9 2026-12-19 00:15 gemma-4-E4B-2-t2;-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1;-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2;
+OK (1 test)
+after battery 285 thermal 0 2026-12-19 01:11:13
+speed files after: total 24;-rw-rw-rw- 1 u0_a39 u0_a39 3 2026-12-18 23:33 gemma-4-E2B-2-t2;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 04:25 gemma-4-E4B-1;-rw------- 1 u0_a39 u0_a39 9 2026-12-18 22:35 gemma-4-E4B-2;-rw------- 1 u0_a39 u0_a39 9 2026-12-19 00:15 gemma-4-E4B-2-t2;-rw------- 1 u0_a39 u0_a39 18 2026-12-18 02:21 gemma-4-E4B-tps-1;-rw------- 1 u0_a39 u0_a39 17 2026-12-18 19:37 gemma-4-E4B-tps-2;
+speedtest process after: []
+12-19 01:08:05.581 I/ToliTest(20729): arm cpu-on model gemma-4-E2B forceGpu false gpuSpec false verdict true specMode ON
+12-19 01:08:07.045 I/ToliTest(20729): job a7c02cb2-b8e1-4781-a15d-ff1219ca1657
+12-19 01:08:07.047 I/ToliTest(20729): 0 s CHECKS round 0 proofs 0 
+12-19 01:09:19.593 I/ToliTest(20729): 72 s PLAN round 0 proofs 0 
+12-19 01:09:31.786 I/ToliTest(20729): 84 s BUILD round 0 proofs 0 
+12-19 01:11:08.051 I/ToliTest(20729): 181 s PROVE round 0 proofs 0 
+12-19 01:11:10.426 I/ToliTest(20729): 183 s DONE round 0 proofs 1 
+12-19 01:11:11.798 I/ToliTest(20729): log 0 s Pinned 
+12-19 01:11:11.798 I/ToliTest(20729): log 72 s ChecksReady 72496 ms Calculates tax amount for 5% rate | Calculates tax amount for 12% rate | Calculates tax amount for 18% rate | Calculates tax amount for 28% rate
+12-19 01:11:11.798 I/ToliTest(20729): log 84 s Planned GST Calculator App: [Allows the user to enter a base price., Allows the user to select a GST rate (5%, 12%, 18%, or 28%)., Calculates and displays the GST amount and the total price instantly., Saves the current calculation to local storage.]
+12-19 01:11:11.799 I/ToliTest(20729): log 181 s Built round 0 lane 0 108462 ms {index.html=1393, style.css=925, app.js=3465} First version
+12-19 01:11:11.799 I/ToliTest(20729): log 183 s Proved 4/4 [] [] Metrics(loadMs=37, jsHeapKb=null, appPssKb=2739392, slowFrames=12, frames=118, thermalStatus=0, batteryTempC=28.5, widthPx=1080, heightPx=1143, density=2.55)
+12-19 01:11:11.799 I/ToliTest(20729): log 183 s Done 
+12-19 01:11:11.980 I/ToliTest(20729): model at the end: LocalStats(loaded=true, backend=cpu, loadMs=1194, prefillTps=71.40350576040039, decodeTps=17.261559443925886, peakMemMb=2380)
+12-19 01:11:11.981 I/ToliTest(20729): network during the job: 1080 bytes sent, 720 received
