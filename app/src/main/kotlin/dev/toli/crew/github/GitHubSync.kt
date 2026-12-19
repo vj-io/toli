@@ -19,6 +19,7 @@ import dev.toli.core.job.Proof
 import dev.toli.core.job.VersionRow
 import dev.toli.core.job.history
 import dev.toli.core.sha256
+import dev.toli.crew.ui.phoneName
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -385,9 +386,15 @@ class GitHubSync(
         return false
     }
 
-    /** The name of the phone that made the row, for the commit's Toli-Phone line. */
-    private fun phone(view: JobView, row: VersionRow) =
-        state.value.phones.firstOrNull { it.node == row.by }?.name ?: view.proofs.firstOrNull { it.by == row.by }?.device ?: row.by
+    /**
+     * The name of the phone that made the row, for the commit's Toli-Phone line: its name in the crew, else the device of its proof (here
+     * first, then in any job), named as the evidence card names it. The id only when no name is known: a phone that left the crew and proved nothing.
+     */
+    private fun phone(view: JobView, row: VersionRow): String {
+        state.value.phones.firstOrNull { it.node == row.by }?.let { return it.name }
+        val proof = view.proofs.firstOrNull { it.by == row.by } ?: state.value.jobs.values.firstNotNullOfOrNull { v -> v.proofs.firstOrNull { it.by == row.by } }
+        return proof?.let { phoneName(it.device) } ?: state.value.members.firstOrNull { it.node == row.by }?.name ?: row.by
+    }
 
     /**
      * The newest proof of each row on GitHub, once, as the commit's status; a laptop edit gets `pending` until its proof comes, or an

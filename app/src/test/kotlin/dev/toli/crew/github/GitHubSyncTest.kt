@@ -329,6 +329,23 @@ class GitHubSyncTest {
         assertTrue("a phone no longer in the crew is named by its proof", "Toli-Phone: OnePlus 10T" in repo.commits.getValue(repo.written[0]).message)
     }
 
+    /** The rows are by "a", which is not in the crew now and proved nothing in this job: its name is what another job's proof of it says, as the evidence card shows it. */
+    @Test fun aPhoneThatMadeRowsButProvedNothingHereIsNamedByItsProofInAnotherJobNotByItsId() {
+        val other = JobView("j2") + JobEvent.Proved(Proof(apps[0].hash, "a", "OnePlus 10T 5G (OnePlus CPH2413)", checks.map { CheckResult(it.id, true) }, Metrics(1)))
+        val crew = Crew(five(repo.root), more = listOf(other))
+        crew.state.update { it.copy(jobs = it.jobs + (J to it.jobs.getValue(J).let { v -> v.copy(proofs = v.proofs.map { p -> p.copy(by = "b") }) })) }
+        runBlocking { runFor(crew, 1_000) }
+        assertEquals(5, repo.written.size)
+        assertTrue(repo.commits.getValue(repo.written[0]).message, "Toli-Phone: OnePlus 10T 5G\n" in repo.commits.getValue(repo.written[0]).message + "\n")
+    }
+
+    @Test fun aProofsDeviceNameLosesItsMakerAndModelSuffixInTheTrailer() {
+        val crew = Crew(five(repo.root))
+        crew.state.update { it.copy(jobs = it.jobs + (J to it.jobs.getValue(J).let { v -> v.copy(proofs = v.proofs.map { p -> p.copy(device = "OnePlus 10T 5G (OnePlus CPH2413)") }) })) }
+        runBlocking { runFor(crew, 1_000) }
+        assertTrue(repo.commits.getValue(repo.written[0]).message, "Toli-Phone: OnePlus 10T 5G\n" in repo.commits.getValue(repo.written[0]).message + "\n")
+    }
+
     @Test fun aLostPushedAfterCommitThreeIsRecordedFromGitHubsHeadNotWrittenAgain() {
         val crew = Crew(five(repo.root))
         var lost = 0
