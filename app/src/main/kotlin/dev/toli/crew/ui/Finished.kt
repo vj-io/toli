@@ -157,7 +157,7 @@ private fun EvidenceCard(
 /** How many deliberately broken copies of the proved app its checks caught, and which were not caught. */
 @Composable
 private fun Breakages(s: Strength, modifier: Modifier) = Tile(modifier.fillMaxWidth()) {
-    if (s.tried > 0) Badge(pluralStringResource(R.plurals.strength_caught, s.tried, s.caught, s.tried), if (s.missed.isEmpty()) Face.FIXED else Face.WAIT)
+    Badge(pluralStringResource(R.plurals.strength_caught, s.tried, s.caught, s.tried), if (s.missed.isEmpty()) Face.FIXED else Face.WAIT)
     Say(stringResource(R.string.strength_about))
     s.missed.forEach { Say(stringResource(R.string.strength_missed, stringResource(breakage(it))), Type.strong) }
     if (s.skipped > 0) Say(pluralStringResource(R.plurals.strength_skipped, s.skipped, s.skipped))

@@ -105,9 +105,9 @@ class Bug(val check: String, val title: String, val expected: String?, val got: 
 /** Checks the Lead's model found wrong and put right or took out, oldest first. */
 fun checksRepaired(job: JobUi): List<JobEvent.CheckReviewed> = job.log.mapNotNull { (it.event as? JobEvent.CheckReviewed)?.takeIf { r -> r.checkWrong } }
 
-/** The deliberate breakages of the final proved version, when any copy was made. */
+/** The deliberate breakages of the final proved version, when the checks ran on at least one broken copy. */
 fun strengthShown(job: JobUi): Strength? =
-    if (!isProved(job)) null else finalProofs(job).firstNotNullOfOrNull { it.strength }?.takeIf { it.tried + it.skipped > 0 }
+    if (!isProved(job)) null else finalProofs(job).firstNotNullOfOrNull { it.strength }?.takeIf { it.tried > 0 }
 
 /** Checks that failed on an earlier version and pass on the final one. A check that was wrong caught no bug. */
 fun bugsFixed(job: JobUi): List<Bug> {

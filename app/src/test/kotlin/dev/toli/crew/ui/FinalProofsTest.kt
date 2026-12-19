@@ -44,7 +44,8 @@ class FinalProofsTest {
         assertEquals(s, strengthShown(proved))
         assertNull("a job that is not proved shows none", strengthShown(job(listOf(proof("a", pass = false).copy(strength = s)))))
         assertNull("an app with nothing to break shows none", strengthShown(job(listOf(proof("a").copy(strength = Strength(0, 0))))))
-        assertEquals("none tried, some skipped: still said", Strength(0, 0, skipped = 3), strengthShown(job(listOf(proof("a").copy(strength = Strength(0, 0, skipped = 3))))))
+        assertNull("none tried, some skipped: no check ran on a copy, so nothing is said", strengthShown(job(listOf(proof("a").copy(strength = Strength(0, 0, skipped = 3))))))
+        assertEquals(Strength(1, 1, skipped = 3), strengthShown(job(listOf(proof("a").copy(strength = Strength(1, 1, skipped = 3))))))
         assertNull("a proof without it shows none", strengthShown(job(listOf(proof("a")))))
         assertEquals("a second witness without it does not hide it", s, strengthShown(job(listOf(proof("a").copy(strength = s), proof("b")))))
     }

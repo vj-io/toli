@@ -62,7 +62,7 @@ class MutateTest {
         assertEquals(emptyList(), mutants(AppBundle(mapOf("index.html" to "<p>1 + 1 === 2</p>"))))
         assertEquals(emptyList(), mutants(AppBundle(mapOf("index.html" to "x", "app.js" to "h1.style.color = '#333'; show('item#2'); v2();"))))
         // Inside comments, strings, template literals and regular expressions nothing changes: no check could catch it.
-        val quiet = "// a += 1 === b\nconst s = 'x === y + 2'; /* b - c */ t = `${'$'}{a + b} 3`; x = /\\d+ \\+ 4/; q = \"it's 5\";\n"
+        val quiet = "// a += 1 === b\nconst s = 'x === y + 2'; /* b - c */ t = `${'$'}{a} + b 3`; x = /\\d+ \\+ 4/; q = \"it's 5\";\n"
         assertEquals(emptyList(), mutants(AppBundle(mapOf("app.js" to quiet))))
         assertEquals(listOf(MATH), mutants(AppBundle(mapOf("app.js" to quiet + "n = n + k;"))).map { it.kind })
         assertEquals(listOf(NUMBER), mutants(AppBundle(mapOf("app.js" to "a.x = 2.5;"))).map { it.kind })
@@ -70,8 +70,14 @@ class MutateTest {
         assertEquals("b.addEventListener('input', f); c.addEventListener(\"toli-never\", go)",
             mutants(AppBundle(mapOf("app.js" to "b.addEventListener('input', f); c.addEventListener(\"click\", go)"))).single().bundle.files["app.js"])
         // An escaped quote does not end a string, a block comment may span lines, and a "/" taken for a regular expression hides one line at most.
-        assertEquals(emptyList(), mutants(AppBundle(mapOf("app.js" to "s = 'it\\'s a + b'; /* note:\n n - k */"))))
+        assertEquals(emptyList(), mutants(AppBundle(mapOf("app.js" to "s = 'it\\'s a + b'; /* note:\n n - k */ t = `a \\` + b`;"))))
         assertEquals(listOf(MATH), mutants(AppBundle(mapOf("app.js" to "x = a++ / y;\nn = n + k;"))).map { it.kind })
+        // A template inside a template's ${'$'}{ }: its text stays hidden, the code around and inside the braces does not.
+        val nested = "el.innerHTML = `<ul>${'$'}{items.map(i => `<li>${'$'}{i.n} - 1</li>`).join('')}</ul>`;\nn = n + k;"
+        assertEquals("el.innerHTML = `<ul>${'$'}{items.map(i => `<li>${'$'}{i.n} - 1</li>`).join('')}</ul>`;\nn = n - k;",
+            mutants(AppBundle(mapOf("app.js" to nested))).single { it.kind == MATH }.bundle.files["app.js"])
+        assertEquals(listOf(MATH), mutants(AppBundle(mapOf("app.js" to nested))).map { it.kind })
+        assertEquals("t = `${'$'}{ {a: 1}.a + b } x`;".replace("+", "-"), mutants(AppBundle(mapOf("app.js" to "t = `${'$'}{ {a: 1}.a + b } x`;"))).first { it.kind == MATH }.bundle.files["app.js"])
     }
 
     // ---- running them ----

@@ -69,18 +69,35 @@ internal fun mutate(kind: String, text: String): String {
     }
 }
 
-/** [text] with the inside of every string, template literal, comment and regular expression replaced by NUL, same length. */
+/** [text] with the inside of every string, template literal, comment and regular expression replaced by NUL, same length. The code inside a template's ${ } stays. */
 internal fun code(text: String): String {
     val out = StringBuilder(text)
     var i = 0
     var last = '(' // the last code character that is not a space: decides whether a "/" starts a regular expression
+    var depth = 0 // open { in code
+    val holes = ArrayList<Int>() // the depth at each open ${ of a template
     fun hide(from: Int, to: Int) { for (k in from until minOf(to, text.length)) out[k] = '\u0000' }
+    /** Hides template text from [from] up to its closing backtick or its next ${, and returns where code goes on. */
+    fun template(from: Int): Int {
+        var j = from
+        while (j < text.length) {
+            when {
+                text[j] == '\\' -> j += 2
+                text[j] == '`' -> { hide(from, j); last = 'x'; return j + 1 }
+                text[j] == '$' && text.getOrNull(j + 1) == '{' -> { hide(from, j); holes += depth; last = '('; return j + 2 }
+                else -> j++
+            }
+        }
+        hide(from, text.length); return text.length
+    }
     while (i < text.length) {
         val c = text[i]
         when {
             c == '/' && text.getOrNull(i + 1) == '/' -> { val end = text.indexOf('\n', i).let { if (it < 0) text.length else it }; hide(i, end); i = end }
             c == '/' && text.getOrNull(i + 1) == '*' -> { val end = text.indexOf("*/", i + 2).let { if (it < 0) text.length else it + 2 }; hide(i, end); i = end }
-            c == '\'' || c == '"' || c == '`' || (c == '/' && last in "(,=:[!&|?{};+-*%<>~^" ) -> {
+            c == '`' -> i = template(i + 1)
+            c == '}' && holes.lastOrNull() == depth -> { holes.removeAt(holes.lastIndex); i = template(i + 1) }
+            c == '\'' || c == '"' || (c == '/' && last in "(,=:[!&|?{};+-*%<>~^") -> {
                 var j = i + 1; var inClass = false
                 while (j < text.length) {
                     val d = text[j]
@@ -88,12 +105,16 @@ internal fun code(text: String): String {
                     if (c == '/' && d == '[') inClass = true
                     if (c == '/' && d == ']') inClass = false
                     if (d == c && !inClass) break
-                    if (d == '\n' && c != '`') break
+                    if (d == '\n') break
                     j++
                 }
                 hide(i + 1, j); i = j + 1; last = 'x'
             }
-            else -> { if (!c.isWhitespace()) last = c; i++ }
+            else -> {
+                if (c == '{') depth++ else if (c == '}') depth--
+                if (!c.isWhitespace()) last = c
+                i++
+            }
         }
     }
     return out.toString()
