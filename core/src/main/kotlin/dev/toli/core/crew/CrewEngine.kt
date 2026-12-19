@@ -217,8 +217,14 @@ class CrewEngine(
     /** Asks for another look. It never interrupts or restarts work; the phone showing the app changes at once. */
     fun style(job: String, theme: Theme) = propose(job, JobEvent.Styled(theme.safe(), self))
 
+    /** The GitHub facts of a job are wishes like [style]: any phone sends them, the Lead appends them, no work is interrupted. */
+    fun link(job: String, repo: String, base: String) = propose(job, JobEvent.Linked(repo, self, base))
+    fun unlink(job: String) = propose(job, JobEvent.Unlinked(self))
+    fun pushed(job: String, n: Int, version: Hash, commit: String) = propose(job, JobEvent.Pushed(n, version, commit))
+    fun published(job: String, url: String) = propose(job, JobEvent.Published(url))
+
     /** Makes [bundle] the current version of a finished app, for a hand edit or a restore. The crew tests it and leaves it as it is. The current version changes nothing. */
-    fun edit(job: String, bundle: AppBundle, note: String) = change(job) { if (it.current == bundle.hash) null else JobEvent.Edited(bundle.hash, bundle, self, note.take(500)) }
+    fun edit(job: String, bundle: AppBundle, note: String, from: String = "") = change(job) { if (it.current == bundle.hash) null else JobEvent.Edited(bundle.hash, bundle, self, note.take(500), from) }
 
     /** Replaces the checks of a finished app by hand. Checks that did not change keep their ids. The crew tests the app against them and fixes it where it fails. The same checks change nothing. */
     fun setChecks(job: String, ui: List<UiId>, checks: List<Check>) = change(job) { v ->
@@ -294,6 +300,7 @@ class CrewEngine(
             post(from, CrewMsg.LogWant(wish.job, view?.log?.size ?: 0))
             return
         }
+        if ((event is JobEvent.Linked && event.by != from) || (event is JobEvent.Unlinked && event.by != from)) return // A phone speaks only for itself.
         if (view != null && granted(wish, view)) return
         when (event) {
             is JobEvent.Done -> { if (view?.over == true && event.version == view.current) again += wish.job; wake.trySend(Unit); return }
@@ -315,10 +322,12 @@ class CrewEngine(
                 }
             }
             is JobEvent.Styled -> {} // Only the stage is shown again; no work is interrupted.
+            is JobEvent.Linked, is JobEvent.Unlinked, is JobEvent.Pushed, is JobEvent.Published -> {} // Facts about GitHub; no work is interrupted.
             else -> return
         }
         if (attempt { append(wish.job, event, wish.at) }.onFailure { if (it !is Refused && from == self) { unstored[wish.job] = "This could not be saved: ${it.message}"; publish() } }.isFailure) return
         if (event is JobEvent.Styled) return views.getValue(wish.job).current?.let { present(wish.job, it) } ?: Unit
+        if (event.isGithub()) return
         paused -= wish.job
         if (event is JobEvent.Disputed && views.getValue(wish.job).done != null) again += wish.job // The finished app is tested on what is left.
         interrupt(wish.job)
@@ -335,6 +344,7 @@ class CrewEngine(
                 is JobEvent.Disputed -> it is JobEvent.Disputed && it.checkId == w.checkId
                 is JobEvent.Edited -> it is JobEvent.Edited && it.version == w.version
                 is JobEvent.ChecksSet -> it is JobEvent.ChecksSet && it.ui == w.ui && it.checks == w.checks
+                is JobEvent.Linked, is JobEvent.Unlinked, is JobEvent.Pushed, is JobEvent.Published -> it == w
                 else -> false
             }
         }
@@ -348,6 +358,8 @@ class CrewEngine(
         pending.removeAll { it.event !is JobEvent.Pinned && clock() - it.at > WISH_MS }
         pending.forEach { post(lead, CrewMsg.Log(listOf(it))) }
     }
+
+    private fun JobEvent.isGithub() = this is JobEvent.Linked || this is JobEvent.Unlinked || this is JobEvent.Pushed || this is JobEvent.Published
 
     private fun interrupt(job: String) {
         busy?.takeIf { it.job == job }?.work?.cancel()
@@ -389,7 +401,7 @@ class CrewEngine(
         }
         views[job] = view + entry
         if (event is JobEvent.Proved) partial -= event.proof.version
-        if (event !is JobEvent.Styled) { tries -= job; shunned.clear() } // A theme tap is no progress and no reason to forget past failures.
+        if (event !is JobEvent.Styled && !event.isGithub()) { tries -= job; shunned.clear() } // A theme tap is no progress and no reason to forget past failures.
         unstored -= job
         sessions().forEach { sendLog(it, listOf(entry)) }
         publish()

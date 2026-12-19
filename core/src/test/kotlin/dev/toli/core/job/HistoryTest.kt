@@ -48,6 +48,17 @@ class HistoryTest {
         assertEquals(v0.hash, rows[2].version)
     }
 
+    @Test fun `an edit that came from GitHub carries its commit into the row`() {
+        val v0 = app("zero"); val e1 = app("pulled"); val e2 = app("typed")
+        val sha = "c".repeat(40)
+        val rows = log(
+            JobEvent.Built(v0.hash, v0, "a", "first", "m", 1),
+            JobEvent.Edited(e1.hash, e1, "a", "From GitHub", sha),
+            JobEvent.Edited(e2.hash, e2, "a", "by hand"),
+        ).history()
+        assertEquals(listOf("", sha, ""), rows.map { it.from })
+    }
+
     @Test fun `diff keeps context and marks changes`() {
         assertEquals(
             listOf(DiffLine(' ', "a"), DiffLine('-', "b"), DiffLine('+', "x"), DiffLine(' ', "c")),

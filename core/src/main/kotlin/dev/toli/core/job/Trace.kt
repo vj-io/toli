@@ -99,6 +99,10 @@ fun traceOf(lines: List<String>, names: Map<NodeId, String> = emptyMap()): Trace
                 if (ev.version in v.versions && ev.version in number) step(ev.by, TraceRole.PERSON, "Restored version ${number.getValue(ev.version)}", version = ev.version)
                 else step(ev.by, TraceRole.PERSON, "The code was changed by hand", ev.note, version = ev.version)
             is JobEvent.ChecksSet -> step(ev.by, TraceRole.PERSON, "The checks were replaced by hand", ev.note)
+            is JobEvent.Linked -> step(ev.by, TraceRole.PERSON, "Linked to GitHub", ev.repo)
+            is JobEvent.Unlinked -> step(ev.by, TraceRole.PERSON, "Unlinked from GitHub")
+            is JobEvent.Pushed -> step(e.node, TraceRole.LEAD, "On GitHub: version ${ev.n}", ev.commit, version = ev.version)
+            is JobEvent.Published -> step(e.node, TraceRole.LEAD, "Published", ev.url)
         }
         v += e
     }

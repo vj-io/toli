@@ -1,0 +1,31 @@
+HTTP/2.0 201 Created
+Access-Control-Allow-Origin: *
+Access-Control-Expose-Headers: ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning
+Cache-Control: private, max-age=60, s-maxage=60
+Content-Length: 1647
+Content-Security-Policy: default-src 'none'
+Content-Type: application/json; charset=utf-8
+Date: Fri, 18 Dec 2026 07:58:35 GMT
+Etag: "c3d40d0a859a8828d59ab5e3d315021d986243144e9b22b805ebdacff07915d5"
+Location: https://api.github.com/repos/vj-io/toli-github-test/issues/comments/7834238281
+Referrer-Policy: origin-when-cross-origin, strict-origin-when-cross-origin
+Server: github.com
+Strict-Transport-Security: max-age=31536000; includeSubdomains; preload
+Vary: Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With
+X-Accepted-Oauth-Scopes: 
+X-Content-Type-Options: nosniff
+X-Frame-Options: deny
+X-Github-Api-Version-Selected: 2022-11-28
+X-Github-Edge-Region: centralindia
+X-Github-Media-Type: github.v3; format=json
+X-Github-Request-Id: 2A39:271FAE:112EFDA:1B4781D:6B24E7AB
+X-Oauth-Client-Id: 178c6fc778ccc68e1d6a
+X-Oauth-Scopes: delete_repo, gist, read:org, repo, workflow
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4974
+X-Ratelimit-Reset: 1797583735
+X-Ratelimit-Resource: core
+X-Ratelimit-Used: 26
+X-Xss-Protection: 0
+
+{"url":"https://api.github.com/repos/vj-io/toli-github-test/issues/comments/7834238281","html_url":"https://github.com/vj-io/toli-github-test/issues/1#issuecomment-7834238281","issue_url":"https://api.github.com/repos/vj-io/toli-github-test/issues/1","id":7834238281,"node_id":"IC_kwDOWYJ_o88AAAAB0vT9SQ","user":{"login":"vj-io","id":145822955,"node_id":"U_kgDOCLEU6w","avatar_url":"https://avatars.githubusercontent.com/u/145822955?u=673ad793b9a0976b689d1637abe4bf04054b9358&v=4","gravatar_id":"","url":"https://api.github.com/users/vj-io","html_url":"https://github.com/vj-io","followers_url":"https://api.github.com/users/vj-io/followers","following_url":"https://api.github.com/users/vj-io/following{/other_user}","gists_url":"https://api.github.com/users/vj-io/gists{/gist_id}","starred_url":"https://api.github.com/users/vj-io/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/vj-io/subscriptions","organizations_url":"https://api.github.com/users/vj-io/orgs","repos_url":"https://api.github.com/users/vj-io/repos","events_url":"https://api.github.com/users/vj-io/events{/privacy}","received_events_url":"https://api.github.com/users/vj-io/received_events","type":"User","user_view_type":"public","site_admin":false},"created_at":"2026-12-18T07:58:35Z","updated_at":"2026-12-18T07:58:35Z","author_association":"OWNER","body":"Toli is working on this.","reactions":{"url":"https://api.github.com/repos/vj-io/toli-github-test/issues/comments/7834238281/reactions","total_count":0,"+1":0,"-1":0,"laugh":0,"hooray":0,"confused":0,"heart":0,"rocket":0,"eyes":0},"performed_via_github_app":null,"minimized":null,"pin":null}

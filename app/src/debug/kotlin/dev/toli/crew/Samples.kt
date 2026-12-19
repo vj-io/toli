@@ -19,6 +19,7 @@ import dev.toli.core.sha256
 import dev.toli.crew.ui.BrainUi
 import dev.toli.crew.ui.CheckRow
 import dev.toli.crew.ui.CrewUiState
+import dev.toli.crew.ui.GitHubUi
 import dev.toli.crew.ui.JobRow
 import dev.toli.crew.ui.JobUi
 import dev.toli.crew.ui.LaneUi
@@ -161,6 +162,8 @@ object Samples {
         ),
         files = mapOf("index.html" to html1, "app.js" to "const owed = new Map();\n// shares\nreturn owed;"),
     )
+    /** Linked; version 1 is on GitHub, version 2 is not yet. */
+    private val linked = soloDone.copy(repo = "octocat/hostel-splitter", commits = mapOf(1 to "4f9c2a17be0d93c1e8a5f6b2d7c4e9a1b3f8d2c6"))
     private val pair = Opening(Over.PAIR)
     private const val QR = "toli://join?v=1&n=10t10t10t10t10t1&c=5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d&a=172.20.10.4:41873&t=Q2hhbmdlTWVQbGVhc2VPbmNl"
 
@@ -179,6 +182,15 @@ object Samples {
         "home_webview" to Sample(of(solo, null, BrainUi.None).copy(webView = "Android System WebView on this phone is version 140.0.7339.207, and Toli needs 152 or newer. Update it in the Play Store.")),
         "home_four" to Sample(of(leadOf3 + phone("f4", "Pixel 8a", false, Role.HELPER) + phone("f5", "Moto G85", false, Role.HELPER))),
 
+        "github_signed_out" to Sample(of(solo, null, BrainUi.None).copy(github = GitHubUi(deviceFlow = true)), Opening(Over.GITHUB)),
+        "github_signed_in" to Sample(of(solo, null, BrainUi.None).copy(github = GitHubUi(login = "octocat")), Opening(Over.GITHUB)),
+        "github_code" to Sample(of(solo, null, BrainUi.None).copy(github = GitHubUi(code = "WDJB-MJHT", waiting = true, deviceFlow = true)), Opening(Over.GITHUB)),
+        "github_job" to Sample(of(solo, job = soloDone).copy(github = GitHubUi(login = "octocat")), Opening(Over.GITHUB)),
+        "github_linked" to Sample(of(solo, job = linked).copy(github = GitHubUi(login = "octocat")), Opening(Over.GITHUB)),
+        "github_held" to Sample(of(solo, job = linked).copy(github = GitHubUi(login = "octocat", notes = mapOf("j1" to "GitHub has commits Toli does not know. Toli only takes commits made on top of its own."))), Opening(Over.GITHUB)),
+        "github_read_only" to Sample(of(leadOf2, job = linked).copy(github = GitHubUi(deviceFlow = true)), Opening(Over.GITHUB)),
+        "github_publish" to Sample(of(solo, job = linked.copy(canPublish = true)).copy(github = GitHubUi(login = "octocat")), Opening(Over.GITHUB)),
+        "github_published" to Sample(of(leadOf2, job = linked.copy(pageUrl = "https://octocat.github.io/hostel-splitter/")).copy(github = GitHubUi(deviceFlow = true)), Opening(Over.GITHUB)),
         "model_new" to Sample(of(solo, null, BrainUi.None), Opening(Over.MODEL, REQUEST, true)),
         "model_downloading" to Sample(of(solo, null, BrainUi.Downloading("Gemma 4 E2B", 812, 2482)), Opening(Over.MODEL)),
         "model_paused" to Sample(of(solo, null, BrainUi.Downloading("Gemma 4 E2B", 812, 2482, true)), Opening(Over.MODEL)),
@@ -222,6 +234,7 @@ object Samples {
         "card_cost" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.05, 0)))),
         "card_tokens" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.0, 3)))),
         "card_versions" to Sample(of(solo, job = soloDone), Opening(Over.VERSIONS)),
+        "card_versions_linked" to Sample(of(solo, job = linked), Opening(Over.VERSIONS)),
         "card_code" to Sample(of(solo, job = soloDone), Opening(Over.CODE)),
         "card_two" to Sample(of(leadOf2, job = soloDone.copy(proofs = listOf(bad, proof(v3, O, "OnePlus 10T"), proof(v3, A, "Galaxy A17"))))),
         "card_stopped" to Sample(of(leadOf2, job = job(Phase.STOPPED, failed, v1, proofs = listOf(bad), why = "3 rounds of fixes did not pass every check."))),

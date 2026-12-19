@@ -21,6 +21,8 @@ android {
         versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
+        // The client id of Toli's GitHub OAuth app is public. Without it, "Sign in with GitHub" is hidden and only "Paste a token" shows.
+        buildConfigField("String", "GITHUB_CLIENT_ID", "\"${providers.gradleProperty("toli.githubClientId").getOrElse("")}\"")
         manifestPlaceholders["label"] = "Toli"
     }
     signingConfigs {

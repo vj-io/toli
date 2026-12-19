@@ -1,6 +1,7 @@
 package dev.toli.core
 
 import dev.toli.core.agent.Prompts
+import dev.toli.core.github.GitHubError
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.MAX_BUNDLE_BYTES
 import dev.toli.core.job.problem
@@ -25,6 +26,7 @@ class TranslatedTest {
         "agent/PhotoRequest.kt", // the prompt for reading a photo: only the model reads it
         "runtime/WebAppDriver.kt", "prove/Prover.kt", // what a check measured: stays English for now, the model reads it too
         "link/Lanes.kt", "link/Session.kt", "link/Link.kt", "link/Pairing.kt", "link/LinkBench.kt", "store/FileLogStore.kt", "link/LinkStore.kt", // only in the system log
+        "github/GitHub.kt", // the sign-in sheet shows GitHubError messages, so the ones it can reach are kept by hand in said.xml
     )
     /** Here reasons also start with a small letter. Elsewhere such a text is a selector, a header or a line for the log. */
     private val smallToo = setOf("WifiDirectPath.kt", "CrewEngine.kt")
@@ -44,6 +46,13 @@ class TranslatedTest {
         "Check that ◌",
         // ModelSheet takes the end off, because the model is on the other phone
         "◌ on this phone", "on this phone",
+        // a commit status, read on GitHub
+        "◌ of ◌ checks proved on ◌", "Testing on the phones", "The phones did not finish testing it",
+        // an issue comment or a pull request, read on GitHub
+        "Toli is working on this: the crew changes the app and tests it on the phones.", "Toli opened #◌ with this change, tested on the phones.",
+        "The crew stopped before the change passed its checks, so there is no pull request. Why: ◌",
+        "A newer request on the phones replaced this change before it passed its checks, so there is no pull request.",
+        "Fixes #◌", "Tested on the phones: ◌, ◌.", "Commit status: https://github.com/◌/commit/◌",
     )
 
     private fun sentences(): List<Pair<String, String>> = listOf(File("src/main/kotlin"), File(app, "kotlin")).flatMap { root ->
@@ -53,6 +62,15 @@ class TranslatedTest {
                 .filter { s -> PART.replace(s, "").let { it.contains(Regex("[A-Za-z]{2}")) && (it[0] in 'A'..'Z' || it[0] == ' ' || f.name in smallToo) } }
                 .map { PART.replace(it, "◌").replace("\\$", "$").trim() }.filter { ' ' in it }.map { f.name to it }
         }
+    }
+
+    /** GitHub.kt is left out above. The sign-in, link and publish notices show its GitHubError messages, so those have their Hindi. */
+    @Test fun theGitHubErrorsANoticeShowsHaveTheirHindi() {
+        val shown = listOf(GitHubError.Unauthorized(), GitHubError.RateLimited(0), GitHubError.NotFound(), GitHubError.Conflict()).map { it.message.orEmpty() } +
+            "GitHub moved this repository." + // what the client throws for a 3xx
+            // the files of a laptop commit the client will not import (GitHubError.Unsupported), shown as the job's GitHub note
+            listOf("lib is a submodule.", "link is a symbolic link.", "tool is not an ordinary file.", "big.txt is over 1 MB.", "logo.png is not a text file.", "The file list is too large to read.")
+        assertEquals(emptyList(), shown.filter { s -> translated(s, hindi).none { it in 'ऀ'..'ॿ' } })
     }
 
     @Test fun everySentenceThatReachesAScreenHasItsHindi() {

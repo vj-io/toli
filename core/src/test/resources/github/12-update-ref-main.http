@@ -1,0 +1,29 @@
+HTTP/2.0 200 OK
+Access-Control-Allow-Origin: *
+Access-Control-Expose-Headers: ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning
+Cache-Control: private, max-age=60, s-maxage=60
+Content-Security-Policy: default-src 'none'
+Content-Type: application/json; charset=utf-8
+Date: Fri, 18 Dec 2026 07:58:10 GMT
+Etag: W/"6e1e8a85c7c48db439137afd9c647e3708620b364fe7d2e0f1382c0db1afe9ba"
+Referrer-Policy: origin-when-cross-origin, strict-origin-when-cross-origin
+Server: github.com
+Strict-Transport-Security: max-age=31536000; includeSubdomains; preload
+Vary: Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With
+X-Accepted-Oauth-Scopes: repo
+X-Content-Type-Options: nosniff
+X-Frame-Options: deny
+X-Github-Api-Version-Selected: 2022-11-28
+X-Github-Edge-Region: centralindia
+X-Github-Media-Type: github.v3; format=json
+X-Github-Request-Id: 8035:2BBD00:1136A3F:1B4E79A:6B24E791
+X-Oauth-Client-Id: 178c6fc778ccc68e1d6a
+X-Oauth-Scopes: delete_repo, gist, read:org, repo, workflow
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4989
+X-Ratelimit-Reset: 1797583735
+X-Ratelimit-Resource: core
+X-Ratelimit-Used: 11
+X-Xss-Protection: 0
+
+{"ref":"refs/heads/main","node_id":"REF_kwDOWYJ_o69yZWZzL2hlYWRzL21haW4","url":"https://api.github.com/repos/vj-io/toli-github-test/git/refs/heads/main","object":{"sha":"bdeee85da4f4ff3254c8d66c09379bc1f17993dc","type":"commit","url":"https://api.github.com/repos/vj-io/toli-github-test/git/commits/bdeee85da4f4ff3254c8d66c09379bc1f17993dc"}}

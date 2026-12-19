@@ -115,13 +115,16 @@ class GalleryActivity : ComponentActivity() {
     }
 }
 
+/** One entry of [GalleryActivity.calls], as "name(arguments)"; the token of GitHub is left out. */
+internal fun recorded(name: String, args: Array<Any?>?) = if (name == "githubToken") name else name + args.orEmpty().joinToString(prefix = "(", postfix = ")")
+
 /** Writes down what the screens ask for instead of doing it. */
 fun actions(onReplay: (Int?) -> Unit = {}) = Proxy.newProxyInstance(CrewActions::class.java.classLoader, arrayOf(CrewActions::class.java)) { self, m, args ->
     if (m.declaringClass != CrewActions::class.java) return@newProxyInstance when (m.name) { "hashCode" -> System.identityHashCode(self); "equals" -> self === args?.get(0); else -> "actions" }
-    val call = m.name + args.orEmpty().joinToString(prefix = "(", postfix = ")")
+    val call = recorded(m.name, args)
     GalleryActivity.calls += call
-    // The key of a cloud model must not reach the log, not even from a gallery.
-    Log.i(TAG, "action " + if (m.name == "setCloudModel") m.name else call)
+    // The key of a cloud model and the token of GitHub must not reach the log, not even from a gallery.
+    Log.i(TAG, "action " + if (m.name == "setCloudModel" || m.name == "githubToken") m.name else call)
     if (m.name == "replay") onReplay(args?.get(0) as Int?)
     null
 } as CrewActions

@@ -349,12 +349,65 @@
         <item>सुधार के %1$s राउंड के बाद भी सारी जाँचें पास नहीं हुईं।</item>
         <item>%1$s does not answer</item>
         <item>%1$s जवाब नहीं दे रहा</item>
+        <item>GitHub has commits Toli does not know. Toli only takes commits made on top of its own.</item>
+        <item>GitHub पर ऐसे कमिट हैं जो Toli नहीं जानता। Toli सिर्फ़ वही कमिट लेता है जो उसके अपने कमिट के ऊपर बने हों।</item>
+        <item>%1$s (from GitHub %2$s)</item>
+        <item>%1$s (GitHub से %2$s)</item>
         <item>This text is over 128,000 characters, and that is the most the crew can take.</item>
         <item>यह पाठ 128,000 अक्षरों से लंबा है, और क्रू इससे ज़्यादा नहीं ले सकता।</item>
         <item>Removed by you.</item>
         <item>आपने हटाई।</item>
         <item>The app must keep at least one check, so the last one cannot be removed.</item>
         <item>ऐप के पास कम से कम एक जाँच रहनी चाहिए, इसलिए आख़िरी जाँच हटाई नहीं जा सकती।</item>
+        <!-- GitHub sign-in -->
+        <item>GitHub refused the sign-in.</item>
+        <item>GitHub ने साइन इन नहीं माना।</item>
+        <item>GitHub\'s request limit is used up.</item>
+        <item>GitHub की अनुरोध सीमा खत्म हो गई है।</item>
+        <item>The connection to GitHub was lost.</item>
+        <item>GitHub से कनेक्शन टूट गया।</item>
+        <item>GitHub\'s answer was not understood.</item>
+        <item>GitHub का जवाब समझ नहीं आया।</item>
+        <item>GitHub\'s answer was too large.</item>
+        <item>GitHub का जवाब बहुत बड़ा था।</item>
+        <item>GitHub answered %1$s.</item>
+        <item>GitHub ने %1$s जवाब दिया।</item>
+        <item>GitHub could not find it.</item>
+        <item>GitHub को यह नहीं मिला।</item>
+        <item>GitHub reports a conflict.</item>
+        <item>GitHub ने टकराव बताया।</item>
+        <item>GitHub moved this repository.</item>
+        <item>GitHub ने यह रिपॉज़िटरी दूसरी जगह कर दी है।</item>
+        <!-- GitHub mirror -->
+        <item>%1$s is a submodule.</item>
+        <item>%1$s एक सबमॉड्यूल है।</item>
+        <item>%1$s is a symbolic link.</item>
+        <item>%1$s एक सिम्बॉलिक लिंक है।</item>
+        <item>%1$s is not an ordinary file.</item>
+        <item>%1$s साधारण फ़ाइल नहीं है।</item>
+        <item>%1$s is over 1 MB.</item>
+        <item>%1$s 1 MB से बड़ी है।</item>
+        <item>%1$s is not a text file.</item>
+        <item>%1$s टेक्स्ट फ़ाइल नहीं है।</item>
+        <item>The file list is too large to read.</item>
+        <item>फ़ाइलों की सूची पढ़ने के लिए बहुत बड़ी है।</item>
+        <item>GitHub has more than 100 commits Toli has not seen. Push them as one, or link a new repository.</item>
+        <item>GitHub पर 100 से ज़्यादा ऐसे कमिट हैं जो Toli ने नहीं देखे। उन्हें एक कमिट में भेजें, या नई रिपॉज़िटरी जोड़ें।</item>
+        <item>GitHub cannot find this repository. If it was deleted, unlink the app and link it again.</item>
+        <item>GitHub को यह रिपॉज़िटरी नहीं मिल रही। अगर वह हटा दी गई है, तो ऐप को GitHub से अलग करके फिर से जोड़ें।</item>
+        <item>GitHub refused this token for the repository. It needs the Contents, Commit statuses, Issues, Pull requests and Pages permissions; sign in again with them.</item>
+        <item>GitHub ने इस रिपॉज़िटरी के लिए यह टोकन नहीं माना। इसे Contents, Commit statuses, Issues, Pull requests और Pages की अनुमति चाहिए; उनके साथ फिर से साइन इन करें।</item>
+        <item>GitHub does not let this token read or answer the repository\'s issues. To have issues labelled toli answered, sign in again with the Issues and Pull requests permissions.</item>
+        <item>GitHub इस टोकन को रिपॉज़िटरी के issues पढ़ने या उनका जवाब देने नहीं देता। toli लेबल वाले issues का जवाब पाने के लिए Issues और Pull requests की अनुमति के साथ फिर से साइन इन करें।</item>
+        <item>GitHub cannot find the issue Toli was answering: it was deleted or moved to another repository. Toli goes on with the next issue.</item>
+        <item>Toli जिस issue का जवाब दे रहा था, वह GitHub को नहीं मिल रहा: उसे हटा दिया गया या किसी और रिपॉज़िटरी में ले जाया गया। Toli अगले issue पर काम करेगा।</item>
+        <item>GitHub refused Toli\'s answer to an issue three times, so Toli gave up on that issue and goes on with the next one.</item>
+        <item>GitHub ने एक issue पर Toli का जवाब तीन बार नहीं माना, इसलिए Toli ने वह issue छोड़ दिया और अगले पर काम करेगा।</item>
+        <item>An issue\'s pull request waits: no version of the app from before its change is on GitHub yet.</item>
+        <item>एक issue का pull request रुका है: उसके बदलाव से पहले का ऐप का कोई भी वर्शन अभी GitHub पर नहीं है।</item>
+        <item>A branch for an issue already exists on GitHub with other changes, so Toli opened no pull request for that issue and goes on with the next one.</item>
+        <item>किसी issue की branch GitHub पर पहले से है और उसमें दूसरे बदलाव हैं, इसलिए Toli ने उस issue के लिए pull request नहीं खोला और अगले issue पर काम करेगा।</item>
+
         <item>Tap Try again so the crew finishes your last request, then change the code.</item>
         <item>\"फिर कोशिश करें\" दबाइए ताकि क्रू आपकी पिछली माँग पूरी करे, फिर कोड बदलिए।</item>
         <item>Tap Try again so the crew finishes your last request, then change the checks.</item>
@@ -405,6 +458,14 @@
         <item>कोड हाथ से बदला गया</item>
         <item>The checks were replaced by hand</item>
         <item>जाँचें हाथ से बदली गईं</item>
+        <item>Linked to GitHub</item>
+        <item>GitHub से जोड़ा</item>
+        <item>Unlinked from GitHub</item>
+        <item>GitHub से हटाया</item>
+        <item>On GitHub: version %1$s</item>
+        <item>GitHub पर: वर्शन %1$s</item>
+        <item>Published</item>
+        <item>प्रकाशित</item>
         <item>Event of an unknown type: %1$s</item>
         <item>अनजाने प्रकार की घटना: %1$s</item>
 

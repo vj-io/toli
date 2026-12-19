@@ -1,6 +1,7 @@
 package dev.toli.core.job
 
 import dev.toli.core.Hash
+import dev.toli.core.NodeId
 
 enum class JobPhase { CHECKS, PLAN, BUILD, PROVE, FIX, DONE, STOPPED }
 
@@ -55,6 +56,15 @@ data class JobView(
     val theme: Theme = Theme(),
     /** The current version is a hand edit that the crew has not changed. A repeated request clears it. */
     val handmade: Boolean = false,
+    /** The GitHub repo this job is linked to, "" when not linked. */
+    val repo: String = "",
+    /** GitHub's initial commit, counted as known. */
+    val base: String = "",
+    /** The phone that talks to GitHub for this job. */
+    val githubPhone: NodeId? = null,
+    /** History row number to the GitHub commit it is on. Stays after [JobEvent.Unlinked]. */
+    val commits: Map<Int, String> = emptyMap(),
+    val pageUrl: String = "",
     /** The house rules of the newest request. A request sent without rules clears them. */
     val rules: String = "",
 ) {
@@ -134,6 +144,12 @@ data class JobView(
             is JobEvent.Done -> v.copy(done = ev.version, proven = ev.version, stopped = null)
             is JobEvent.Stopped -> v.copy(stopped = ev.why)
             is JobEvent.Styled -> v.copy(theme = ev.theme.safe())
+            // A new link starts from what that repository holds; the commits and the page of an earlier one are not its own.
+            is JobEvent.Linked -> v.copy(repo = ev.repo, base = ev.base, githubPhone = ev.by, commits = emptyMap(), pageUrl = "")
+            // The commits and the page stay known: they are on GitHub whether or not this job is still linked.
+            is JobEvent.Unlinked -> v.copy(repo = "", githubPhone = null)
+            is JobEvent.Pushed -> v.copy(commits = commits + (ev.n to ev.commit))
+            is JobEvent.Published -> v.copy(pageUrl = ev.url)
             // The edit is the new current version, tested from scratch. No start-up repair of a hand edit.
             is JobEvent.Edited -> v.copy(
                 versions = versions + (ev.version to ev.bundle), current = ev.version, built = true, handmade = true, repaired = true,

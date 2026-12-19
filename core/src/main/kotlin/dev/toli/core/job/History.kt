@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonUnquotedLiteral
 
 /** One main version of a job. [passed] of [of] checks held in the newest proof of that version, null when it was never tested. [model] is empty for a hand edit. */
-data class VersionRow(val n: Int, val version: Hash, val note: String, val by: NodeId, val model: String, val at: Long, val passed: Int?, val of: Int?)
+data class VersionRow(val n: Int, val version: Hash, val note: String, val by: NodeId, val model: String, val at: Long, val passed: Int?, val of: Int?, val from: String = "")
 
 /**
  * Round-0 builds, self-repair, kept fixes and edits (a restore is an edit) in log order. A race candidate that lost never shows.
@@ -31,7 +31,7 @@ fun JobView.history(): List<VersionRow> {
         val built = e.event as? JobEvent.Built
         VersionRow(
             i + 1, version, note, built?.by ?: (e.event as JobEvent.Edited).by, built?.model.orEmpty(), e.at,
-            proof?.results?.count { it.pass }, proof?.results?.size,
+            proof?.results?.count { it.pass }, proof?.results?.size, (e.event as? JobEvent.Edited)?.from.orEmpty(),
         )
     }
 }

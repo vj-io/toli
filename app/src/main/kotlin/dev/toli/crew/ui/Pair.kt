@@ -174,8 +174,7 @@ private fun PasteLink(actions: CrewActions) {
 
 /** Draws [text] as a QR code with its four-module quiet zone. Encoding runs off the main thread. */
 @Composable
-fun QrCode(text: String, modifier: Modifier = Modifier) {
-    val label = stringResource(R.string.qr_label)
+fun QrCode(text: String, modifier: Modifier = Modifier, label: String = stringResource(R.string.qr_label)) {
     val code by produceState<BitMatrix?>(null, text) { value = withContext(Dispatchers.Default) { qr(text) } }
     Canvas(modifier.background(Color.White, Shapes.tile).border(Edge.line, Ink.ink, Shapes.tile).semantics { contentDescription = label }) {
         val m = code ?: return@Canvas

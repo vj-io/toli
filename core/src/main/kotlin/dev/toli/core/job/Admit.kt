@@ -16,6 +16,13 @@ private const val MAX_FILES = 20
 private const val MAX_EVENT_CHARS = 128_000
 private val jobId = Regex("[A-Za-z0-9_-]{1,64}")
 private val fileName = Regex("[a-z0-9._-]+")
+private val repoName = Regex("[A-Za-z0-9-]+/[A-Za-z0-9._-]{1,100}")
+private val commitId = Regex("[0-9a-f]{40}")
+private const val MAX_URL = 300
+
+/** An https address with a host, and no whitespace or control character anywhere. */
+private fun pageUrl(url: String): Boolean =
+    url.none { it.isWhitespace() || it.isISOControl() } && runCatching { java.net.URI(url) }.getOrNull()?.let { it.scheme == "https" && !it.host.isNullOrEmpty() } == true
 
 /** What the first entry of a log points back to. Binds the chain to its job. */
 fun genesis(job: String): Hash = sha256(job)
@@ -57,6 +64,7 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
         is JobEvent.Disputed -> done == null || live.size > 1 // A finished app keeps one check at least; it is tested again.
         is JobEvent.Done -> done == null
         is JobEvent.Styled -> true
+        is JobEvent.Linked, is JobEvent.Unlinked, is JobEvent.Pushed, is JobEvent.Published -> true // GitHub facts touch no work.
         is JobEvent.Edited -> true // Refused below unless the job has ended.
         is JobEvent.ChecksSet -> true // Refused below unless the job has ended.
         is JobEvent.Proved -> ev.proof.version == current && ev.proof.results.map { it.checkId }.toSet() == live.map { it.id }.toSet() // tested again
@@ -97,6 +105,7 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
             !changeable -> "an edit needs a finished app"
             ev.version != ev.bundle.hash -> "the version does not match the files"
             ev.note.length > 2_000 -> "the entry is too large"
+            ev.from.isNotEmpty() && !commitId.matches(ev.from) -> "the commit is not a commit id"
             else -> editProblem(ev.bundle)
         }
         is JobEvent.ChecksSet -> when {
@@ -107,6 +116,22 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
             else -> null
         }
         is JobEvent.Stopped, is JobEvent.Styled -> null
+        is JobEvent.Linked -> when {
+            repo.isNotEmpty() -> "the job is linked to GitHub already"
+            !repoName.matches(ev.repo) || ev.repo.substringAfter('/').all { it == '.' } -> "not a GitHub repository name"
+            ev.base.isNotEmpty() && !commitId.matches(ev.base) -> "the commit is not a commit id"
+            else -> null
+        }
+        is JobEvent.Unlinked -> unless(repo.isNotEmpty(), "the job is not linked to GitHub")
+        is JobEvent.Pushed -> when {
+            repo.isEmpty() -> "the job is not linked to GitHub"
+            !commitId.matches(ev.commit) -> "the commit is not a commit id"
+            else -> unless(history().getOrNull(ev.n - 1)?.version == ev.version, "no such version")
+        }
+        is JobEvent.Published -> when {
+            repo.isEmpty() -> "the job is not linked to GitHub"
+            else -> unless(ev.url.length <= MAX_URL && pageUrl(ev.url), "the page address is not usable")
+        }
     }
 }
 

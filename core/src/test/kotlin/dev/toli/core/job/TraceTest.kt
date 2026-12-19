@@ -149,4 +149,21 @@ class TraceTest {
         assertEquals(listOf("The code was changed by hand", "Restored version 1"), t.steps.drop(2).map { it.what })
         assertEquals(listOf(2, 1), t.steps.drop(2).map { it.n })
     }
+
+    @Test fun `linking, sending to GitHub and publishing each read as a step`() {
+        val v0 = AppBundle(mapOf("index.html" to "zero"))
+        val l = log(
+            "a" to JobEvent.Pinned("make it", sha256("make it")),
+            "a" to JobEvent.Built(v0.hash, v0, "a", "first", "m", 1),
+            "a" to JobEvent.Linked("me/app", "b"),
+            "a" to JobEvent.Pushed(1, v0.hash, "abc123"),
+            "a" to JobEvent.Published("https://me.github.io/app/"),
+            "a" to JobEvent.Unlinked("b"),
+        )
+        val t = traceOf(l)
+        assertNull(t.brokenAt)
+        assertEquals(listOf("Linked to GitHub", "On GitHub: version 1", "Published", "Unlinked from GitHub"), t.steps.drop(2).map { it.what })
+        assertEquals(listOf("me/app", "abc123", "https://me.github.io/app/", ""), t.steps.drop(2).map { it.detail })
+        assertEquals(listOf(TraceRole.PERSON, TraceRole.LEAD, TraceRole.LEAD, TraceRole.PERSON), t.steps.drop(2).map { it.role })
+    }
 }

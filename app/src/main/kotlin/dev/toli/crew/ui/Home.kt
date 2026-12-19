@@ -62,7 +62,7 @@ internal const val MAX_REQUEST = 2_000
 @Composable
 fun HomeScreen(
     crew: Crew, history: List<JobRow>, voice: VoiceUi, draft: MutableState<String>, ring: Ring, actions: CrewActions,
-    onAsk: () -> Unit, onModel: () -> Unit, onRules: () -> Unit, onPhone: (NodeId) -> Unit, onAdd: () -> Unit, photo: PhotoUi = PhotoUi(),
+    onAsk: () -> Unit, onModel: () -> Unit, onRules: () -> Unit, onGithub: () -> Unit, onPhone: (NodeId) -> Unit, onAdd: () -> Unit, photo: PhotoUi = PhotoUi(),
     webView: String? = null, hints: List<Hint> = emptyList(),
 ) {
     val side = Modifier.padding(horizontal = Space.l)
@@ -75,6 +75,7 @@ fun HomeScreen(
             RequestTile(draft, voice, photo, ring, actions, onAsk)
             BrainLine(crew.brain, onModel)
             DeskButton(stringResource(R.string.rules_title), onRules, Modifier.fillMaxWidth(), icon = R.drawable.ic_edit)
+            DeskButton(stringResource(R.string.github_title), onGithub, Modifier.fillMaxWidth(), icon = R.drawable.ic_share)
         }
         BeforeLongJob(hints, side)
         Column(side, Arrangement.spacedBy(Space.s)) {

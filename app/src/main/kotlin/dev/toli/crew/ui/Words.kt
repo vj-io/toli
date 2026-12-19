@@ -165,6 +165,10 @@ fun logWords(e: LogEntry, name: (NodeId) -> String): String = when (val v = e.ev
     is JobEvent.Styled -> stringResource(R.string.log_styled, accentName(v.theme.safe().accent))
     is JobEvent.Edited -> stringResource(R.string.log_edited, v.note)
     is JobEvent.ChecksSet -> stringResource(R.string.log_checks_set, said(v.note))
+    is JobEvent.Linked -> stringResource(R.string.log_linked, v.repo)
+    is JobEvent.Unlinked -> stringResource(R.string.log_unlinked)
+    is JobEvent.Pushed -> stringResource(R.string.log_pushed, v.n)
+    is JobEvent.Published -> stringResource(R.string.log_published, v.url)
 }
 
 /** The runtime names the capability in English; anything it does not know is shown as it came. */

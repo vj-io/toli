@@ -1,0 +1,30 @@
+HTTP/2.0 200 OK
+Access-Control-Allow-Origin: *
+Access-Control-Expose-Headers: ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning
+Cache-Control: private, max-age=86400, s-maxage=86400
+Content-Security-Policy: default-src 'none'
+Content-Type: application/json; charset=utf-8
+Date: Fri, 18 Dec 2026 08:29:57 GMT
+Etag: W/"a6ff0b326fd2b4d502525eac49579d3bcae57c598915d43f09448d263820f5d4"
+Last-Modified: Fri, 18 Dec 2026 07:58:13 GMT
+Referrer-Policy: origin-when-cross-origin, strict-origin-when-cross-origin
+Server: github.com
+Strict-Transport-Security: max-age=31536000; includeSubdomains; preload
+Vary: Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With
+X-Accepted-Oauth-Scopes: 
+X-Content-Type-Options: nosniff
+X-Frame-Options: deny
+X-Github-Api-Version-Selected: 2022-11-28
+X-Github-Edge-Region: centralindia
+X-Github-Media-Type: github.v3; format=json
+X-Github-Request-Id: A682:36F33:125D8A0:1D1C76A:6B24EF05
+X-Oauth-Client-Id: 178c6fc778ccc68e1d6a
+X-Oauth-Scopes: delete_repo, gist, read:org, repo, workflow
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4979
+X-Ratelimit-Reset: 1797583589
+X-Ratelimit-Resource: core
+X-Ratelimit-Used: 21
+X-Xss-Protection: 0
+
+{"sha":"bfb8591cba856ef4af5ed58b89e031a26c919009","url":"https://api.github.com/repos/vj-io/toli-github-test/git/trees/bfb8591cba856ef4af5ed58b89e031a26c919009","tree":[{"path":"app.js","mode":"100644","type":"blob","sha":"3f77d6340b448ac94d0b8cad32e932a09f643332","size":20,"url":"https://api.github.com/repos/vj-io/toli-github-test/git/blobs/3f77d6340b448ac94d0b8cad32e932a09f643332"},{"path":"img","mode":"040000","type":"tree","sha":"769cd2ade0fabca17448afa386e34b1831943b0b","url":"https://api.github.com/repos/vj-io/toli-github-test/git/trees/769cd2ade0fabca17448afa386e34b1831943b0b"},{"path":"img/logo.png","mode":"100644","type":"blob","sha":"5df20ba85a799184999aae3a98ce64f7bd8cad5e","size":69,"url":"https://api.github.com/repos/vj-io/toli-github-test/git/blobs/5df20ba85a799184999aae3a98ce64f7bd8cad5e"},{"path":"lib","mode":"160000","type":"commit","sha":"6b8931e85aa39a85550c6c4d9b19cb4c2e83ad5f"},{"path":"link","mode":"120000","type":"blob","sha":"3f77d6340b448ac94d0b8cad32e932a09f643332","size":20,"url":"https://api.github.com/repos/vj-io/toli-github-test/git/blobs/3f77d6340b448ac94d0b8cad32e932a09f643332"},{"path":"run.sh","mode":"100755","type":"blob","sha":"3f77d6340b448ac94d0b8cad32e932a09f643332","size":20,"url":"https://api.github.com/repos/vj-io/toli-github-test/git/blobs/3f77d6340b448ac94d0b8cad32e932a09f643332"}],"truncated":false}
