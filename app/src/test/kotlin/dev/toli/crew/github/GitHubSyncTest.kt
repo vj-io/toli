@@ -61,6 +61,7 @@ private const val TOO_MANY = "GitHub has more than 100 commits Toli has not seen
 private const val GONE = "GitHub cannot find this repository. If it was deleted, unlink the app and link it again."
 private const val REFUSED = "GitHub refused this token for the repository. It needs the Contents, Commit statuses, Issues, Pull requests and Pages permissions; sign in again with them."
 private const val STARTED = "Toli is working on this: the crew changes the app and tests it on the phones."
+private const val CLOSED = "Toli did not make this change and will not work on this issue any more: the app was finished again on the phones without a new run of this request. There is no pull request. To ask again, open a new issue labelled toli."
 private const val STOPPED = "The crew stopped before the change passed its checks, so there is no pull request. Why: "
 private const val REPLACED = "A newer request on the phones replaced this change before it passed its checks, so there is no pull request."
 private fun opened(n: Int) = "Toli opened #$n with this change, tested on the phones."
@@ -326,6 +327,23 @@ class GitHubSyncTest {
         allOnGitHub(crew)
         assertEquals(repo.written[2], repo.commits.getValue(repo.written[3]).parent)
         assertTrue("a phone no longer in the crew is named by its proof", "Toli-Phone: OnePlus 10T" in repo.commits.getValue(repo.written[0]).message)
+    }
+
+    /** The rows are by "a", which is not in the crew now and proved nothing in this job: its name is what another job's proof of it says, as the evidence card shows it. */
+    @Test fun aPhoneThatMadeRowsButProvedNothingHereIsNamedByItsProofInAnotherJobNotByItsId() {
+        val other = JobView("j2") + JobEvent.Proved(Proof(apps[0].hash, "a", "OnePlus 10T 5G (OnePlus CPH2413)", checks.map { CheckResult(it.id, true) }, Metrics(1)))
+        val crew = Crew(five(repo.root), more = listOf(other))
+        crew.state.update { it.copy(jobs = it.jobs + (J to it.jobs.getValue(J).let { v -> v.copy(proofs = v.proofs.map { p -> p.copy(by = "b") }) })) }
+        runBlocking { runFor(crew, 1_000) }
+        assertEquals(5, repo.written.size)
+        assertTrue(repo.commits.getValue(repo.written[0]).message, "Toli-Phone: OnePlus 10T 5G\n" in repo.commits.getValue(repo.written[0]).message + "\n")
+    }
+
+    @Test fun aProofsDeviceNameLosesItsMakerAndModelSuffixInTheTrailer() {
+        val crew = Crew(five(repo.root))
+        crew.state.update { it.copy(jobs = it.jobs + (J to it.jobs.getValue(J).let { v -> v.copy(proofs = v.proofs.map { p -> p.copy(device = "OnePlus 10T 5G (OnePlus CPH2413)") }) })) }
+        runBlocking { runFor(crew, 1_000) }
+        assertTrue(repo.commits.getValue(repo.written[0]).message, "Toli-Phone: OnePlus 10T 5G\n" in repo.commits.getValue(repo.written[0]).message + "\n")
     }
 
     @Test fun aLostPushedAfterCommitThreeIsRecordedFromGitHubsHeadNotWrittenAgain() {
@@ -2481,9 +2499,27 @@ class GitHubSyncTest {
             job.cancel()
         }
         assertEquals(setOf(1, 2, 3, 4, 5, 7), crew.view.commits.keys)
-        assertEquals(listOf(3 to STARTED, 3 to STOPPED + "It still failed after 3 rounds of fixes.", 4 to STARTED), repo.comments)
+        assertEquals(listOf(3 to STARTED, 3 to STOPPED + "It still failed after 3 rounds of fixes.", 3 to CLOSED, 4 to STARTED), repo.comments)
         assertEquals(0, repo.count("pull"))
         assertEquals("the next issue is taken", listOf(J to requestOf(issue(3)), J to requestOf(reset)), crew.changes)
+    }
+
+    @Test(timeout = 20_000) fun aStoppedIssueThatEndsBecauseTheJobFinishedAgainGetsOneClosingCommentAlsoAcrossRestarts() {
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        runBlocking {
+            val job = launch { sync(crew).run() }
+            time.pass(1_000)
+            answers(crew, listOf(fixes[0]), stopped = "It still failed after 3 rounds of fixes.") // row 6
+            crew.add(JobEvent.Edited(apps[5].hash, apps[5], "a", "edit 7"))
+            crew.add(proved(apps[5]))
+            crew.add(JobEvent.Done(apps[5].hash)) // finished again without a run of the request
+            time.pass(3 * 60_000)
+            job.cancel()
+            runFor(crew, 3 * 60_000) // a new start says nothing more
+        }
+        assertEquals(listOf(3 to STARTED, 3 to STOPPED + "It still failed after 3 rounds of fixes.", 3 to CLOSED), repo.comments)
+        assertEquals(0, repo.count("pull"))
     }
 
     @Test(timeout = 20_000) fun theIssuesTextTypedAgainAfterItsStoppedRunEndedIsTheJobsOwnRun() {
