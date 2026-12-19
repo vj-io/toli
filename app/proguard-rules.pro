@@ -6,3 +6,6 @@
 -keep class com.google.ai.edge.litert.** { *; }
 -dontwarn com.google.android.play.core.**
 -dontwarn com.google.android.gms.tasks.**
+# WorkManager (Improve.kt) opens its Room database by class name; without these the release build crashes at launch.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }

@@ -2,6 +2,11 @@
 
 **iQOO Builders Cup 2026 · Productivity track · Round 2 prototype**
 
+> **For judges**
+> - **Install:** [toli-0.3.1.apk](https://github.com/vj-io/toli/releases/download/v0.3.1/toli-0.3.1.apk) (direct download, Android 10+, 64-bit). Notes: [v0.3.1 release](https://github.com/vj-io/toli/releases/tag/v0.3.1).
+> - **Pitch deck:** [toli-round2-deck.pdf](https://github.com/vj-io/toli/releases/download/v0.3.0/toli-round2-deck.pdf)
+> - **Try it in five minutes:** one phone is enough. Tap a starter or type a request, tap "Build it", and pick the on-phone model (one download, works offline) or your own AI key. See [Try it](#try-it).
+
 Toli (टोली, Hindi for "crew") builds small apps on phones, with no computer. You say what you need in your own words. One phone writes the app, one shows it running, one tests it. A phone that is alone does all three jobs. Toli says "done" only when a real phone has tapped and typed through every check and every check passed.
 
 ## Why
