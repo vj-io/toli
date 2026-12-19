@@ -5,6 +5,7 @@ import dev.toli.core.job.CheckResult
 import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobPhase
 import dev.toli.core.job.Step
+import dev.toli.core.model.ModelError
 import dev.toli.core.model.ModelRequest
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -64,7 +65,7 @@ class CheckReviewTest {
      * "a" leads with a cloud model, "b" writes the checks with its own model and tests. Fixes in rounds 1 and 3 are new versions that change nothing
      * the checks see; in round 2 both lanes give back the app unchanged, so that round tests nothing, as on the phones.
      */
-    private suspend fun TestScope.tuition(review: (ModelRequest) -> String): Crew {
+    private suspend fun TestScope.tuition(judge: (Check) -> CheckResult? = ::judge, review: (ModelRequest) -> String): Crew {
         var fixes = 0
         val answer: (ModelRequest) -> String = { r ->
             when (r.kind) {
@@ -85,7 +86,7 @@ class CheckReviewTest {
         val rig = Rig(this)
         rig.phone("a", lead, 12_000); rig.phone("b", phone, 8_000)
         rig.connectAll(); rig.settled("a", "b")
-        rig.phones.values.forEach { it.driver.judge = ::judge }
+        rig.phones.values.forEach { it.driver.judge = judge }
         return Crew(rig, lead, phone, rig.phones.getValue("a").engine.ask(tuition, "en"))
     }
 
@@ -142,5 +143,36 @@ class CheckReviewTest {
         assertEquals(2, crew.a.events(crew.job).count { it is JobEvent.CheckReviewed })
         assertNull(crew.a.view(crew.job).done)
         crew.rig.checkLogs("a", "b")
+    }
+
+    @Test fun `a repaired check that still fails gets two more rounds, is not reviewed again, and stops on the same-way words`() = runTest {
+        // The app really never shows the attendance: once the check adds a student, it fails on the percentage, in every version.
+        val crew = tuition({ c -> judge(c) ?: c.steps.indexOfFirst { it is Step.ExpectNumber && it.target == "attendance-percentage" }.takeIf { it >= 0 }?.let { CheckResult(c.id, false, it, "100.0", "0") } }) { r ->
+            repaired.entries.first { it.key in r.messages[0].text }.value
+        }
+        crew.ended()
+        val events = crew.a.events(crew.job)
+        assertEquals(listOf("c2", "c3"), events.all<JobEvent.CheckReviewed>().map { it.old.id }, "each once")
+        assertEquals(2, crew.reviews().size)
+        assertEquals(listOf(1, 2), events.drop(events.indexOfLast { it is JobEvent.CheckReviewed }).all<JobEvent.RaceStarted>().map { it.round }, "the rounds start again")
+        val why = crew.a.view(crew.job).stopped!!
+        assertTrue("“Mark attendance for a student” the same way" in why && "Measured: 0." in why && "Checks screen" in why, why)
+        crew.rig.checkLogs("a", "b")
+    }
+
+    @Test fun `checks the Lead's model takes out leave the rest to prove the app`() = runTest {
+        val crew = tuition { """{"verdict":"check","reason":"No test of these words can be written.","drop":true}""" }
+        crew.rig.until("done") { crew.a.view(crew.job).phase == JobPhase.DONE }
+        val reviewed = crew.a.events(crew.job).all<JobEvent.CheckReviewed>()
+        assertTrue(reviewed.all { it.checkWrong && it.new == null })
+        assertEquals(listOf("c1", "c4", "c5", "c6"), crew.a.view(crew.job).live.map { it.id })
+        crew.rig.checkLogs("a", "b")
+    }
+
+    @Test fun `a model error at the review stops as before`() = runTest {
+        val crew = tuition { throw ModelError("The spending limit was reached.", retryable = false) }
+        crew.ended()
+        assertEquals("3 rounds of fixes did not pass every check.", crew.a.view(crew.job).stopped)
+        assertEquals(listOf(false, false), crew.a.events(crew.job).all<JobEvent.CheckReviewed>().map { it.checkWrong })
     }
 }

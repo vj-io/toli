@@ -759,7 +759,7 @@ class CrewEngine(
         for ((check, result) in next.checks) {
             val now = views.getValue(view.id)
             val old = now.live.firstOrNull { it.id == check.id } ?: continue
-            val verdict = try { agent(model, view.id).review(now.requests.map { it.request }, now.ui, old, result) } catch (_: AgentFailure) { null }
+            val verdict = try { agent(model, view.id).review(now.requests.map { it.request }, now.ui, old, result) } catch (e: Exception) { if (e is AgentFailure || e is ModelError) null else throw e } // stop as before, with the words that point to the Checks screen
             val new = verdict?.steps?.let { old.copy(steps = it, source = "request") }?.takeIf { it.steps != old.steps && usable(it, now.ui) }
             val event = when {
                 verdict == null || verdict.checkWrong && verdict.steps != null && new == null -> JobEvent.CheckReviewed(old, null, false, NO_REVIEW, self, name)
