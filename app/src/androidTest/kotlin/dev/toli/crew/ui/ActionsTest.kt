@@ -40,7 +40,7 @@ private val ways = listOf(
     Way("addCheck(the total shows two decimals)", "card_proven") { press(s(R.string.checks_title)); type("the total shows two decimals", s(R.string.checks_add_label)); press(s(R.string.checks_add_send), it) },
     Way("setChecksJson($edited)", "card_proven") { press(s(R.string.checks_title)); press(s(R.string.checks_json)); type(edited, s(R.string.checks_json_label)); press(s(R.string.code_save), it) },
     Way("setRules(All labels in Hindi)", "home_new") { press(s(R.string.rules_title)); type("All labels in Hindi", s(R.string.rules_label)); press(s(R.string.close), it) },
-    Way("githubToken(made-up-token)", "github_signed_out") { press(s(R.string.github_paste)); type("made-up-token", s(R.string.github_paste)); press(s(R.string.github_save), it) },
+    Way("githubToken", "github_signed_out") { press(s(R.string.github_paste)); type("made-up-token", s(R.string.github_paste)); press(s(R.string.github_save), it) },
     Way("githubSignIn()", "github_signed_out") { press(s(R.string.github_sign_in), it) },
     Way("githubSignOut()", "github_signed_in") { press(s(R.string.github_sign_out), it) },
     Way("linkGitHub()", "github_job") { press(s(R.string.github_link), it) },
