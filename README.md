@@ -60,7 +60,7 @@ Open a job that has an app, finished or stopped. Its card has the buttons "Chang
 
 ## Toli and GitHub
 
-**No GitHub step in this section has been run on a real phone yet.** It describes what the code does, checked against the code and its tests, not against a phone. Treat every step below as untested on a device until a release note says otherwise.
+**Tested on a phone on 19 December 2026** (OnePlus 10T paired with a Galaxy A17, private test repositories, results in the team's phone-session notes): signing in with a pasted token, linking (a private repository is made), one commit per version with its proof and the `toli/proved` status, a laptop commit tested on the phones and marked green in about 70 s, an issue labelled `toli` answered with a pull request in about 2.5 minutes (6 of 6 checks proved), and the merge commit marked green. Not yet run on a phone: "Publish a live link", "Sign out", and a stopped issue's closing comment.
 
 GitHub is optional. Nothing is sent to GitHub for a job until you tap "Link to GitHub" on it, and "Unlink" stops all traffic for that job.
 
@@ -118,7 +118,7 @@ To try the release build on a phone that already has Toli, build it as `dev.toli
 - A person cannot remove the last check. A new request can still replace all of them.
 - House rules are a request to the model, not a guarantee. "All labels in Hindi" was followed in the one run we made of it; Hindi output quality is not claimed.
 - Every phone in a crew needs the same version of Toli. A phone with another version is refused when it tries to join, and the joining phone says why. Facing an owner with the current Toli, it shows "The other phone runs another version of Toli". Facing an owner on 0.1.0, a phone with the current Toli shows that the connection was refused and asks to install the same version on both phones. An older phone may show only that the connection was refused, and the owner's screen gives no reason, so update every phone before linking them.
-- GitHub is untested on a phone, and signing in with a code is not finished: see "Toli and GitHub".
+- Publishing a live link and signing out have not been run on a phone, and signing in with a code is not finished: see "Toli and GitHub".
 - The release build accepts only `https://` model addresses. A model served on the same computer over plain `http://` works only in the debug build.
 
 ## Repository
