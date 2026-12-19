@@ -162,6 +162,8 @@ class CrewEngine(
     private val tries = HashMap<String, Int>()
     private val shunned = HashSet<NodeId>()
     private val waiting = HashMap<String, String>()
+    /** Finished jobs whose log this Lead asked for because a wish came from a line it does not hold. */
+    private val fetched = HashSet<String>()
     /** Why this phone could not store a wish, by job. Shown as waiting until an entry of that job is stored. A wish the log refuses is not kept here. */
     private val unstored = HashMap<String, String>()
 
@@ -289,8 +291,9 @@ class CrewEngine(
     private fun grant(from: NodeId, wish: LogEntry) {
         val event = wish.event
         val view = views[wish.job]
-        // The app is from before we met. Its log comes first; the wish is sent again. A finished job takes no entries from other phones (see merge), so there the wish applies to this copy.
-        if (if (view == null) wish.prev.isNotEmpty() else !view.over && wish.prev.isNotEmpty() && view.log.none { it.hash == wish.prev }) {
+        // The app is from before we met. Its log comes first; the wish is sent again. A finished job takes from another phone only what it did there
+        // alone (see merge), so there the log is asked for once per lead; when that brings nothing, the wish applies to this copy.
+        if (wish.prev.isNotEmpty() && view?.log?.none { it.hash == wish.prev } != false && (view == null || !view.over || fetched.add(wish.job))) {
             post(from, CrewMsg.LogWant(wish.job, view?.log?.size ?: 0))
             return
         }
@@ -418,8 +421,10 @@ class CrewEngine(
         if (at < mine.size && !mayTruncate) return false
         if (fresh.any { it.term > term + MAX_JUMP }) return false
         // Entries are not signed, so this is what a phone can still check: only the Lead adds to a finished job (the others send
-        // wishes), and nothing in this phone's name goes in that this phone did not write or prove.
-        if (from != lead && views[job]?.over == true) return false
+        // wishes), and nothing in this phone's name goes in that this phone did not write or prove. One exception: a member that
+        // worked on the finished job alone, as its own Lead, brings those lines back after our last one. Every line must be its own,
+        // every proof made by itself; otherwise ours stays and its lines go. (A member could get the same by claiming the lead.)
+        if (from != lead && views[job]?.over == true && (from !in statuses || fresh.any { it.node != from || (it.event as? JobEvent.Proved)?.proof?.by.let { by -> by != null && by != from } })) return false
         if (fresh.any { it.node == self || (it.event as? JobEvent.Proved)?.proof?.let { p -> p.by == self && !madeHere(p) } == true }) return false
         if (at > 0 && fresh[0].prev != mine.getOrNull(at - 1)?.hash) { // We parted earlier than this.
             if (first > 0 && mayTruncate) post(from, CrewMsg.LogWant(job, 0))
@@ -601,7 +606,7 @@ class CrewEngine(
         running.values.filter { it.first != self }.forEach { it.second.cancel() }
         term = newTerm
         lead = self
-        claims.clear(); shunned.clear(); tries.clear()
+        claims.clear(); shunned.clear(); tries.clear(); fetched.clear()
         statuses[self] = status()
         roles = roles.mapValues { it.value - Role.LEAD }.let { it + (self to it[self].orEmpty() + Role.LEAD) }
         roles = assignRoles(here().values, roles, resting).takeIf { Role.LEAD in it[self].orEmpty() } ?: roles
