@@ -476,7 +476,6 @@ class GitHubSync(
             answer(api, job)
         } catch (e: GitHubError) {
             if (e is GitHubError.Failed && e.status == 403) return tell(job, ISSUES_REFUSED)
-            if (e is GitHubError.Unauthorized) throw e
             val view = mine(state.value).firstOrNull { it.id == job } ?: throw e
             val t = taken.firstOrNull { it.job == job && it.link == link(view) && !it.done } ?: throw e
             when {
@@ -524,8 +523,8 @@ class GitHubSync(
                 t.stop = end
                 keep()
             }
-            // A Try again of this request goes on with the issue (runOf); a Done or another request after the Stopped ends it.
-            if (view.log.drop(end + 1).any { it.event is JobEvent.Done || it.event is JobEvent.Pinned }) end(t, null)
+            // A Try again of this request goes on with the issue (runOf); once the job is finished again it is over.
+            if (view.log.drop(end + 1).any { it.event is JobEvent.Done }) end(t, null)
             return
         }
         val name = "toli/issue-${t.issue}"
@@ -542,7 +541,6 @@ class GitHubSync(
                 // A branch made by a try whose answer was lost is the one to use; one with other changes is not Toli's to open.
                 val c = api.commit(view.repo, made)
                 val same = c.parents == listOf(parent) && try { api.files(view.repo, c.tree) == files } catch (e: GitHubError.Unsupported) { false }
-                if (gone()) return
                 if (!same) return end(t, BRANCH_TAKEN)
             }
             t.branch = made ?: api.write(view.repo, name, parent, files, commitMessage(row, phone), newBranch = true)
