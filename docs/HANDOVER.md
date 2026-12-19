@@ -32,7 +32,7 @@ Built and tested on the computer only (gate green), not yet on a phone:
 - The gate the team runs before every merge commit:
   `./gradlew :core:test --rerun :app:testDebugUnitTest --rerun :app:assembleDebug :app:compileDebugAndroidTestKotlin`
   Last green on `main` 6f4117a: core 495 tests, app 246 tests, 0 failed. Merge with `git merge --no-commit --no-ff <branch>`, run the gate, then commit.
-- Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk` on every phone of a crew. All phones of a crew need the same build (pairing protocol 3 since the GitHub work).
+- Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk` on every phone of a crew. All phones of a crew need the same build (pairing protocol 4 since check reviews joined the log on 19 Dec).
 - On-phone tests: `./gradlew :app:connectedDebugAndroidTest`.
 - Cloud model during development: an OpenAI-compatible endpoint on the laptop (the team used a local proxy on port 8791). The $50 contest credits were not spent; do not spend them on development.
 

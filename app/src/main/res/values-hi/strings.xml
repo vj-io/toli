@@ -298,6 +298,13 @@
     <string name="log_styled">रूप बदला: %1$s</string>
     <string name="log_edited">कोड बदला: %1$s</string>
     <string name="log_checks_set">जाँचें बदलीं: %1$s</string>
+    <string name="log_reviewed_kept">%1$s ने जाँच “%2$s” परखी और रहने दी: %3$s</string>
+    <string name="log_reviewed_dropped">%1$s ने जाँच “%2$s” ग़लत पाई और हटाई: %3$s</string>
+    <string name="log_reviewed_fixed">%1$s ने जाँच “%2$s” ग़लत पाई और ठीक की: %3$s</string>
+    <plurals name="checks_repaired">
+        <item quantity="one">टोली ने %d ग़लत जाँच ठीक की</item>
+        <item quantity="other">टोली ने %d ग़लत जाँचें ठीक कीं</item>
+    </plurals>
     <string name="log_linked">GitHub से जोड़ा: %1$s</string>
     <string name="log_unlinked">GitHub से हटाया</string>
     <string name="log_pushed">GitHub पर: वर्शन %1$d</string>

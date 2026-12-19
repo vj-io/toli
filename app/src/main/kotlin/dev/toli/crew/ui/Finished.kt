@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -118,6 +119,11 @@ private fun EvidenceCard(
         job.why?.let {
             if (good) Tile(side.fillMaxWidth(), Face.WORK) { Say(said(it), Type.strong) } // the proven app waits for something, nothing failed
             else Tile(side.fillMaxWidth()) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(said(it), Type.strong) }
+        }
+        val repairs = remember(job) { checksRepaired(job) }
+        if (repairs.isNotEmpty()) Tile(side.fillMaxWidth()) {
+            Badge(pluralStringResource(R.plurals.checks_repaired, repairs.size, repairs.size), Face.FIXED)
+            repairs.forEach { Say("${checkTitle(it.old.title)}: ${said(it.reason)}") }
         }
         CardButtons(job, good, actions, onChange, onTheme, onVersions, onCode, onChecks, onGitHub, side)
     }, end = {

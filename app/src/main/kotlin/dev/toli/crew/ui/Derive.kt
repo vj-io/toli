@@ -101,9 +101,14 @@ fun moves(old: List<NodeId>, new: List<NodeId>, lead: NodeId?): List<Pair<NodeId
 /** [before] and [after] are screenshots of the same check, failed and fixed. */
 class Bug(val check: String, val title: String, val expected: String?, val got: String?, val before: Hash?, val after: Hash?)
 
-/** Checks that failed on an earlier version and pass on the final one. */
+/** Checks the Lead's model found wrong and put right or took out, oldest first. */
+fun checksRepaired(job: JobUi): List<JobEvent.CheckReviewed> = job.log.mapNotNull { (it.event as? JobEvent.CheckReviewed)?.takeIf { r -> r.checkWrong } }
+
+/** Checks that failed on an earlier version and pass on the final one. A check that was wrong caught no bug. */
 fun bugsFixed(job: JobUi): List<Bug> {
-    val last = job.proofs.filter { it.version == job.version }.flatMap { p -> p.results.map { it to p.shot } }.filter { it.first.pass }.associateBy { it.first.checkId }
+    // ponytail: a repaired check never shows as a bug fixed, also when it failed again after its repair and a fix made it pass; split the proofs at the repair if that is seen.
+    val wrong = checksRepaired(job).mapTo(HashSet()) { it.old.id }
+    val last = job.proofs.filter { it.version == job.version }.flatMap { p -> p.results.map { it to p.shot } }.filter { it.first.pass && it.first.checkId !in wrong }.associateBy { it.first.checkId }
     val titles = job.checks.associate { it.check.id to it.check.title }
     return job.proofs.filter { it.version != job.version }.flatMap { p -> p.results.map { it to p.shot } }
         .filter { (r, _) -> !r.pass && r.checkId in last }.distinctBy { it.first.checkId }

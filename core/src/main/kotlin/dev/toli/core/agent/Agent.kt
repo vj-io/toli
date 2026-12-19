@@ -21,6 +21,8 @@ import kotlin.math.abs
 /** The model answered, but not with something usable. The message is in plain words. */
 class AgentFailure(message: String) : Exception(message)
 
+const val NO_REVIEW = "The review of the check gave no usable answer."
+
 class ChecksDraft(val ui: List<UiId>, val checks: List<Check>, val drop: Set<String>)
 class AppDraft(val title: String, val plan: List<String>, val note: String, val bundle: AppBundle)
 
@@ -80,6 +82,11 @@ class Agent(private val model: ModelClient, private val io: CoroutineContext, pr
         requests: List<String>, lang: String, ui: List<UiId>, app: AppBundle,
         failed: List<Pair<Check, CheckResult>>, consoleErrors: List<String>, strategy: String, rules: String = "", missing: List<UiId> = emptyList(), onReply: (ReplyReader) -> Unit = {},
     ): AppDraft = write(Prompts.FIX, Prompts.fix(requests, lang, ui, app, failed, consoleErrors, strategy, rules, missing), app, 0.4, onReply)
+
+    /** The verdict of the model on [check], which failed every fix as [result] says. Throws [AgentFailure] when the reply cannot be used. */
+    suspend fun review(requests: List<String>, ui: List<UiId>, check: Check, result: CheckResult): ReadReview =
+        readReview(ask(Prompts.REVIEW, listOf(ModelMessage("user", Prompts.review(requests, ui, check, result))), json = true).text, ui)
+            ?: throw AgentFailure(NO_REVIEW)
 
     private suspend fun write(system: String, question: String, base: AppBundle?, temperature: Double, onReply: (ReplyReader) -> Unit): AppDraft {
         val user = ModelMessage("user", question)

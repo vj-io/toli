@@ -132,6 +132,12 @@ sealed interface JobEvent {
     @Serializable @SerialName("pushed") data class Pushed(val n: Int, val version: Hash, val commit: String) : JobEvent
     /** The app is published as a web page at [url]. */
     @Serializable @SerialName("published") data class Published(val url: String) : JobEvent
+    /**
+     * The Lead's model judged [old], a check every fix failed the same way. [checkWrong]: the check was wrong, and [new] (same id, title and why)
+     * takes its place, or null takes it out; the same app is then tested again. Otherwise nothing changes and the crew stops as before.
+     * At most one per check in a job. A Toli build from before this event cannot read it: see README, "Known limits".
+     */
+    @Serializable @SerialName("reviewed") data class CheckReviewed(val old: Check, val new: Check?, val checkWrong: Boolean, val reason: String, val by: NodeId, val model: String) : JobEvent
 }
 
 @Serializable

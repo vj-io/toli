@@ -140,6 +140,8 @@ class FakeDriver(var msPerCheck: Long = 100) : AppDriver {
     var users = 0
     /** Toli is not in front on this phone: the driver throws as WebAppDriver does, and the phone says so in its status. */
     var away = false
+    /** Judges a check by its own steps, before the app text does; null leaves it to the app text. */
+    var judge: (Check) -> CheckResult? = { null }
     private fun shown() { if (away) throw NoScreen() }
     private var text = ""
     private suspend fun <T> alone(ms: Long, block: () -> T): T {
@@ -151,6 +153,7 @@ class FakeDriver(var msPerCheck: Long = 100) : AppDriver {
     override suspend fun run(check: Check) = alone(msPerCheck) {
         shown()
         ran++
+        judge(check)?.let { return@alone Outcome(it, "shot of ${check.id}".encodeToByteArray(), errors()) }
         fun wrong(id: String) = "broken:$id" in text || id == lie
         val bad = check.steps.indexOfFirst { s -> s is Step.ExpectNumber && wrong(s.target) || s is Step.ExpectVisible && wrong(s.target) }
         val expected = (check.steps.getOrNull(bad) as? Step.ExpectNumber)?.value?.toString() ?: "visible"
@@ -162,13 +165,14 @@ class FakeDriver(var msPerCheck: Long = 100) : AppDriver {
     override suspend fun metrics() = Metrics(loadMs = 50, thermalStatus = 1)
 }
 
-enum class Ask { CHECKS, RECOMPUTE, BUILD, CHANGE, FIX }
+enum class Ask { CHECKS, RECOMPUTE, BUILD, CHANGE, FIX, REVIEW }
 val ModelRequest.kind: Ask get() = when (system) {
     Prompts.CHECKS -> Ask.CHECKS
     Prompts.RECOMPUTE -> Ask.RECOMPUTE
     Prompts.BUILD -> Ask.BUILD
     Prompts.CHANGE -> Ask.CHANGE
     Prompts.FIX -> Ask.FIX
+    Prompts.REVIEW -> Ask.REVIEW
     else -> fail("unknown prompt")
 }
 /** Which strategy a fix request carries. -1 is the self-repair. */
@@ -185,6 +189,9 @@ class ScriptModel(override val name: String, private val msPerPiece: Long = 20, 
         finished++
     }
 }
+
+/** The reviewer's answer that the app, not the check, is wrong. */
+const val APP_WRONG = """{"verdict":"app","reason":"The check is sound; the app shows the wrong value."}"""
 
 const val REQUEST = "Split expenses for my hostel and remember the list"
 /** Stands in a check that always passes, so it must never reach a model that writes code. */
@@ -209,6 +216,7 @@ fun script(first: String = "good()", fix: (ModelRequest) -> String = { patch(fir
         Ask.BUILD -> app(first)
         Ask.CHANGE -> patch("good()", "good()\nblue()")
         Ask.FIX -> fix(req)
+        Ask.REVIEW -> APP_WRONG
     }
 }
 

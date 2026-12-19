@@ -67,6 +67,8 @@ data class JobView(
     val pageUrl: String = "",
     /** The house rules of the newest request. A request sent without rules clears them. */
     val rules: String = "",
+    /** Checks the Lead's model has judged in this job, whatever it found. None is judged twice. */
+    val reviewed: Set<String> = emptySet(),
 ) {
     val request: String get() = requests.lastOrNull()?.request.orEmpty()
     val lang: String get() = requests.lastOrNull()?.lang ?: "en"
@@ -159,6 +161,13 @@ data class JobView(
             is JobEvent.ChecksSet -> v.copy(
                 ui = ev.ui, checks = ev.checks, checksReady = true, disputed = emptySet(), handmade = false, repaired = true,
                 races = emptyList(), freshFrom = proofs.size, done = null, stopped = null, spent = Spent(),
+            )
+            // A wrong check keeps its id, so old proofs would still seem to cover it: they no longer count, and the fix rounds start again. The budget does not.
+            is JobEvent.CheckReviewed -> if (!ev.checkWrong) v.copy(reviewed = reviewed + ev.old.id) else v.copy(
+                reviewed = reviewed + ev.old.id,
+                checks = if (ev.new == null) checks else checks.map { if (it.id == ev.old.id) ev.new else it },
+                disputed = if (ev.new == null) disputed + ev.old.id else disputed,
+                races = emptyList(), freshFrom = proofs.size, repaired = true,
             )
         }
     }

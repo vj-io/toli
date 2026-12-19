@@ -4,6 +4,7 @@ import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.agent.Agent
 import dev.toli.core.agent.AgentFailure
+import dev.toli.core.agent.NO_REVIEW
 import dev.toli.core.agent.Prompts
 import dev.toli.core.agent.ReplyReader
 import dev.toli.core.agent.expects
@@ -722,6 +723,7 @@ class CrewEngine(
             is Next.Keep -> keep(view.id, next.kept)
             is Next.Finish -> finish(view.id, next.version)
             is Next.Stop -> append(view.id, JobEvent.Stopped(next.why))
+            is Next.Review -> review(view, next)
             is Next.Wait, Next.Nothing -> {}
         }
     }
@@ -745,6 +747,27 @@ class CrewEngine(
         if (count > MAX_CHECKS) return append(view.id, JobEvent.Stopped("This app would have $count checks, and $MAX_CHECKS is the most. Mark some checks as wrong, or start a new app."))
         for (old in view.live - kept.toSet()) append(view.id, JobEvent.Disputed(old.id, "The new request replaces it.", by))
         append(view.id, JobEvent.ChecksReady(by, ui, kept + fresh, reply.model.take(200), reply.ms))
+    }
+
+    /**
+     * The Lead's own model judges each check that every fix failed the same way, once in the job. A check it finds wrong is put right (or taken out)
+     * in the log, before and after side by side; anything else, also an answer that cannot be used, is logged too and the crew stops as before.
+     */
+    private suspend fun review(view: JobView, next: Next.Review) {
+        val model = myModel() ?: throw ModelError(NO_MODEL, retryable = true)
+        val name = model.name.take(200)
+        for ((check, result) in next.checks) {
+            val now = views.getValue(view.id)
+            val old = now.live.firstOrNull { it.id == check.id } ?: continue
+            val verdict = try { agent(model, view.id).review(now.requests.map { it.request }, now.ui, old, result) } catch (e: Exception) { if (e is AgentFailure || e is ModelError) null else throw e } // stop as before, with the words that point to the Checks screen
+            val new = verdict?.steps?.let { old.copy(steps = it, source = "request") }?.takeIf { it.steps != old.steps && usable(it, now.ui) }
+            val event = when {
+                verdict == null || verdict.checkWrong && verdict.steps != null && new == null -> JobEvent.CheckReviewed(old, null, false, NO_REVIEW, self, name)
+                verdict.checkWrong && new == null && now.live.size <= 1 -> JobEvent.CheckReviewed(old, null, false, LAST_CHECK, self, name)
+                else -> JobEvent.CheckReviewed(old, new, verdict.checkWrong, verdict.reason, self, name)
+            }
+            append(view.id, event)
+        }
     }
 
     private fun usable(check: Check, ui: List<UiId>): Boolean {

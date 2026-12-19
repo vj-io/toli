@@ -22,6 +22,8 @@ sealed interface Next {
     data class Keep(val kept: JobEvent.FixKept) : Next
     data class Finish(val version: Hash) : Next
     data class Stop(val why: String) : Next
+    /** Before the crew stops: the Lead's own model judges each of these checks, which every fix failed the same way, with what the phone measured. */
+    data class Review(val checks: List<Pair<Check, CheckResult>>) : Next
     /** Nothing can happen until something changes, for example a phone with a model joins. */
     data class Wait(val why: String) : Next
     data object Nothing : Next
@@ -76,8 +78,13 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
         val smoke = !view.repaired && view.races.isEmpty() && !broke && crew.phones[crew.lead]?.brain != null
         return Next.Prove(version, crew.holder(Role.PROVER), crew.holder(Role.STAGE).takeIf { smoke })
     }
-    view.stuck()?.let { (check, result) -> return Next.Stop(stuck(check, result)) }
-    if (view.races.size >= MAX_ROUNDS) return Next.Stop("$MAX_ROUNDS rounds of fixes did not pass every check.")
+    val same = view.stuckChecks(view.races)
+    val worn = view.races.size >= MAX_ROUNDS
+    // At the last round, a round that tested nothing does not hide what the others measured (round 2 of the tuition register, 19 December).
+    val doubtful = same.ifEmpty { if (worn) view.stuckChecks(view.races.filter { it.proofs.isNotEmpty() }) else emptyList() }.filter { it.first.id !in view.reviewed }
+    if (doubtful.isNotEmpty() && !broke && crew.phones[crew.lead]?.brain != null) return Next.Review(doubtful)
+    same.firstOrNull()?.let { (check, result) -> return Next.Stop(stuck(check, result)) }
+    if (worn) return Next.Stop("$MAX_ROUNDS rounds of fixes did not pass every check.")
     val lanes = lanes(crew, view.races.size + 1)
     return when {
         broke -> Next.Stop(OUT_OF_BUDGET)
@@ -87,14 +94,14 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
 }
 
 /**
- * A live check that every tested fix of the last two rounds, and the version kept, failed with the same expected and measured values:
- * fixing the app once more would not change it. Null while a value changes or a round tested nothing. Values nobody knows are not the same.
+ * The live checks that every tested fix of the last two rounds of [of], and the version kept, failed with the same expected and measured values:
+ * fixing the app once more would not change them. None while a value changes or a round tested nothing. Values nobody knows are not the same.
  */
-fun JobView.stuck(): Pair<Check, CheckResult>? {
-    val rounds = races.takeLast(2)
-    if (rounds.size < 2 || rounds.any { it.proofs.isEmpty() }) return null
+fun JobView.stuckChecks(of: List<Race>): List<Pair<Check, CheckResult>> {
+    val rounds = of.takeLast(2)
+    if (rounds.size < 2 || rounds.any { it.proofs.isEmpty() }) return emptyList()
     val proofs = rounds.flatMap { it.proofs.values } + listOfNotNull(current?.let(::proofOf)) // fixes that broke what the kept version does name nothing
-    return live.firstNotNullOfOrNull { check ->
+    return live.mapNotNull { check ->
         val seen = proofs.map { p -> p.results.firstOrNull { it.checkId == check.id } }
         val first = seen[0]?.takeIf { !it.pass && it.expected != null && it.got != null }
         if (first != null && seen.all { it != null && !it.pass && it.expected == first.expected && it.got == first.got }) check to first else null
