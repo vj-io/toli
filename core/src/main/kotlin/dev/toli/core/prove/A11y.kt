@@ -17,6 +17,7 @@ const val A11Y_TEXT_DP = 14.0
 const val A11Y_CONTRAST = 4.5
 const val A11Y_LARGE_CONTRAST = 3.0
 private const val MAX_PROBLEMS = 40
+private const val MAX_TARGET = 40 // the page names its elements, and the name travels in the log to every phone
 
 /**
  * One control as the page reported it. Sizes are CSS pixels. Colours are r, g, b from 0 to 255 and alpha from 0 to 1.
@@ -67,7 +68,7 @@ fun judge(seen: List<Seen>, scale: Double): A11y {
             }
         }
     }
-    return A11y(seen.size, problems.take(MAX_PROBLEMS), unmeasured)
+    return A11y(seen.size, problems.take(MAX_PROBLEMS).map { it.copy(target = it.target.take(MAX_TARGET)) }, unmeasured)
 }
 
 /** The change request the card's Fix button sends. Plain fixed text, so the benchmarked prompts stay as they are. */

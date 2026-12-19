@@ -3,7 +3,7 @@
  "els": [
   {
    "id": "on-gradient",
-   "w": 33.34375,
+   "w": 53.234375,
    "h": 48,
    "font": 16,
    "bold": false,
@@ -19,7 +19,7 @@
   },
   {
    "id": "oklch",
-   "w": 33.34375,
+   "w": 53.234375,
    "h": 48,
    "font": 16,
    "bold": false,
@@ -39,14 +39,14 @@
    "id": "icon",
    "w": 48,
    "h": 48,
-   "font": 13.3333,
+   "font": 16,
    "bold": false,
    "text": false,
    "name": "Delete",
    "fg": [
-    0,
-    0,
-    0,
+    255,
+    255,
+    255,
     1
    ],
    "bg": [
@@ -60,8 +60,8 @@
   },
   {
    "id": "nameless",
-   "w": 174,
-   "h": 54,
+   "w": 361,
+   "h": 48,
    "font": 16,
    "bold": false,
    "text": true,
@@ -83,7 +83,7 @@
   },
   {
    "id": "see-through",
-   "w": 32.453125,
+   "w": 53.1875,
    "h": 48,
    "font": 16,
    "bold": false,

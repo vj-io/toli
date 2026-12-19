@@ -18,6 +18,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import dev.toli.core.job.AppBundle
+import dev.toli.core.job.Theme
+import dev.toli.core.job.styled
 import dev.toli.core.job.Check
 import dev.toli.core.job.Step
 import dev.toli.core.job.Step.*
@@ -130,14 +132,14 @@ class WebAppDriverTest {
         run(app, ExpectCount("ghost", 0), ExpectHidden("ghost"), ExpectHidden("nothing"), Tap("later"), ExpectText("state", "done")).passes() // "later" becomes ready after 0.7 s
     }
 
-    /** The phone test of the accessibility advice, in the real web view: the planted button and a button as toli.css draws it. */
+    /** The phone test of the accessibility advice, in the real web view: the planted button and a plain button, both with toli.css as every proof has it. */
     @Test fun thePlantedButtonHasThreeAccessibilityProblemsAndAGoodOneNone() {
         runBlocking {
-            driver.load(page("""<button data-testid="save-btn" style="height:24px;font-size:10px;color:#bbb;background:#fff;border:0">Save</button>"""))
+            driver.load(styled(page("""<button data-testid="save-btn" style="min-height:0;height:24px;font-size:10px;color:#bbb;background:#fff">Save</button>"""), Theme()))
             val bad = checkNotNull(driver.a11y())
             assertEquals(listOf("size", "text", "contrast"), bad.problems.map { it.rule })
             assertEquals(listOf(24.0, 10.0, 1.92), bad.problems.map { it.got })
-            driver.load(page("""<button data-testid="save-btn" style="min-height:44px;padding:10px 16px;font-size:16px;font-weight:600;color:#fff;background:#0f766e;border:0">Save</button>"""))
+            driver.load(styled(page("""<button data-testid="save-btn">Save</button>"""), Theme()))
             val good = checkNotNull(driver.a11y())
             assertEquals(1, good.checked)
             assertEquals(emptyList<Any>(), good.problems)

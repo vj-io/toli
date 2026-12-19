@@ -9,6 +9,8 @@ import dev.toli.core.job.LogEntry
 import dev.toli.core.job.Metrics
 import dev.toli.core.job.Proof
 import dev.toli.core.job.Step
+import dev.toli.core.job.Theme
+import dev.toli.core.job.baseCss
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -113,6 +115,14 @@ class A11yTest {
         assertNull(readA11y("""{"dpr":2}""", 2.75f))
     }
 
+    /** tools/a11y_check.py draws its pages with this copy of the built-in stylesheet, as every proof does. */
+    @Test fun `the browser check uses the built-in stylesheet as it is`() {
+        val now = baseCss(Theme())
+        val copy = javaClass.getResource("/toli-base.css")?.readText()
+        if (copy != now) java.io.File("build/toli-base.css").writeText(now)
+        assertEquals(now, copy, "copy core/build/toli-base.css to core/src/test/resources/toli-base.css and run tools/a11y_check.py again")
+    }
+
     /** Answers that a11y.js gave in headless Chromium (tools/a11y_check.py), on a screen of density 2.75. */
     private fun captured(name: String) = readA11y(checkNotNull(javaClass.getResource("/a11y-$name.json")).readText(), 2.75f)!!
 
@@ -124,8 +134,16 @@ class A11yTest {
         assertEquals(2, good.checked)
         assertEquals(emptyList(), good.problems)
         val hard = captured("hard")
-        assertEquals(listOf("on-gradient" to "size", "oklch" to "size", "nameless" to "name", "see-through" to "size"), hard.problems.map { it.target to it.rule })
+        assertEquals(listOf("nameless" to "name"), hard.problems.map { it.target to it.rule })
         assertEquals(2, hard.unmeasured, "a gradient and an oklch colour are not measured")
+    }
+
+    /** Apps a model built (the example jobs and the splitter test app), read in a browser with toli.css. Shows what a stock app gets, not a target. */
+    @Test fun `apps a model built are judged without surprises`() {
+        val apps = ToliJson.parseToJsonElement(checkNotNull(javaClass.getResource("/a11y-apps.json")).readText()) as kotlinx.serialization.json.JsonObject
+        val seen = apps.mapValues { (_, v) -> readA11y(v.toString(), 2.75f)!! }
+        println(seen.map { (k, v) -> "$k: ${v.checked} controls, ${v.problems.map { "${it.target} ${it.rule} ${it.got}" }}, ${v.unmeasured} not measured" }.joinToString("\n"))
+        assertEquals(EXPECTED_APPS, seen.mapValues { (_, v) -> v.problems.map { "${it.target} ${it.rule}" } })
     }
 
     @Test fun `a proof without a measurement hashes as before, and one with it keeps it`() {
@@ -156,4 +174,6 @@ class A11yTest {
         assertTrue(broken.pass)
         assertEquals(prove(Driver { null }), broken)
     }
+
+    private companion object { val EXPECTED_APPS = listOf("example-440bf939", "example-9745e2be", "example-c4d81417", "splitter").associateWith { emptyList<String>() } }
 }

@@ -3,8 +3,8 @@
  "els": [
   {
    "id": "amount",
-   "w": 192,
-   "h": 66,
+   "w": 361,
+   "h": 45.1875,
    "font": 16,
    "bold": false,
    "text": true,
@@ -26,7 +26,7 @@
   },
   {
    "id": "save-btn",
-   "w": 69.375,
+   "w": 68.484375,
    "h": 44,
    "font": 16,
    "bold": false,
