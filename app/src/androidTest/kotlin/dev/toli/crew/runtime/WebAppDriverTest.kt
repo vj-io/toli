@@ -130,6 +130,20 @@ class WebAppDriverTest {
         run(app, ExpectCount("ghost", 0), ExpectHidden("ghost"), ExpectHidden("nothing"), Tap("later"), ExpectText("state", "done")).passes() // "later" becomes ready after 0.7 s
     }
 
+    /** The phone test of the accessibility advice, in the real web view: the planted button and a button as toli.css draws it. */
+    @Test fun thePlantedButtonHasThreeAccessibilityProblemsAndAGoodOneNone() {
+        runBlocking {
+            driver.load(page("""<button data-testid="save-btn" style="height:24px;font-size:10px;color:#bbb;background:#fff;border:0">Save</button>"""))
+            val bad = checkNotNull(driver.a11y())
+            assertEquals(listOf("size", "text", "contrast"), bad.problems.map { it.rule })
+            assertEquals(listOf(24.0, 10.0, 1.92), bad.problems.map { it.got })
+            driver.load(page("""<button data-testid="save-btn" style="min-height:44px;padding:10px 16px;font-size:16px;font-weight:600;color:#fff;background:#0f766e;border:0">Save</button>"""))
+            val good = checkNotNull(driver.a11y())
+            assertEquals(1, good.checked)
+            assertEquals(emptyList<Any>(), good.problems)
+        }
+    }
+
     @Test fun dataLostOnReloadFails(): Unit = run(fixture("forgets.html"), Type("note", "Milk"), Tap("add"), ExpectCount("item", 1), Reload, ExpectCount("item", 1))
         .fails(4, "“item” appears 1 times", "It shows 0")
 

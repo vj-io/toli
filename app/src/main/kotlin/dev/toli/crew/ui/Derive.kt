@@ -125,6 +125,9 @@ fun finalProofs(job: JobUi): List<Proof> {
     return (if (lastFailed in 0 until all.lastIndex) all.drop(lastFailed + 1) else all).associateBy { it.by }.values.toList()
 }
 
+/** The newest accessibility measurement of the version on the card, from the proofs that count. Null when none was measured. */
+fun a11yOf(job: JobUi): dev.toli.core.prove.A11y? = finalProofs(job).lastOrNull { it.a11y != null }?.a11y
+
 /** Whether this phone runs the checks. Two phones of one model often have the same name, so the engine's word counts before the name does. */
 fun testsHere(job: JobUi, phones: List<PhoneUi>): Boolean {
     val self = phones.firstOrNull { it.isSelf } ?: return true

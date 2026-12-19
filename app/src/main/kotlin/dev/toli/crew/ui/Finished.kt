@@ -125,6 +125,7 @@ private fun EvidenceCard(
             Badge(pluralStringResource(R.plurals.checks_repaired, repairs.size, repairs.size), Face.FIXED)
             repairs.forEach { Say("${checkTitle(it.old.title)}: ${said(it.reason)}") }
         }
+        remember(job) { a11yOf(job) }?.let { A11yTile(it, actions::changeJob, side) }
         CardButtons(job, good, actions, onChange, onTheme, onVersions, onCode, onChecks, onGitHub, side)
     }, end = {
         if (!good) AppErrors(job, side)

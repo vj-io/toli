@@ -305,6 +305,28 @@
         <item quantity="one">टोली ने %d ग़लत जाँच ठीक की</item>
         <item quantity="other">टोली ने %d ग़लत जाँचें ठीक कीं</item>
     </plurals>
+    <plurals name="a11y_problems">
+        <item quantity="one">सुगमता: %d समस्या</item>
+        <item quantity="other">सुगमता: %d समस्याएँ</item>
+    </plurals>
+    <string name="a11y_none">सुगमता: कोई समस्या नहीं मिली</string>
+    <plurals name="a11y_about">
+        <item quantity="one">टोली ने ऐप की पहली स्क्रीन पर %d बटन या फ़ील्ड मापा: छूने का आकार, लिखावट का आकार, स्क्रीन रीडर के लिए नाम, और रंगों का अंतर। यह सिर्फ़ सलाह है: जाँचों का नतीजा इससे नहीं बदलता।</item>
+        <item quantity="other">टोली ने ऐप की पहली स्क्रीन पर %d बटन और फ़ील्ड मापे: छूने का आकार, लिखावट का आकार, स्क्रीन रीडर के लिए नाम, और रंगों का अंतर। यह सिर्फ़ सलाह है: जाँचों का नतीजा इससे नहीं बदलता।</item>
+    </plurals>
+    <string name="a11y_size">%1$s छूने के लिए छोटा है: %2$s dp, कम से कम %3$s dp चाहिए</string>
+    <string name="a11y_text">%1$s की लिखावट छोटी है: %2$s dp, कम से कम %3$s dp चाहिए</string>
+    <string name="a11y_name">%1$s का स्क्रीन रीडर के लिए कोई नाम नहीं है</string>
+    <string name="a11y_contrast">%1$s पढ़ने में मुश्किल है: रंगों का अंतर %2$s : 1, कम से कम %3$s : 1 चाहिए</string>
+    <plurals name="a11y_unmeasured">
+        <item quantity="one">%d नियंत्रण के रंग मापे नहीं जा सके</item>
+        <item quantity="other">%d नियंत्रणों के रंग मापे नहीं जा सके</item>
+    </plurals>
+    <plurals name="a11y_more">
+        <item quantity="one">और %d</item>
+        <item quantity="other">और %d</item>
+    </plurals>
+    <string name="a11y_fix">इन्हें ठीक करें</string>
     <string name="log_linked">GitHub से जोड़ा: %1$s</string>
     <string name="log_unlinked">GitHub से हटाया</string>
     <string name="log_pushed">GitHub पर: वर्शन %1$d</string>

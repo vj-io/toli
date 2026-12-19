@@ -1,0 +1,114 @@
+{
+ "dpr": 2.75,
+ "els": [
+  {
+   "id": "on-gradient",
+   "w": 33.34375,
+   "h": 48,
+   "font": 16,
+   "bold": false,
+   "text": true,
+   "name": "Go",
+   "fg": [
+    255,
+    255,
+    255,
+    1
+   ],
+   "bg": null
+  },
+  {
+   "id": "oklch",
+   "w": 33.34375,
+   "h": 48,
+   "font": 16,
+   "bold": false,
+   "text": true,
+   "name": "Go",
+   "fg": null,
+   "bg": [
+    [
+     255,
+     255,
+     255,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "icon",
+   "w": 48,
+   "h": 48,
+   "font": 13.3333,
+   "bold": false,
+   "text": false,
+   "name": "Delete",
+   "fg": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "bg": [
+    [
+     255,
+     255,
+     255,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "nameless",
+   "w": 174,
+   "h": 54,
+   "font": 16,
+   "bold": false,
+   "text": true,
+   "name": "",
+   "fg": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "bg": [
+    [
+     255,
+     255,
+     255,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "see-through",
+   "w": 32.453125,
+   "h": 48,
+   "font": 16,
+   "bold": false,
+   "text": true,
+   "name": "Ok",
+   "fg": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "bg": [
+    [
+     0,
+     0,
+     0,
+     0.5
+    ],
+    [
+     248,
+     250,
+     252,
+     1
+    ]
+   ]
+  }
+ ]
+}
