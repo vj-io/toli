@@ -26,6 +26,8 @@ import dev.toli.core.agent.Prompts
 import dev.toli.core.job.genesis
 import dev.toli.core.job.history
 import dev.toli.core.link.CrewMsg
+import dev.toli.core.prove.SAVE
+import dev.toli.core.prove.Strength
 import dev.toli.core.link.Member
 import dev.toli.core.model.ModelError
 import dev.toli.core.model.ModelClient
@@ -84,6 +86,18 @@ class CrewTest {
         rig.done(job, "a", "b")
         val proof = a.view(job).proofs.single()
         assertEquals(mapOf("a" to "Phone a (X1)", "b" to proof.device), a.state.names())
+    }
+
+    @Test fun `a passing proof carries how many deliberate breakages its checks caught, to both phones`() = runTest {
+        val rig = pair(ScriptModel("cloud", answer = script("good()\nlocalStorage.setItem('k', v)"))); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        // FakeDriver judges by "broken:" only, so the copy that saves nothing still passes every check: one tried, none caught.
+        assertEquals(Strength(tried = 1, caught = 0, missed = listOf(SAVE)), a.view(job).proofs.single().strength)
+        assertEquals(a.log(job), b.log(job))
+        assertTrue(b.driver.loaded.any { "void('k', v)" in it.files.getValue("app.js") }, "the Prover ran the copy")
+        assertEquals(styled(a.view(job).bundle!!, Theme()), b.driver.loaded.last(), "the real app is back on the Stage afterwards")
+        rig.checkLogs("a", "b")
     }
 
     @Test fun `the Prover's request for checks holds only the pinned request`() = runTest {

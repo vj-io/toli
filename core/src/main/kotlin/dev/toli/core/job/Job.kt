@@ -4,6 +4,7 @@ import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.ToliJson
 import dev.toli.core.prove.A11y
+import dev.toli.core.prove.Strength
 import dev.toli.core.sha256
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -95,6 +96,8 @@ data class Proof(
     val shot: Hash? = null,
     /** The accessibility rules on the app's first screen; null when not measured, and then left out, so older lines keep their hash. Advisory: [pass] ignores it. */
     val a11y: A11y? = null,
+    /** How many deliberately broken copies of a passing app the checks caught. Null is never written, so older proofs keep their hash. */
+    val strength: Strength? = null,
 ) {
     val pass: Boolean get() = results.isNotEmpty() && results.all { it.pass } && consoleErrors.isEmpty()
 }

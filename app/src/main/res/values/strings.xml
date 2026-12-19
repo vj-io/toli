@@ -331,6 +331,23 @@
         <item quantity="other">and %d more</item>
     </plurals>
     <string name="a11y_fix">Fix these</string>
+    <plurals name="strength_caught">
+        <item quantity="one">Checks caught %1$d of %2$d deliberate breakage</item>
+        <item quantity="other">Checks caught %1$d of %2$d deliberate breakages</item>
+    </plurals>
+    <string name="strength_about">After the checks passed, Toli broke copies of the app on purpose, one way each, and ran the checks again. A break that no check notices may be harmless.</string>
+    <string name="strength_missed">Not caught: %s</string>
+    <string name="strength_save">the app stopped saving</string>
+    <string name="strength_filter">every filtered list kept every item</string>
+    <string name="strength_math">one + or − was turned around</string>
+    <string name="strength_compare">one comparison was turned around</string>
+    <string name="strength_number">one number in the code went up by 1</string>
+    <string name="strength_click">one button stopped answering taps</string>
+    <string name="strength_other">another change</string>
+    <plurals name="strength_skipped">
+        <item quantity="one">%d more was not tried, to finish in time</item>
+        <item quantity="other">%d more were not tried, to finish in time</item>
+    </plurals>
     <string name="log_linked">Linked to GitHub: %1$s</string>
     <string name="log_unlinked">Unlinked from GitHub</string>
     <string name="log_pushed">On GitHub: version %1$d</string>

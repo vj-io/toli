@@ -242,6 +242,8 @@ object Samples {
         "card_improved" to Sample(of(solo, job = soloDone.copy(improve = ImproveQueue(note = Note(true, 2, listOf("add a search box for names"), 6))))),
         "card_improve_kept" to Sample(of(solo, job = soloDone.copy(improve = ImproveQueue(listOf(Mistake(Mistake.Kind.REPORT, "add a search box for names")), note = Note(false, why = "3 rounds of fixes did not pass every check."))))),
         "card_cost" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.05, 0)))),
+        "card_breakages" to Sample(of(solo, job = soloDone.copy(proofs = soloDone.proofs.dropLast(1) + soloDone.proofs.last().copy(strength = dev.toli.core.prove.Strength(6, 0, listOf("save", "filter", "math", "compare", "number", "click")))))),
+        "card_breakages_skipped" to Sample(of(solo, job = soloDone.copy(proofs = soloDone.proofs.dropLast(1) + soloDone.proofs.last().copy(strength = dev.toli.core.prove.Strength(1, 1, skipped = 5))))),
         "card_tokens" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.0, 3)))),
         "card_versions" to Sample(of(solo, job = soloDone), Opening(Over.VERSIONS)),
         "card_versions_linked" to Sample(of(solo, job = linked), Opening(Over.VERSIONS)),

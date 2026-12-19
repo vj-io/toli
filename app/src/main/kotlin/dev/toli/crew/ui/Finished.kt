@@ -68,6 +68,13 @@ import dev.toli.core.job.ImproveQueue
 import dev.toli.core.job.Mistake
 import dev.toli.core.job.Note
 import dev.toli.core.job.Proof
+import dev.toli.core.prove.CLICK
+import dev.toli.core.prove.COMPARE
+import dev.toli.core.prove.FILTER
+import dev.toli.core.prove.MATH
+import dev.toli.core.prove.NUMBER
+import dev.toli.core.prove.SAVE
+import dev.toli.core.prove.Strength
 import dev.toli.crew.R
 import kotlin.math.roundToInt
 
@@ -130,6 +137,7 @@ private fun EvidenceCard(
             repairs.forEach { Say("${checkTitle(it.old.title)}: ${said(it.reason)}") }
         }
         remember(job) { a11yOf(job) }?.let { A11yTile(it, actions::changeJob, side) }
+        strengthShown(job)?.let { Breakages(it, side) }
         CardButtons(job, good, actions, onChange, onTheme, onVersions, onCode, onChecks, onGitHub, side)
     }, end = {
         if (!good) AppErrors(job, side)
@@ -149,6 +157,25 @@ private fun EvidenceCard(
             }
         }
     })
+}
+
+/** How many deliberately broken copies of the proved app its checks caught, and which were not caught. */
+@Composable
+private fun Breakages(s: Strength, modifier: Modifier) = Tile(modifier.fillMaxWidth()) {
+    Badge(pluralStringResource(R.plurals.strength_caught, s.tried, s.caught, s.tried), if (s.missed.isEmpty()) Face.FIXED else Face.WAIT)
+    Say(stringResource(R.string.strength_about))
+    s.missed.forEach { Say(stringResource(R.string.strength_missed, stringResource(breakage(it))), Type.strong) }
+    if (s.skipped > 0) Say(pluralStringResource(R.plurals.strength_skipped, s.skipped, s.skipped))
+}
+
+private fun breakage(kind: String) = when (kind) {
+    SAVE -> R.string.strength_save
+    FILTER -> R.string.strength_filter
+    MATH -> R.string.strength_math
+    COMPARE -> R.string.strength_compare
+    NUMBER -> R.string.strength_number
+    CLICK -> R.string.strength_click
+    else -> R.string.strength_other
 }
 
 /** What people photograph: the app, the verdict, the phones that gave it and what they measured. */

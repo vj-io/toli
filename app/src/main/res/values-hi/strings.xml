@@ -331,6 +331,23 @@
         <item quantity="other">और %d</item>
     </plurals>
     <string name="a11y_fix">इन्हें ठीक करें</string>
+    <plurals name="strength_caught">
+        <item quantity="one">जाँचों ने जान-बूझकर की गई %2$d गड़बड़ी में से %1$d पकड़ी</item>
+        <item quantity="other">जाँचों ने जान-बूझकर की गई %2$d गड़बड़ियों में से %1$d पकड़ीं</item>
+    </plurals>
+    <string name="strength_about">जाँचें पास होने के बाद टोली ने ऐप की कॉपियाँ जान-बूझकर बिगाड़ीं, हर कॉपी एक तरह से, और जाँचें फिर से चलाईं। जो गड़बड़ी कोई जाँच न पकड़े, वह हानिरहित भी हो सकती है।</string>
+    <string name="strength_missed">नहीं पकड़ी गई: %s</string>
+    <string name="strength_save">ऐप ने सहेजना बंद कर दिया</string>
+    <string name="strength_filter">हर छाँटी गई सूची में सब कुछ बना रहा</string>
+    <string name="strength_math">एक + या − उलट दिया गया</string>
+    <string name="strength_compare">एक तुलना उलट दी गई</string>
+    <string name="strength_number">कोड की एक संख्या 1 बढ़ा दी गई</string>
+    <string name="strength_click">एक बटन ने टैप का जवाब देना बंद कर दिया</string>
+    <string name="strength_other">कोई और बदलाव</string>
+    <plurals name="strength_skipped">
+        <item quantity="one">समय पर पूरा करने के लिए %d और नहीं आज़माई गई</item>
+        <item quantity="other">समय पर पूरा करने के लिए %d और नहीं आज़माई गईं</item>
+    </plurals>
     <string name="log_linked">GitHub से जोड़ा: %1$s</string>
     <string name="log_unlinked">GitHub से हटाया</string>
     <string name="log_pushed">GitHub पर: वर्शन %1$d</string>
