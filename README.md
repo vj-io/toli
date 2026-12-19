@@ -58,6 +58,30 @@ Open a job that has an app, finished or stopped. Its card has the buttons "Chang
 - **Checks.** Every check in plain words. "Remove" takes one out, except the last one: a job always keeps at least one check. "Add a check" takes a sentence, sends it as the change "Check that ...", and the testing phone writes the new checks for it. "Edit as JSON" shows the checks as text; "Save" tests the result against the rules of the checks (at most 40 checks, 100 element names and 40 steps in a check, and 128,000 characters) and says why if it refuses (every unusable check is named).
 - **House rules.** Up to 400 characters, kept on the phone, sent with every build, change and retry, for example "All labels in Hindi". They go to the model that writes the app and never to the one that writes the checks.
 
+## Toli and GitHub
+
+**No GitHub step in this section has been run on a real phone yet.** It describes what the code does, checked against the code and its tests, not against a phone. Treat every step below as untested on a device until a release note says otherwise.
+
+GitHub is optional. Nothing is sent to GitHub for a job until you tap "Link to GitHub" on it, and "Unlink" stops all traffic for that job.
+
+**Sign in.** On the home screen, tap "GitHub".
+- *Paste a token (the way that is built).* Make a fine-grained token on GitHub, copy it, and tap "Paste from clipboard" in the "Paste a token" field, then "Save". Toli checks the token with GitHub and keeps it encrypted on this phone only: "The token is kept encrypted on this phone only." (`github_kept`). It is never sent to another phone or written to the log (`github_about`). Which permissions the token needs, in the app's own words: "A token limited to chosen repositories is the narrower choice. It needs the Contents, Commit statuses, Issues, Pull requests and Pages permissions." (`github_scope`). "You can also revoke a token on GitHub." (`github_revoke`).
+- *"Sign in with GitHub" (a code, not finished).* The code has the loop that waits for you to approve a code, but not yet the calls that ask GitHub for one. The button shows only in a build made with a GitHub app's client id (Gradle property `toli.githubClientId`), and tapping it today shows "Signing in with a code is not ready yet. Paste a token instead." (`github_code_later`). Until it is finished, paste a token.
+
+**Link a job.** Open a job that has an app and tap "Link to GitHub": "Toli makes a private repository named after this app and sends it every version with its proof. Unlink stops it." (`github_link_about`). Each version becomes one commit, one on top of the other. A commit holds the app's files, `checks.json`, a `README.md` (title, your request, and "N/M checks proved"), and the newest proof of that version in `.toli/proof.json`. The commit message ends with the version hash, the phone and the model. The same proof is posted as a commit status named `toli/proved`. The Versions screen shows "GitHub <short id>" (`version_commit`), "Not sent to GitHub" (`version_not_sent`) or "Not on GitHub yet" (`version_not_yet`) for each version. Toli never force-pushes or rewrites history: it writes only on top of a commit it already knows. Only the phone that signed in talks to GitHub.
+
+**Publish a live link.** "Publish a live link" asks first: "Publish on GitHub?" (`github_publish_title`). It turns on GitHub Pages for the same private repository. It never changes the repository to public. If GitHub refuses, Toli says so and shows GitHub's own message: "GitHub did not turn the page on. You can turn it on yourself on GitHub's site, in the repository's Settings under Pages, then publish again. GitHub said: ..." (`github_publish_refused`). A first page can take a few minutes: "GitHub is still building the page. Try publishing again in a few minutes." (`github_page_building`). When it is up, the app shows the address, a QR code and Copy: "Anyone with this address can open the app:" (`github_page_live`). Note: the confirmation question itself reads "This makes the app and its code public on GitHub. Publish?" (`github_publish_ask`). That sentence is stronger than what the code does (see above) and is still to be reworded.
+
+**Edit on a laptop.** Toli checks the repository about once a minute while it is in front. A commit you push from a laptop to a linked, finished job comes back as an edit, like a change made in "Code". The crew tests it on the phones, and the commit shows a status while that happens ("Testing on the phones"). A commit that cannot be taken in (for example a file that is too big, a symlink or a submodule) is refused with a failure status that says why. If the phones have versions not yet pushed when a laptop commit lands, the laptop commit wins and those versions stay in Versions.
+
+**Issues.** On a finished, linked job, an open issue with the label `toli`, opened by the repository owner, a member of its organisation or a collaborator, becomes a change request. Toli comments on the issue, the crew builds and tests the change, and then:
+- *Pass:* Toli opens a pull request "Fixes #n" from the branch `toli/issue-n`, with a success status on its commit and the checks that passed in its text. Toli comments on the issue with the pull request's number.
+- *Stop:* Toli comments on the issue with the reason, and opens no pull request.
+
+The versions made for an issue reach `main` only when you merge the pull request on GitHub. Issues from anyone else are ignored, because an issue's text becomes a request to the model.
+
+**What is not built.** Signing in with a code (above) is cut for lack of time and is on the roadmap. A person on a free plan whose account will not serve Pages from a private repository must turn Pages on at github.com and then publish again.
+
 ## Build it
 
 JDK 17 and the Android SDK (platform 36) are enough.
@@ -94,6 +118,7 @@ To try the release build on a phone that already has Toli, build it as `dev.toli
 - A person cannot remove the last check. A new request can still replace all of them.
 - House rules are a request to the model, not a guarantee. "All labels in Hindi" was followed in the one run we made of it; Hindi output quality is not claimed.
 - Every phone in a crew needs the same version of Toli. A phone with another version is refused when it tries to join, and the joining phone says why. Facing an owner with the current Toli, it shows "The other phone runs another version of Toli". Facing an owner on 0.1.0, a phone with the current Toli shows that the connection was refused and asks to install the same version on both phones. An older phone may show only that the connection was refused, and the owner's screen gives no reason, so update every phone before linking them.
+- GitHub is untested on a phone, and signing in with a code is not finished: see "Toli and GitHub".
 - The release build accepts only `https://` model addresses. A model served on the same computer over plain `http://` works only in the debug build.
 
 ## Repository
