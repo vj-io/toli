@@ -54,8 +54,9 @@ fun judge(seen: List<Seen>, scale: Double): A11y {
         val side = min(s.w, s.h) * scale
         val font = s.font * scale
         buildList {
-            if (side < A11Y_TAP_DP) add(A11yProblem(s.id, "size", round1(side), A11Y_TAP_DP))
-            if (s.text && s.font > 0 && font < A11Y_TEXT_DP) add(A11yProblem(s.id, "text", round1(font), A11Y_TEXT_DP))
+            // Judge the value as it is shown: layout snaps to 1/64 px, so 43.98 is drawn as 44 and must never be reported as "got 44.0 need 44.0".
+            if (round1(side) < A11Y_TAP_DP) add(A11yProblem(s.id, "size", round1(side), A11Y_TAP_DP))
+            if (s.text && s.font > 0 && round1(font) < A11Y_TEXT_DP) add(A11yProblem(s.id, "text", round1(font), A11Y_TEXT_DP))
             if (s.name.isBlank()) add(A11yProblem(s.id, "name", 0.0, 1.0))
             if (s.text) {
                 val ratio = contrast(s.fg, s.bg)

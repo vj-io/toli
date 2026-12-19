@@ -115,6 +115,15 @@ class A11yTest {
         assertNull(readA11y("""{"dpr":2}""", 2.75f))
     }
 
+    @Test fun `a value that shows as 44 never fails 44, at the densities of the OnePlus and the Galaxy`() {
+        // The page lays out in 1/64 px: a 44 px box can be measured as 43.984375, and 13.98 px text is 14 px text.
+        for (density in listOf(2.55f, 2.8125f)) {
+            val answer = """{"dpr":$density,"els":[{"id":"bill-amount","w":43.984375,"h":43.984375,"font":13.98,"bold":false,"text":true,"name":"Bill","fg":[0,0,0,1],"bg":[[255,255,255,1]]}]}"""
+            assertEquals(emptyList(), readA11y(answer, density)!!.problems, "density $density")
+        }
+        assertEquals(listOf("size"), rules(Seen("a", 43.9, 60.0, name = "a", fg = listOf(0.0, 0.0, 0.0, 1.0), bg = listOf(listOf(255.0, 255.0, 255.0, 1.0)))), "43.9 shows as 43.9")
+    }
+
     /** tools/a11y_check.py draws its pages with this copy of the built-in stylesheet, as every proof does. */
     @Test fun `the browser check uses the built-in stylesheet as it is`() {
         val now = baseCss(Theme())
