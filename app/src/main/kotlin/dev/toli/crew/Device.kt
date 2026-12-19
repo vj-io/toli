@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import dev.toli.core.NodeId
 import dev.toli.core.crew.NodeStatus
+import dev.toli.crew.ui.Reading
 import java.io.File
 
 /** What this phone can say about itself. Values it does not report stay null. */
@@ -39,6 +40,12 @@ class Device(private val context: Context) {
     /** From the last battery broadcast; null when the phone gives none. */
     fun batteryTempC(): Float? = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)?.takeIf { it != Int.MIN_VALUE }?.let { it / 10f }
+
+    /** Heat and battery now, for the phone-load summary of a job. */
+    fun reading() = Reading(
+        thermal = power.currentThermalStatus, tempC = batteryTempC(),
+        pct = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }, charging = battery.isCharging,
+    )
 
     /** Memory this app holds now (VmRSS), in kB. Read every second, so not PSS, which walks every page of a model of several GB. */
     fun rssKb(): Long? = runCatching { File("/proc/self/status").useLines { l -> l.first { it.startsWith("VmRSS:") } }.filter(Char::isDigit).toLong() }.getOrNull()

@@ -500,4 +500,19 @@
     <string name="cheap_model_save">सस्ता मॉडल सेव करें</string>
     <string name="app_cost">इस ऐप पर लगभग ₹%1$s खर्च हुए</string>
     <string name="app_tokens">इस ऐप में क्लाउड मॉडल के लगभग %1$s टोकन लगे</string>
+    <string name="load_title">फ़ोन पर बोझ</string>
+    <string name="load_model">मॉडल चला</string>
+    <string name="load_on_cpu">इसी फ़ोन पर, CPU</string>
+    <string name="load_on_gpu">इसी फ़ोन पर, GPU</string>
+    <string name="load_on_cloud">क्लाउड में</string>
+    <string name="load_on_crew">%1$s पर, क्रू का फ़ोन</string>
+    <string name="load_time">काम में लगा समय</string>
+    <string name="load_heat_start">शुरू में गर्मी</string>
+    <string name="load_heat_end">आख़िर में गर्मी</string>
+    <string name="load_battery">बैटरी</string>
+    <string name="load_battery_used">%1$d%% लगी</string>
+    <string name="load_charging">चार्ज हो रही थी, इसलिए खर्च गिना नहीं</string>
+    <string name="load_memory">टोली की मेमोरी, सबसे ज़्यादा</string>
+    <string name="load_speed">मॉडल की रफ़्तार, आख़िरी बार</string>
+    <string name="load_tps">हर सेकंड %1$s टोकन</string>
 </resources>

@@ -64,6 +64,8 @@ import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.CrewUiState
 import dev.toli.crew.ui.GitHubUi
 import dev.toli.crew.ui.Ink
+import dev.toli.core.ToliJson
+import dev.toli.crew.ui.LoadTrack
 import dev.toli.crew.ui.MeterUi
 import dev.toli.crew.ui.meterOf
 import dev.toli.crew.ui.PairingUi
@@ -123,7 +125,7 @@ internal fun shippedShots(texts: List<String>): Set<String> =
 
 /** What only this phone's screen knows. */
 data class Local(val open: String? = null, val replay: Int? = null, val pairing: PairingUi = PairingUi.Idle, val notice: String? = null, val examples: Set<String> = emptySet(), val rules: String = "", val github: GitHubUi = GitHubUi(), val photo: PhotoUi = PhotoUi(),
-    val webView: String? = null)
+    val webView: String? = null, val loads: Map<String, LoadTrack> = emptyMap())
 
 /** Joins the link, the crew engine, the sandbox and the models, and turns their state into what the screens draw. Use it from the main thread. */
 class Controller(private val app: Application, private val foreground: () -> Boolean) : CrewActions {
@@ -161,7 +163,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val publisher = Publisher(engine.state, { api }, engine::published)
     private var syncing: Job? = null
     private var publishing: Job? = null
-    private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules, github = GitHubUi(login = github.login(), deviceFlow = BuildConfig.GITHUB_CLIENT_ID.isNotEmpty())))
+    private val local = MutableStateFlow(Local(examples = app.assets.list("examples/jobs").orEmpty().map { it.substringBeforeLast('.') }.toSet(), rules = rules, github = GitHubUi(login = github.login(), deviceFlow = BuildConfig.GITHUB_CLIENT_ID.isNotEmpty()), loads = savedLoads()))
     private val words = Words(app)
     val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state, brains.costs) { e, l, b, v, c -> crewUi(e, l, b, v, c, words) }
         .combine(PhoneBridge.answers(app)) { s, p -> s.copy(job = s.job?.let { it.copy(phone = p[RunActivity.key(it.id)]) }) }
@@ -176,12 +178,40 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         }
     }.flowOn(Dispatchers.Default)
 
+    /** Phone load of jobs, kept per job in the phone's settings file when the job ends (key "load_" + id). */
+    private fun savedLoads(): Map<String, LoadTrack> = prefs.all.mapNotNull { (k, v) ->
+        if (!k.startsWith("load_") || v !is String) null else runCatching { k.removePrefix("load_") to ToliJson.decodeFromString(LoadTrack.serializer(), v) }.getOrNull()
+    }.toMap()
+
+    private val sampling = HashSet<String>()
+    private val tracks = HashMap<String, LoadTrack>()
+
+    /** One cheap sample for each job this phone is part of and that moves: its start, its end, and every few seconds between. Runs on one coroutine only. */
+    private fun sampleLoad() {
+        val e = engine.state.value
+        for (job in e.jobs.values) {
+            val live = !job.over && job.id !in e.waiting
+            if (!live && job.id !in sampling) continue
+            if (sampling.add(job.id)) tracks.remove(job.id) // a new run, also a test run of a finished app, counts from here
+            val model = brains.client
+            val m = meterOf(null, null, null, model, (model as? LocalModel)?.stats?.value)
+            val t = (tracks[job.id] ?: LoadTrack()).sample(device.reading(), device.rssKb(), m.runs, m.tokensPerSecond)
+            tracks[job.id] = t
+            if (job.over) {
+                sampling.remove(job.id)
+                prefs.edit().putString("load_${job.id}", ToliJson.encodeToString(LoadTrack.serializer(), t)).apply()
+                local.update { it.copy(loads = it.loads + (job.id to t)) }
+            }
+        }
+    }
+
     private var asked: PairRequest? = null
     private var pairing: Job? = null
 
     init {
         val wasWorking = prefs.getBoolean("working", false) // before the service collector below writes this start's value
         scope.launch { lastExitWords(app, wasWorking)?.let { notice(app.getString(it)) } } // the job itself goes on through engine.start()
+        scope.launch(Dispatchers.Default) { while (true) { sampleLoad(); delay(3_000) } }
         engine.start() // before the first socket: messages that nobody listens to are lost
         scope.launch { link.pairRequests.collect { asked = it; show(PairingUi.Confirm(it.friend.name, it.code)) } }
         scope.launch { connector.invite.collect { if (local.value.pairing is PairingUi.Starting || local.value.pairing is PairingUi.Showing) showInvite() } }

@@ -500,4 +500,19 @@
     <string name="cheap_model_save">Save cheaper model</string>
     <string name="app_cost">This app cost about ₹%1$s</string>
     <string name="app_tokens">This app used about %1$s cloud tokens</string>
+    <string name="load_title">Phone load</string>
+    <string name="load_model">Model ran on</string>
+    <string name="load_on_cpu">This phone, CPU</string>
+    <string name="load_on_gpu">This phone, GPU</string>
+    <string name="load_on_cloud">The cloud</string>
+    <string name="load_on_crew">%1$s, a crew phone</string>
+    <string name="load_time">Job time</string>
+    <string name="load_heat_start">Heat at start</string>
+    <string name="load_heat_end">Heat at end</string>
+    <string name="load_battery">Battery</string>
+    <string name="load_battery_used">%1$d%% used</string>
+    <string name="load_charging">Charging, so use is not counted</string>
+    <string name="load_memory">Toli memory, peak</string>
+    <string name="load_speed">Model speed, last call</string>
+    <string name="load_tps">%1$s tokens a second</string>
 </resources>
