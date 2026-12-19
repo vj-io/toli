@@ -1,6 +1,8 @@
 package dev.toli.core.github
 
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -43,6 +45,8 @@ data class Issue(val number: Int, val title: String, val body: String, val assoc
 private const val NOT_UNDERSTOOD = "GitHub's answer was not understood."
 private const val MAX_BODY = 5 * 1024 * 1024
 private const val MAX_FILE = 1024 * 1024
+/** A whole request, answer included: a body that trickles in never trips the read timeout. */
+private const val TOTAL_MS = 60_000L
 
 private class Raw(val status: Int, val etag: String?, val text: String) {
     fun bad(): Nothing = throw GitHubError.Failed(status, NOT_UNDERSTOOD)
@@ -78,7 +82,7 @@ interface GitHubApi {
     suspend fun pull(full: String, head: String, title: String, body: String, base: String = "main"): Int
 }
 
-class GitHub(private val token: String, val api: String = "https://api.github.com") : GitHubApi {
+class GitHub(private val token: String, val api: String = "https://api.github.com", private val deadlineMs: Long = TOTAL_MS) : GitHubApi {
     override fun toString() = "GitHub($api)"
 
     private suspend fun call(method: String, path: String, body: JsonObject? = null, etag: String? = null, moved422: Boolean = false): Raw =
@@ -86,6 +90,7 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
             val conn = try { URL(api.trimEnd('/') + path).openConnection() as HttpURLConnection } catch (e: IOException) {
                 throw GitHubError.Failed(0, "The GitHub address is not valid.")
             }
+            val deadline = System.nanoTime() + deadlineMs * 1_000_000
             try {
                 conn.requestMethod = method
                 conn.instanceFollowRedirects = false
@@ -104,7 +109,7 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
                 val status = conn.responseCode
                 if (status == 304) return@withContext Raw(304, conn.getHeaderField("ETag"), "")
                 if (status in 300..399) throw GitHubError.Failed(status, "GitHub moved this repository.")
-                val bytes = (if (status < 400) conn.inputStream else conn.errorStream)?.use { it.readNBytes(MAX_BODY + 1) } ?: ByteArray(0)
+                val bytes = (if (status < 400) conn.inputStream else conn.errorStream)?.use { body(it, deadline) } ?: ByteArray(0)
                 if (bytes.size > MAX_BODY) throw GitHubError.Failed(0, "GitHub's answer was too large.")
                 val text = bytes.toString(Charsets.UTF_8)
                 if (status < 400) return@withContext Raw(status, conn.getHeaderField("ETag"), text)
@@ -129,6 +134,19 @@ class GitHub(private val token: String, val api: String = "https://api.github.co
                 throw GitHubError.Failed(0, "The connection to GitHub was lost.")
             } finally { conn.disconnect() }
         }
+
+    /** At most MAX_BODY + 1 bytes, read in chunks so the deadline is looked at between them; the one read that is waiting is cut by the read timeout. */
+    private fun body(input: InputStream, deadline: Long): ByteArray {
+        val out = ByteArrayOutputStream()
+        val chunk = ByteArray(8192)
+        while (out.size() <= MAX_BODY) {
+            val n = input.read(chunk, 0, minOf(chunk.size, MAX_BODY + 1 - out.size()))
+            if (n < 0) break
+            out.write(chunk, 0, n)
+            if (System.nanoTime() > deadline) throw GitHubError.Failed(0, "GitHub took too long to answer.")
+        }
+        return out.toByteArray()
+    }
 
     private fun now() = System.currentTimeMillis() / 1000
 

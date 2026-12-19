@@ -330,6 +330,15 @@ class GitHubTest {
         assertEquals(0, assertFailsWith<GitHubError.Failed> { runBlocking { f.gh.user() } }.status)
     }
 
+    // synthetic (review F3): a body that trickles a byte every 100 ms never trips the read timeout, so only a total deadline ends it
+    @Test fun trickledAnswerIsFailedAtTheTotalDeadline() = route("GET /user", Resp(200, emptyMap(), List(200) { " ".toByteArray() }, gapMs = 100)).use { f ->
+        val slow = GitHub(TOKEN, f.server.url, deadlineMs = 500)
+        val start = System.nanoTime()
+        val e = assertFailsWith<GitHubError.Failed> { runBlocking { slow.user() } }
+        assertEquals(0, e.status)
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 5_000, "gave up long after the deadline")
+    }
+
     // synthetic (G12): secondary rate limits
     @Test fun tooManyRequestsWaitsRetryAfter() = route("GET /user", Resp(429, mapOf("Retry-After" to "30"), listOf("{\"message\":\"slow down\"}".toByteArray()), gapMs = 0)).use { f ->
         val t = System.currentTimeMillis() / 1000
