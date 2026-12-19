@@ -68,8 +68,7 @@ s=$(python3 "$here/score2.py" "$out")
 name="score: every arm is identified"; ok [ "$(grep -c '| ok |' <<< "$s")" -eq 5 ]
 name="score: B's checks come from another model, A's do not"; ok grep -qE '^\| t-B \| B .*\| yes \|' <<< "$s" && ok grep -qE '^\| t-A \| A .*\| no \|' <<< "$s"
 name="score: a stopped job has no time to proved"; ok grep -qE '^\| t-D \| D \| gst-04 \| Stopped: no \| - \|' <<< "$s"
-name="score: A against B, no overlap with one run each"; ok grep -q "gst-04 A vs B: no overlap, A faster (80 s (80 to 80) against 120 s (120 to 120))" <<< "$s"
-name="score: D against E is not compared when D stopped"; ok grep -q "gst-04 D vs E: not compared" <<< "$s"
+name="score: one run per cell gives no faster claim"; ok grep -q "gst-04 A vs B: not compared, fewer than 2 runs in a cell" <<< "$s"
 cp "$out/t-A.jsonl" "$out/t-A2.jsonl"; sed 's/tag t-A /tag t-A2 /;s/^ARM A task gst-04 tag t-A$/ARM A task gst-04 tag t-A2/' "$out/t-A.txt" > "$out/t-A2.txt"
 cp "$out/t-B.jsonl" "$out/t-B2.jsonl"; sed 's/^ARM B task gst-04 tag t-B/ARM B task gst-04 tag t-B2/' "$out/t-B.txt" > "$out/t-B2.txt"
 python3 - "$out/t-B2.jsonl" <<'EOF'
@@ -78,6 +77,13 @@ open(p, "w").write("\n".join(map(json.dumps, e)) + "\n")
 EOF
 s=$(python3 "$here/score2.py" "$out")
 name="score: overlapping ranges give no faster claim"; ok grep -q "gst-04 A vs B: ranges overlap" <<< "$s"
+cp "$out/t-A.jsonl" "$out/t-A3.jsonl"; sed 's/^ARM A task gst-04 tag t-A$/ARM A task gst-04 tag t-A3/' "$out/t-A.txt" > "$out/t-A3.txt"
+cp "$out/t-B.jsonl" "$out/t-B3.jsonl"; sed 's/^ARM B task gst-04 tag t-B/ARM B task gst-04 tag t-B3/' "$out/t-B.txt" > "$out/t-B3.txt"
+rm "$out/t-B2.jsonl" "$out/t-B2.txt"
+name="score: two runs each that separate allow a faster claim"; ok grep -q "gst-04 A vs B: no overlap, A faster (80 s (80 to 80) against 120 s (120 to 120))" <<< "$(python3 "$here/score2.py" "$out")"
+cp "$out/t-D.jsonl" "$out/t-D2.jsonl"; sed 's/^ARM D task gst-04 tag t-D/ARM D task gst-04 tag t-D2/' "$out/t-D.txt" > "$out/t-D2.txt"
+cp "$out/t-E.jsonl" "$out/t-E2.jsonl"; sed 's/^ARM E task gst-04 tag t-E/ARM E task gst-04 tag t-E2/' "$out/t-E.txt" > "$out/t-E2.txt"
+name="score: D against E is not compared when D stopped"; ok grep -q "gst-04 D vs E: not compared, a job did not end Done" <<< "$(python3 "$here/score2.py" "$out")"
 name="score: a job whose Galaxy loaded the wrong model is not counted"; cp "$out/t-C.jsonl" "$out/t-X.jsonl"; sed 's/^ARM C task gst-04 tag t-C/ARM B task gst-04 tag t-X/' "$out/t-C.txt" > "$out/t-X.txt"
 ok grep -qE "^\| t-X \| B .*NOT COUNTED: models loaded \(OnePlus, Galaxy\) \('null', 'null'\)" <<< "$(python3 "$here/score2.py" "$out")"
 name="score: in B, checks the Lead wrote after all are a result, not a wrong arm"; python3 - "$out" <<'EOF'

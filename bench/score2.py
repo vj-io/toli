@@ -99,14 +99,16 @@ def crew(folder, rows):
         print(f"| {task} | {arm} | {len(rs)} | {sum(r['done'] for r in rs)}/{len(rs)} | {span(secs)} | {', '.join(str(r['rounds']) for r in rs)} | "
               f"{sum(r['independent'] for r in rs)} of {len(rs)} | {', '.join(f'{x[0]:+.1f} C' if x else '-' for x in rises)} |")
     print(f"\nCounted jobs: {len(ok)} of {len(rows)}.")
-    # "Faster" only when every job of both cells ended Done and the ranges do not overlap.
+    # "Faster" only with at least two counted jobs in each cell, every one Done, and ranges that do not overlap: one run each shows nothing.
     for task in sorted({t for t, _ in cells}):
         for one, two in (("A", "B"), ("A", "C"), ("D", "E")):
             x, y = cells.get((task, one), []), cells.get((task, two), [])
             if not x or not y:
                 continue
             sx, sy = [r["seconds"] for r in x], [r["seconds"] for r in y]
-            if None in sx or None in sy:
+            if len(sx) < 2 or len(sy) < 2:
+                print(f"{task} {one} vs {two}: not compared, fewer than 2 runs in a cell ({span([v for v in sx if v is not None])} against {span([v for v in sy if v is not None])})")
+            elif None in sx or None in sy:
                 print(f"{task} {one} vs {two}: not compared, a job did not end Done")
             elif max(sx) < min(sy):
                 print(f"{task} {one} vs {two}: no overlap, {one} faster ({span(sx)} against {span(sy)})")
