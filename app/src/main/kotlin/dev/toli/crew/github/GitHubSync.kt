@@ -462,7 +462,7 @@ class GitHubSync(
         fun gone() = mine(state.value).none { it.id == job && link(it) == link }
         val t = taken.firstOrNull { it.job == job && it.link == link && !it.done } ?: return take(api, view, link, ::gone)
         val (pin, end) = runOf(view, t) ?: run {
-            if (t !in sent) { taken -= t; keep() } // lost with an earlier start of the app: taken again
+            if (t !in sent) taken -= t // lost with an earlier start of the app: taken again (a later start finds the same)
             return
         }
         val last = end?.let { view.log[it] } ?: return // the crew is working on it

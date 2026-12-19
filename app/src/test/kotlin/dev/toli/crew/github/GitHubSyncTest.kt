@@ -1593,6 +1593,7 @@ class GitHubSyncTest {
             answers(crew, listOf(fixes[0]), stopped = "It still failed after 3 rounds of fixes.")
             time.pass(3 * 60_000)
             job.cancel()
+            runFor(crew, 2 * 60_000) // a new start says nothing more
         }
         assertEquals(listOf(3 to STARTED, 3 to STOPPED + "It still failed after 3 rounds of fixes."), repo.comments)
         assertEquals(0, repo.count("pull"))
@@ -1783,7 +1784,10 @@ class GitHubSyncTest {
         repo.issues += issue(3)
         // unverified: GitHub's words for a second pull request from one branch, recorded nowhere
         repo.fail = { if (it == "pull") GitHubError.Invalid("Validation Failed A pull request already exists for octo:toli/issue-3.") else null }
-        runBlocking { answered(crew).let { time.pass(3 * 60_000); it.cancel() } }
+        runBlocking {
+            answered(crew).let { time.pass(3 * 60_000); it.cancel() }
+            runFor(crew, 2 * 60_000) // a new start
+        }
         assertEquals("asked once", 1, repo.count("pull"))
         assertEquals(listOf(3 to STARTED), repo.comments)
     }
@@ -2078,5 +2082,50 @@ class GitHubSyncTest {
             assertEquals(null, s.notes.value[J])
             job.cancel()
         }
+    }
+
+    @Test(timeout = 20_000) fun aRelinkWhileGitHubAnswersSendsNothingMoreToTheOldRepository() {
+        for (kind in listOf("comment", "head $branch3", "branch $branch3", "pull")) {
+            val r = Repo(time)
+            val o = Repo(time, root = "1".repeat(40), first = 0x100)
+            val hub = Hub(mapOf(FULL to r, OTHER to o))
+            stored = ""
+            val crew = Crew(five(r.root))
+            r.issues += issue(3)
+            var relinked = false
+            r.fail = { if (it == kind && !relinked) { relinked = true; crew.add(JobEvent.Unlinked(SELF)); crew.add(JobEvent.Linked(OTHER, SELF, o.root)) }; null }
+            runBlocking {
+                val job = launch { sync(crew) { hub }.run() }
+                time.pass(1_000)
+                if (kind != "comment") answers(crew, listOf(fixes[0]))
+                time.pass(3 * 60_000)
+                job.cancel()
+            }
+            assertTrue(kind, relinked)
+            assertEquals(kind, kind, r.calls.last().second)
+            if (kind == "comment") assertEquals(kind, emptyList<Pair<String, String>>(), crew.changes)
+        }
+    }
+
+    @Test(timeout = 20_000) fun anIssueWhoseRepositoryWasReplacedDuringItsRunIsNotAnsweredInTheNewOne() {
+        val other = Repo(time, root = "1".repeat(40), first = 0x100)
+        val crew = Crew(five(repo.root))
+        repo.issues += issue(3)
+        val hub = Hub(mapOf(FULL to repo, OTHER to other))
+        runBlocking {
+            val job = launch { sync(crew, { hub }).run() }
+            time.pass(1_000)
+            assertEquals(1, crew.changes.size)
+            crew.add(JobEvent.Unlinked(SELF))
+            crew.add(JobEvent.Linked(OTHER, SELF, other.root)) // while the crew works on the issue
+            time.pass(1_000)
+            answers(crew, listOf(fixes[0]))
+            time.pass(2 * 60_000)
+            job.cancel()
+        }
+        assertTrue(other.branches.isEmpty())
+        assertEquals(0, other.count("pull"))
+        assertEquals(emptyList<Pair<Int, String>>(), other.comments)
+        assertEquals("row 6 goes to the new repository like any row", 6, other.written.size)
     }
 }
