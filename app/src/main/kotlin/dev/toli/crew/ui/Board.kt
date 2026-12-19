@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toli.core.Hash
 import dev.toli.core.NodeId
-import dev.toli.core.crew.Role
 import dev.toli.core.job.JobEvent
 import dev.toli.core.job.LogEntry
 import dev.toli.crew.R
@@ -220,7 +219,7 @@ fun HeaderTile(job: JobUi, modifier: Modifier, phase: Phase = job.phase) = Tile(
 @Composable
 private fun NowTile(job: JobUi, crew: Crew, onModel: () -> Unit, onGoOn: () -> Unit, modifier: Modifier) {
     if (job.replay != null) return
-    val tester = crew.phones.firstOrNull { Role.PROVER in it.roles && !it.isSelf }?.name
+    val tester = checksWriter(crew)
     val brain = crew.brain
     if (crew.stuck || job.why != null) return Tile(modifier.fillMaxWidth()) {
         Badge(stringResource(R.string.problem), Face.PROBLEM)
@@ -238,6 +237,12 @@ private fun NowTile(job: JobUi, crew: Crew, onModel: () -> Unit, onGoOn: () -> U
     }
     Tile(modifier.fillMaxWidth(), Face.WORK) { Say(words, Type.strong) }
 }
+
+/**
+ * The other phone that writes the checks, or null when this phone does: the one working now ([workers]: the engine's word, or the
+ * Prover when there is none), not the Prover role alone, because the Lead writes them itself when the Prover's model fails.
+ */
+fun checksWriter(crew: Crew): String? = crew.phones.firstOrNull { it.node in crew.working && !it.isSelf }?.name
 
 /** The newest move of the Lead role and the words for it, when it moved because a phone was tired and [lead] still leads. The endings are CrewEngine's reasons; other moves and older logs say nothing. */
 fun tiredMove(log: List<LogEntry>, lead: NodeId?): Pair<JobEvent.LeadChanged, Int>? {

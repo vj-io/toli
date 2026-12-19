@@ -275,6 +275,19 @@ class CrewTest {
         assertFalse(listOf(a, b).any { p -> p.state.checks(job).any { it.running } })
     }
 
+    /** Phone session 5: the Prover's own model failed at the checks, the Lead wrote them, and the Lead's state must say the Lead writes them. */
+    @Test fun `when the Prover's own model fails at the checks the Lead writes them and its state says so`() = runTest {
+        val broken = ScriptModel("small", local = true) { req -> if (req.kind == Ask.CHECKS) throw dev.toli.core.model.ModelError("The model on this phone stopped with an error.", retryable = true) else script()(req) }
+        val rig = Rig(this)
+        val a = rig.phone("a", ScriptModel("cloud", answer = script()), 12_000); rig.phone("b", broken, 8_000)
+        rig.connectAll(); rig.settled("a", "b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("b's model failed at the checks") { broken.asked.any { it.kind == Ask.CHECKS } && a.view(job).checks.isEmpty() }
+        rig.until("a shows itself writing the checks") { a.state.phones.first { it.node == "a" }.doing == Doing.CHECKS && a.state.phones.first { it.node == "b" }.doing != Doing.CHECKS }
+        rig.done(job, "a", "b")
+        assertEquals("a", (a.view(job).log.single { it.event is JobEvent.ChecksReady }.event as JobEvent.ChecksReady).by)
+    }
+
     // ---- Fix race ----
 
     private fun lanes(vararg answers: String) = script("broken:total\nkeep()") { req -> answers[req.strategy.coerceAtLeast(0)] }
