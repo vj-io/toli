@@ -516,6 +516,7 @@ class CrewEngine(
             running.values.filter { it.first == node }.forEach { it.second.cancel() }
         }
         new.forEach { node -> statuses[self]?.let { post(node, CrewMsg.Status(it)) } }
+        if (new.isNotEmpty()) fetched.clear() // A phone that comes back may bring lines again.
         if (lead in gone) elect("$leader left")
         wake.trySend(Unit)
         publish()

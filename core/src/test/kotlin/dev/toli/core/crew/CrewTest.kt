@@ -1345,6 +1345,39 @@ class CrewTest {
         assertEquals("Make it red", (a.log(job)[good.size + tail.size].event as JobEvent.Pinned).request)
     }
 
+    @Test fun `a wish from lines the Lead refuses applies to the Lead's copy after one fetch`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script())); val a = rig.phones.getValue("a")
+        val member = FakeLink(rig.net, "e"); rig.net.connect("a", "e"); delay(3_000)
+        val answers = ArrayList<CrewMsg>()
+        backgroundScope.launchCollect(member) { answers += it }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        member.send("a", CrewMsg.Status(NodeStatus("e", "E", "X", 1, 1, 80, false, 0))); delay(3_000)
+        val good = a.log(job)
+        val tail = forged(job, good, "e", good.last().term + 1, AppBundle(mapOf("index.html" to "<p>alone</p>")), "b") // b never tested it
+        val wish = LogEntry(job, -1, 0, 1, "e", tail.last().hash, JobEvent.Pinned("Make it red", sha256("Make it red")))
+        member.send("a", CrewMsg.Log(listOf(wish)))
+        rig.until("a asks for the lines before the wish") { answers.any { it is CrewMsg.LogWant && it.job == job } }
+        member.send("a", CrewMsg.Log(tail)); delay(1_000); member.send("a", CrewMsg.Log(listOf(wish)))
+        rig.until("the wish is taken on the Lead's copy") { a.log(job).size > good.size }
+        assertEquals(good, a.log(job).take(good.size))
+        assertEquals("Make it red", (a.log(job)[good.size].event as JobEvent.Pinned).request)
+    }
+
+    @Test fun `when both phones changed a finished app apart the Lead's copy wins and changes still go through`() = runTest {
+        val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
+        val job = a.engine.ask(REQUEST, "en")
+        rig.done(job, "a", "b")
+        rig.net.cut("a", "b")
+        a.engine.change(job, "Make it green"); b.engine.change(job, "Make it blue")
+        rig.until("both changed it alone") { listOf(a, b).all { it.view(job).requests.size == 2 && it.view(job).over } }
+        delay(10_000)
+        rig.net.connect("a", "b"); rig.settled("a", "b")
+        b.engine.change(job, "Make it red")
+        rig.until("the crew changed it") { a.view(job).requests.last().request == "Make it red" && a.view(job).phase == JobPhase.DONE && a.log(job) == b.log(job) }
+        assertEquals(listOf(REQUEST, "Make it green", "Make it red"), b.view(job).requests.map { it.request }, "a fork keeps the Lead's copy")
+    }
+
     @Test fun `a phone that changed a finished app while away can still ask for changes`() = runTest {
         val rig = pair(ScriptModel("ma", answer = script()), ScriptModel("mb", answer = script())); val a = rig.phones.getValue("a"); val b = rig.phones.getValue("b")
         val job = a.engine.ask(REQUEST, "en")
