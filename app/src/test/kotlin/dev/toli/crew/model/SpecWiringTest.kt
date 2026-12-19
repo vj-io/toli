@@ -30,6 +30,11 @@ class SpecWiringTest {
         ), codeLines(Regex("""specMode|specChoice|SpecChoice\(|\bEngine\(|speculativeDecodingConfig|enableSpeculativeDecoding""")))
     }
 
+    /** Kept-prefix copies with speculative decoding failed on the phone (LocalModelTest.e4bRepeatsTheProverCallsWithFixedTexts): off. */
+    @Test fun keptPrefixCopiesAreOff() {
+        assertEquals(listOf("@Volatile var warm = false"), codeLines(Regex("""var warm\b""")))
+    }
+
     @Test fun theSelfTestDecidesWithGpuWinsAndTheVerdictUsesTheVersionedName() {
         assertEquals(listOf(
             "val gpuVerdict: Boolean? get() = readVerdict(File(app.filesDir, \"speed\"), spec.id, BuildConfig.VERSION_CODE)",

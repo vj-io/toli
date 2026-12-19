@@ -79,8 +79,12 @@ class LocalModel(
     /** Benchmark hooks: force a backend, or set the CPU thread count (null = the library's choice). */
     @Volatile var forceGpu: Boolean? = null
     @Volatile var threads: Int? = null
-    /** Keep a prefilled conversation per system prompt and copy it for each call. CPU only: on the GPU it measured slower and gave different text. */
-    @Volatile var warm = true
+    /**
+     * Keep a prefilled conversation per system prompt and copy it for each call. CPU only: on the GPU it measured slower and gave different text.
+     * Off: with speculative decoding on, the copies failed on the OnePlus 10T with LiteRT-LM 0.20.1 ("Cannot auto-resize tensor kv_cache_v_4:
+     * no dims_signature exists"), at the sixth call of LocalModelTest.e4bRepeatsTheProverCallsWithFixedTexts in 3 runs of 3; with either off, 0 of 9.
+     */
+    @Volatile var warm = false
     /**
      * Speculative decoding: writes 1.3 to 1.9 times faster on every CPU measured, with the same text. Used on the CPU always and on the
      * GPU only when [gpuSpec] is true; never in the GPU numerics check of [selfTestGpu]. Null leaves the library's default (off).

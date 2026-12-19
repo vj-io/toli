@@ -199,7 +199,7 @@ class LocalModelTest {
      * so that no call depends on what the model wrote before: per job the checks question (kept prefix), the repair question (a new
      * conversation with history), then the second-opinion question (kept prefix) twice. Jobs alternate tip calculator and milk account.
      * Needs the real E4B and `-e toliRepeat yes`; `-e toliJobs n`, `-e toliGapS s` (pause after the first job), and the arms
-     * `-e toliWarm no` (no kept prefix) and `-e toliSpec no` (no speculative decoding). Every call is logged under TOLI_KV.
+     * `-e toliWarm yes|no` (kept prefix on or off) and `-e toliSpec no` (no speculative decoding). Every call is logged under TOLI_KV.
      */
     @Test fun e4bRepeatsTheProverCallsWithFixedTexts() {
         val args = androidx.test.platform.app.InstrumentationRegistry.getArguments()
@@ -209,7 +209,7 @@ class LocalModelTest {
         assumeTrue("no E4B on this phone", f.exists() && f.length() == real.bytes)
         runBlocking { ModelDownload(real, f.parentFile!!).run().toList() }
         // An hour before the idle unload, so that `-e toliGapS` can let the kept prefixes age past the default five minutes.
-        val m = LocalModel(ctx, real, idleMs = 60 * 60_000).apply { if (args.getString("toliWarm") == "no") warm = false; if (args.getString("toliSpec") == "no") specMode = null }
+        val m = LocalModel(ctx, real, idleMs = 60 * 60_000).apply { args.getString("toliWarm")?.let { warm = it == "yes" }; if (args.getString("toliSpec") == "no") specMode = null }
         Log.i("TOLI_KV", "arm warm=${m.warm} specMode=${m.specMode}")
         val power = ctx.getSystemService(android.os.PowerManager::class.java)
         val p = dev.toli.core.agent.Prompts
