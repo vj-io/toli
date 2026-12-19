@@ -5,6 +5,7 @@ import dev.toli.core.NodeId
 import dev.toli.core.crew.NodeStatus
 import dev.toli.core.crew.Role
 import dev.toli.core.job.CHECKS_WHILE_RUNNING
+import dev.toli.core.job.Best
 import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
 import dev.toli.core.job.EDIT_WHILE_RUNNING
@@ -31,6 +32,7 @@ data class CrewUiState(
     val github: GitHubUi = GitHubUi(),             // sign-in to GitHub on this phone
     val photo: PhotoUi = PhotoUi(),
     val webView: String? = null,                   // why this phone's WebView refuses every job until it is updated; null when it does not
+    val learned: Best? = null,                     // the fix strategy with the best record so far, crew counts merged; null before any race
 )
 
 /**

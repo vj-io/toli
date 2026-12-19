@@ -38,6 +38,7 @@ import dev.toli.core.github.GitHub
 import dev.toli.core.github.GitHubError
 import dev.toli.core.job.trace
 import dev.toli.core.link.PairRequest
+import dev.toli.core.store.FileLearnStore
 import dev.toli.core.store.FileLogStore
 import dev.toli.crew.github.GitHubStore
 import dev.toli.crew.github.GitHubSync
@@ -147,7 +148,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val engine = CrewEngine(
         link.self, if (BuildConfig.DEBUG) Traced(link) else link, store, driver, { brains.client },
         ::status, { started + SystemClock.elapsedRealtime() }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        reach = { node -> connector.members().firstOrNull { it.node == node } },
+        reach = { node -> connector.members().firstOrNull { it.node == node } }, learning = FileLearnStore(jobsFolder(app)),
     )
 
     /** A job that is not over and moved in the last ten minutes. */

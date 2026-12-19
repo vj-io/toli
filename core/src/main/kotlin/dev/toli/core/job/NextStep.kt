@@ -41,8 +41,11 @@ const val OUT_OF_BUDGET = "The limit for model use on one request was reached."
 /** How the note of a start-up repair begins when the app had no error, only missing test ids. The trace reads it back. */
 const val IDS_ADDED = "Added the names the checks look for."
 
-/** The Lead's next move. Pure: the same log, crew and spending always give the same answer, on every phone. */
-fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent = view.spent): Next {
+/**
+ * The Lead's next move. Pure: the same log, crew, spending and [prior] always give the same answer, on every phone.
+ * [prior] is what the crew learned about fix strategies (see Learn.kt); null hands them out round robin, as before learning.
+ */
+fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent = view.spent, prior: Map<String, Arm>? = null): Next {
     val broke = spent.calls >= limits.calls || spent.tokens >= limits.outputTokens
     fun thinking(node: NodeId, step: Next) = when {
         broke -> Next.Stop(OUT_OF_BUDGET)
@@ -76,7 +79,7 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
     // A review just added elements the app was never asked for: testing it again would only show they are missing, so a fix round builds them first.
     if (view.proofOf(version) == null && view.log.takeLastWhile { it.event is JobEvent.CheckReviewed }.any { (it.event as JobEvent.CheckReviewed).ui.isNotEmpty() } &&
         Prompts.missingIds(view.ui, view.live, view.versions.getValue(version)).isNotEmpty()
-    ) lanes(crew, 1).takeIf { it.isNotEmpty() && !broke }?.let { return Next.StartRace(1, version, it) }
+    ) lanes(crew, 1, prior, "${view.id}|1|$version").takeIf { it.isNotEmpty() && !broke }?.let { return Next.StartRace(1, version, it) }
     if (view.proofOf(version) == null) {
         if (crew.phones[crew.holder(Role.PROVER)]?.foreground == false) return Next.Wait(NO_SCREEN)
         val smoke = !view.repaired && view.races.isEmpty() && !broke && crew.phones[crew.lead]?.brain != null
@@ -89,7 +92,7 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
     if (doubtful.isNotEmpty() && !broke && crew.phones[crew.lead]?.brain != null) return Next.Review(doubtful)
     same.firstOrNull()?.let { (check, result) -> return Next.Stop(stuck(check, result)) }
     if (worn) return Next.Stop("$MAX_ROUNDS rounds of fixes did not pass every check.")
-    val lanes = lanes(crew, view.races.size + 1)
+    val lanes = lanes(crew, view.races.size + 1, prior, "${view.id}|${view.races.size + 1}|$version")
     return when {
         broke -> Next.Stop(OUT_OF_BUDGET)
         lanes.isEmpty() -> Next.Wait(NO_MODEL)
@@ -131,13 +134,17 @@ fun JobView.failedInEveryRound(): List<Pair<Check, CheckResult>> {
 private fun stuck(check: Check, r: CheckResult) =
     "Every fix in two rounds failed the check “${check.title.take(100)}” the same way. Expected: ${r.expected.orEmpty().take(120)}. Measured: ${r.got.orEmpty().take(120)}. If the check is wrong, change it on the Checks screen. If not, tap Try again."
 
-/** One lane per phone that can think, each with its own strategy. A phone alone gets two, run one after the other. */
-fun lanes(crew: Crew, round: Int): List<Lane> {
+/**
+ * One lane per phone that can think, each with its own strategy. A phone alone gets two, run one after the other.
+ * With [prior], strategies come from a Thompson draw seeded by [seed] and the counts, so every phone with the same counts gets the
+ * same lanes; the RaceStarted line then records them, and a takeover reads them from the log instead of drawing again.
+ */
+fun lanes(crew: Crew, round: Int, prior: Map<String, Arm>? = null, seed: String = ""): List<Lane> {
     val able = crew.phones.values.filter { crew.canThink(it.node) && (it.node != crew.lead || it.brain != null) }
     val nodes = able.filterNot { it.tired }.ifEmpty { able }.map { it.node }.sortedWith(compareBy({ it != crew.lead }, { it })).take(MAX_LANES)
-    return (if (nodes.size == 1) nodes + nodes else nodes).mapIndexed { i, node ->
-        Lane(i, node, Prompts.STRATEGIES[(i + round - 1) % Prompts.STRATEGIES.size])
-    }
+    val all = Prompts.STRATEGIES
+    val order = if (prior == null) List(all.size) { all[(it + round - 1) % all.size] } else thompson(all, prior, seedOf(seed, prior))
+    return (if (nodes.size == 1) nodes + nodes else nodes).mapIndexed { i, node -> Lane(i, node, order[i % order.size]) }
 }
 
 /** The passing candidate with the smallest change, or null while none passes. */

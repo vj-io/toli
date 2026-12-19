@@ -241,6 +241,10 @@
         <item quantity="one">%1$d बार लिंक बदला, कोई मैसेज नहीं खोया</item>
         <item quantity="other">%1$d बार लिंक बदला, कोई मैसेज नहीं खोया</item>
     </plurals>
+    <plurals name="learned_line">
+        <item quantity="one">टोली ने %1$d सुधार राउंड से सीखा: अभी सबसे अच्छा तरीका “%2$s” (%4$d में से %3$d बार जीता)</item>
+        <item quantity="other">टोली ने %1$d सुधार राउंड से सीखा: अभी सबसे अच्छा तरीका “%2$s” (%4$d में से %3$d बार जीता)</item>
+    </plurals>
     <string name="battery">बैटरी %1$d%%</string>
     <string name="battery_charging">बैटरी %1$d%%, चार्ज हो रही है</string>
     <string name="heat_cool">ठंडा</string>
