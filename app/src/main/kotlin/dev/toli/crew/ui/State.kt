@@ -121,6 +121,8 @@ data class JobUi(
     val cost: dev.toli.core.model.AppCost? = null,
     /** What the job cost this phone, sampled on this phone; null when it was not sampled here. */
     val load: LoadTrack? = null,
+    /** What waits to be improved in the app, kept on this phone only, with the last outcome; null when nothing was ever noted. */
+    val improve: dev.toli.core.job.ImproveQueue? = null,
 )
 
 const val EDIT_FINISH_FIRST = "Tap Try again so the crew finishes your last request, then change the code."
@@ -173,6 +175,8 @@ interface CrewActions {
     fun shareApp(id: String, version: Hash?)
     fun pinApp(id: String, version: Hash?)         // home-screen shortcut
     fun allowPhone(id: String, allow: Boolean)     // the app's reminders and vibration, on or off
+    fun improveNow()                               // open job: send its improvement queue now, as the nightly job does
+    fun dropImprovement(text: String)              // open job: take an item out of its improvement queue
     fun hostCrew()
     fun scanToJoin()
     fun joinWith(payload: String)                  // from the scanner or a pasted link

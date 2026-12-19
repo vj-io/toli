@@ -533,4 +533,43 @@
     <string name="load_memory">टोली की मेमोरी, सबसे ज़्यादा</string>
     <string name="load_speed">मॉडल की रफ़्तार, आख़िरी बार</string>
     <string name="load_tps">हर सेकंड %1$s टोकन</string>
+    <!-- Self-improving apps: the line under a running app, and the queue on the app's card -->
+    <string name="report_open">कुछ गड़बड़ है?</string>
+    <string name="report_title">%1$s में क्या गड़बड़ है?</string>
+    <string name="report_about">बताइए क्या गलत हुआ या क्या कमी है। टोली इसे इसी फ़ोन पर रखती है और आज रात, फ़ोन चार्ज होते समय, ऐप सुधारने की कोशिश करती है। नया वर्शन तभी लगता है जब हर जाँच पास हो।</string>
+    <string name="report_hint">जैसे: एक पंक्ति हटाने के बाद कुल रकम नहीं बदलती</string>
+    <string name="report_send">टोली को भेजें</string>
+    <string name="report_cancel">रद्द करें</string>
+    <string name="report_kept">रख लिया। टोली आज रात ऐप सुधारने की कोशिश करेगी।</string>
+    <string name="report_refused">टोली इसका इस्तेमाल नहीं कर सकी। कुछ शब्दों में बताइए क्या गलत हुआ।</string>
+    <plurals name="improve_queue">
+        <item quantity="one">आज रात सुधारने को %1$d बात</item>
+        <item quantity="other">आज रात सुधारने को %1$d बातें</item>
+    </plurals>
+    <string name="improve_about">फ़ोन चार्ज होते और आराम करते समय टोली इन्हें आज़माती है। नया वर्शन तभी लगता है जब हर जाँच पास हो।</string>
+    <string name="improve_error">गड़बड़: %1$s</string>
+    <plurals name="improve_seen">
+        <item quantity="one">गड़बड़, %2$d बार दिखी: %1$s</item>
+        <item quantity="other">गड़बड़, %2$d बार दिखी: %1$s</item>
+    </plurals>
+    <string name="improve_remove">हटाएँ</string>
+    <string name="improve_remove_item">हटाएँ: %1$s</string>
+    <string name="improve_now">अभी सुधारें</string>
+    <string name="improve_working">अभी सुधार रही है: पहले जाँचें, फिर बनाना और साबित करना।</string>
+    <string name="improve_done">रात में सुधरा: %1$s। %2$s</string>
+    <plurals name="improve_fixed">
+        <item quantity="one">%1$d गड़बड़ ठीक की</item>
+        <item quantity="other">%1$d गड़बड़ें ठीक कीं</item>
+    </plurals>
+    <string name="improve_added">‘%1$s’ जोड़ा</string>
+    <plurals name="improve_checks">
+        <item quantity="one">सभी %1$d जाँच पास हुई।</item>
+        <item quantity="other">सभी %1$d जाँचें पास हुईं।</item>
+    </plurals>
+    <string name="improve_kept">सुधार नहीं हुआ, इसलिए आपका ऐप नहीं बदला। कारण: %1$s</string>
+    <string name="improve_nothing">सुधारने को कुछ बाकी नहीं है।</string>
+    <string name="improve_running">यह ऐप अभी सुधारा जा रहा है।</string>
+    <string name="improve_not_ready">सिर्फ़ पूरा हुआ ऐप, जिसका कोई वर्शन साबित हो, सुधारा जा सकता है।</string>
+    <string name="improve_busy">टोली दूसरे काम में लगी है। वह पूरा होने पर फिर कोशिश करें।</string>
+    <string name="improve_no_model">पहले मॉडल चुनें: ऐप सुधारने के लिए मॉडल चाहिए।</string>
 </resources>

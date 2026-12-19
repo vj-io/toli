@@ -5,6 +5,9 @@ import dev.toli.core.crew.Role
 import dev.toli.core.agent.Prompts
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.Check
+import dev.toli.core.job.ImproveQueue
+import dev.toli.core.job.Mistake
+import dev.toli.core.job.Note
 import dev.toli.core.job.CheckResult
 import dev.toli.core.job.JobEvent
 import dev.toli.core.job.Lane
@@ -231,6 +234,13 @@ object Samples {
         "card_proven" to Sample(of(solo, job = soloDone)),
         "card_phone" to Sample(of(solo, job = soloDone.copy(phone = true))),
         "card_phone_off" to Sample(of(solo, job = soloDone.copy(phone = false))),
+        "card_improve" to Sample(of(solo, job = soloDone.copy(improve = ImproveQueue(listOf(
+            Mistake(Mistake.Kind.ERROR, "TypeError: Cannot read properties of undefined (reading 'amount') (app.js:41)", seen = 3),
+            Mistake(Mistake.Kind.REPORT, "add a search box for names"),
+        ))))),
+        "card_improving" to Sample(of(solo, job = soloDone.copy(improve = ImproveQueue(listOf(Mistake(Mistake.Kind.REPORT, "add a search box for names")), dev.toli.core.job.ImproveRun(0, "h", emptyList(), 0))))),
+        "card_improved" to Sample(of(solo, job = soloDone.copy(improve = ImproveQueue(note = Note(true, 2, listOf("add a search box for names"), 6))))),
+        "card_improve_kept" to Sample(of(solo, job = soloDone.copy(improve = ImproveQueue(listOf(Mistake(Mistake.Kind.REPORT, "add a search box for names")), note = Note(false, why = "3 rounds of fixes did not pass every check."))))),
         "card_cost" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.05, 0)))),
         "card_tokens" to Sample(of(solo, job = soloDone.copy(cost = dev.toli.core.model.AppCost(38_000, 9_000, 0.0, 3)))),
         "card_versions" to Sample(of(solo, job = soloDone), Opening(Over.VERSIONS)),

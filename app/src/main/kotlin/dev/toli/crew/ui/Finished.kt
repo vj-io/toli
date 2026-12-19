@@ -64,6 +64,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.toli.core.Hash
 import dev.toli.core.NodeId
+import dev.toli.core.job.ImproveQueue
+import dev.toli.core.job.Mistake
+import dev.toli.core.job.Note
 import dev.toli.core.job.Proof
 import dev.toli.crew.R
 import kotlin.math.roundToInt
@@ -116,6 +119,7 @@ private fun EvidenceCard(
     TwoPane(gap = Space.l, start = {
         Tile(side.fillMaxWidth(), if (good) Face.FIXED else Face.WAIT, PaddingValues(Space.l)) { CardFace(job, good, celebrate, shot) }
         PhoneLoad(job, elsewhere, side)
+        job.improve?.let { ImproveTile(it, actions, side) }
         job.why?.let {
             if (good) Tile(side.fillMaxWidth(), Face.WORK) { Say(said(it), Type.strong) } // the proven app waits for something, nothing failed
             else Tile(side.fillMaxWidth()) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(said(it), Type.strong) }
@@ -165,6 +169,42 @@ private fun CardFace(job: JobUi, good: Boolean, celebrate: Boolean, shot: suspen
         job.cost?.let { c -> c.inr?.let { stringResource(R.string.app_cost, rupees(it)) } ?: stringResource(R.string.app_tokens, (c.inTokens + c.outTokens).toString()) },
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.l), verticalArrangement = Arrangement.spacedBy(Space.xs)) { facts.forEach { Say(it, Type.label) } }
+}
+
+/** The app's improvement queue: the last outcome, what waits, and "Improve now". */
+@Composable
+private fun ImproveTile(q: ImproveQueue, actions: CrewActions, modifier: Modifier) {
+    if (q.items.isEmpty() && q.run == null && q.note == null) return
+    Tile(modifier.fillMaxWidth(), if (q.run != null) Face.WORK else Face.WAIT) {
+        q.note?.takeIf { q.run == null }?.let { Say(noteWords(it), Type.strong) }
+        if (q.run != null) Say(stringResource(R.string.improve_working), Type.strong)
+        if (q.items.isNotEmpty()) {
+            Head(pluralStringResource(R.plurals.improve_queue, q.items.size, q.items.size))
+            Say(stringResource(R.string.improve_about), Type.small)
+            q.items.forEach { m ->
+                val words = when {
+                    m.kind == Mistake.Kind.REPORT -> m.text
+                    m.seen > 1 -> pluralStringResource(R.plurals.improve_seen, m.seen, m.text, m.seen)
+                    else -> stringResource(R.string.improve_error, m.text)
+                }
+                val remove = stringResource(R.string.improve_remove_item, m.text)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
+                    Say(words, modifier = Modifier.weight(1f))
+                    DeskButton(stringResource(R.string.improve_remove), { actions.dropImprovement(m.text) }, Modifier.semantics { contentDescription = remove })
+                }
+            }
+            DeskButton(stringResource(R.string.improve_now), actions::improveNow, Modifier.fillMaxWidth(), Look.MAIN, R.drawable.ic_again, enabled = q.run == null)
+        }
+    }
+}
+
+/** "Improved overnight: fixed 2 errors, added ‘…’. All 6 checks passed.", or why the app stayed as it was. */
+@Composable
+private fun noteWords(n: Note): String {
+    if (!n.improved) return stringResource(R.string.improve_kept, said(n.why))
+    val parts = listOfNotNull(n.errors.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.improve_fixed, it, it) }) +
+        n.added.map { stringResource(R.string.improve_added, if (it.length > 60) it.take(59) + "…" else it) }
+    return stringResource(R.string.improve_done, parts.joinToString(", "), pluralStringResource(R.plurals.improve_checks, n.checks, n.checks))
 }
 
 /** Rounded to the paisa below 100 rupees, to the rupee above. */

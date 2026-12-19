@@ -16,7 +16,13 @@ import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.text.InputFilter
+import android.util.TypedValue
+import android.view.Gravity
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -27,14 +33,22 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewRenderProcess
 import androidx.webkit.WebViewRenderProcessClient
 import dev.toli.core.ToliJson
 import dev.toli.core.job.AppBundle
+import dev.toli.core.job.MAX_REPORT
+import dev.toli.core.job.Mistake
 import dev.toli.core.sha256
+import dev.toli.crew.ImproveStore
 import dev.toli.crew.R
+import dev.toli.crew.pageError
 import dev.toli.crew.ui.said
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.io.File
 
@@ -50,6 +64,9 @@ class RunActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private lateinit var web: WebView
     private lateinit var site: Site
+    private lateinit var key: String
+    /** Errors already noted while this screen is open: an error in a timer repeats without end, and is written once. */
+    private val noted = HashSet<String>()
     @Volatile private var sensors = false // read on the browser's own thread
     private var asking = false
     private var bridge: Bridge? = null
@@ -64,6 +81,7 @@ class RunActivity : ComponentActivity() {
         val key = intent.getStringExtra(KEY)?.takeIf { it.matches(Regex("[0-9a-f]{16}")) }
         val saved = key?.let { k -> runCatching { ToliJson.decodeFromString(Saved.serializer(), file(this, k).readFully().decodeToString()) }.getOrNull() }
         if (saved == null) { say(getString(R.string.run_gone)); finish(); return }
+        this.key = key
         title = saved.title
         site = Site("$key.toli.invalid", saved.bundle)
         Sandbox.problem(this)?.let { say(it); finish(); return }
@@ -93,7 +111,7 @@ class RunActivity : ComponentActivity() {
                 return true
             }
         }
-        web.webChromeClient = object : Sandbox.Chrome(::refused, { _, _, _ -> }) {
+        web.webChromeClient = object : Sandbox.Chrome(::refused, ::noteError) {
             override fun onPermissionRequest(request: PermissionRequest) {
                 val wants = request.resources.map { WANTS[it] }
                 if (!site.owns(request.origin) || wants.isEmpty() || wants.any { it == null }) return request.deny()
@@ -109,7 +127,20 @@ class RunActivity : ComponentActivity() {
             override fun onRenderProcessResponsive(view: WebView, renderer: WebViewRenderProcess?) {}
         })
         web.setDownloadListener { _, _, _, _, _ -> refused("The app tried to save a file. Downloads are refused.") }
-        root.addView(web, MATCH_PARENT, MATCH_PARENT)
+        // Toli's own frame around the app: the app's page cannot reach or cover this line.
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(TextView(this@RunActivity).apply {
+                text = getString(R.string.report_open)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(Color.GRAY)
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                minHeight = (40 * resources.displayMetrics.density).toInt()
+                setPadding(minHeight / 2, 0, minHeight / 2, 0)
+                setOnClickListener { report() }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }, MATCH_PARENT, MATCH_PARENT)
         web.requestFocus() // the browser holds back sensors and key presses from a page without focus
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, all ->
             val i = all.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
@@ -162,6 +193,44 @@ class RunActivity : ComponentActivity() {
     }
 
     private fun refused(said: String) = runOnUiThread { say(resources.said(said)) }
+
+    /** An error on the app's page, from the same path the tests read. Kept for the night's improvement: the message and where, never what was typed. */
+    private fun noteError(message: String, file: String?, line: Int) {
+        val text = pageError(message, file, line, site.url) ?: return
+        if (noted.size >= 20 || !noted.add(text)) return
+        val at = System.currentTimeMillis()
+        lifecycleScope.launch(Dispatchers.IO) { ImproveStore.update(this@RunActivity, key) { it.add(Mistake.Kind.ERROR, text, at) } }
+    }
+
+    /** "Something's wrong?": the person's words go to the app's queue, to be built as a change at night once Toli has checked them. */
+    private fun report() {
+        if (asking || isFinishing) return
+        asking = true
+        val field = EditText(this).apply {
+            hint = getString(R.string.report_hint)
+            filters = arrayOf(InputFilter.LengthFilter(MAX_REPORT))
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+            minLines = 2
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(getString(R.string.report_title, shown(this, title.toString())))
+            .setMessage(R.string.report_about)
+            .setView(field)
+            .setPositiveButton(R.string.report_send) { _, _ ->
+                val words = field.text.toString()
+                lifecycleScope.launch {
+                    val kept = withContext(Dispatchers.IO) {
+                        var before: Any? = null
+                        val after = ImproveStore.update(this@RunActivity, key) { q -> before = q; q.add(Mistake.Kind.REPORT, words, System.currentTimeMillis()) }
+                        after != before
+                    }
+                    say(getString(if (kept) R.string.report_kept else R.string.report_refused))
+                }
+            }
+            .setNegativeButton(R.string.report_cancel, null)
+            .setOnDismissListener { asking = false }
+            .show()
+    }
     private fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     /** The app ends at the system bars. Their background takes the colour of the page, so that no black strip shows. */
@@ -196,6 +265,11 @@ class RunActivity : ComponentActivity() {
 
         /** Opens the app kept under [key]. */
         internal fun open(context: Context, key: String): Intent = Intent(context, RunActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(KEY, key)
+
+        /** After a proved improvement: the app's kept copy becomes [bundle], so that Open and the home-screen shortcut run it. Nothing when the app was never opened. */
+        internal fun refresh(context: Context, appId: String, title: String, bundle: AppBundle) {
+            if (file(context, key(appId)).baseFile.exists()) intent(context, appId, title, bundle)
+        }
 
         /** Keeps [bundle] on the phone and returns the intent that runs it. The same [appId] keeps its saved data when the app is updated. */
         fun intent(context: Context, appId: String, title: String, bundle: AppBundle): Intent {

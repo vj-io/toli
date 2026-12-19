@@ -54,6 +54,8 @@ private val ways = listOf(
     Way("pinApp(j1, null)", "card_proven") { press(s(R.string.add_to_home), it) },
     Way("allowPhone(j1, false)", "card_phone") { press(s(R.string.bridge_stop), it) },
     Way("allowPhone(j1, true)", "card_phone_off") { press(s(R.string.bridge_start), it) },
+    Way("improveNow()", "card_improve") { press(s(R.string.improve_now), it) },
+    Way("dropImprovement(add a search box for names)", "card_improve") { press(s(R.string.improve_remove_item, "add a search box for names"), it) },
     Way("hostCrew()", "home_new") { press(s(R.string.add_phone), it) },
     Way("scanToJoin()", "pair_starting") { press(s(R.string.scan_code), it) },
     Way("joinWith(toli://join?x=1)", "pair_scan") { press(s(R.string.paste_link)); type("toli://join?x=1"); press(s(R.string.join), it) },
