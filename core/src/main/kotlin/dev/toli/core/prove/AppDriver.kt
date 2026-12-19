@@ -14,6 +14,8 @@ interface AppDriver {
     suspend fun run(check: Check): Outcome
     suspend fun screenshot(): ByteArray
     suspend fun metrics(): Metrics
+    /** The accessibility rules on a fresh load of the app. Null when the driver cannot measure them. */
+    suspend fun a11y(): A11y? = null
 }
 
 /**

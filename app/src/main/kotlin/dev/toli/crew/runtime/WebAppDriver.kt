@@ -50,10 +50,12 @@ import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
 import dev.toli.core.job.Metrics
 import dev.toli.core.job.Step
+import dev.toli.core.prove.A11y
 import dev.toli.core.prove.AppDriver
 import dev.toli.core.prove.LoadReport
 import dev.toli.core.prove.NoScreen
 import dev.toli.core.prove.Outcome
+import dev.toli.core.prove.readA11y
 import dev.toli.core.sha256
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -258,6 +260,15 @@ class WebAppDriver(context: Context) : AppDriver {
             batteryTempC = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)?.takeIf { it != Int.MIN_VALUE }?.let { it / 10f },
             widthPx = box.width, heightPx = box.height, density = app.resources.displayMetrics.density,
         )
+    }
+
+    /** The accessibility rules on a fresh load, so the first screen is measured. A page that does not answer gives null, never a failed check. */
+    override suspend fun a11y(): A11y? = onMain {
+        val bundle = this.bundle ?: return@onMain null
+        try {
+            open(bundle)
+            readA11y(page().js(Sandbox.script(app, "a11y.js")).toString(), app.resources.displayMetrics.density)
+        } catch (e: Broken) { recover(e); null } catch (_: NoScreen) { null }
     }
 
     // ---- opening ----

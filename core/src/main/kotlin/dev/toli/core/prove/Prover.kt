@@ -39,7 +39,8 @@ suspend fun AppDriver.prove(
     }
     val shot = if (checks.isEmpty()) null else attempt { keep(screenshot()) }.getOrNull()
     val metrics = attempt { metrics() }.getOrElse { Metrics(load.loadMs) }
-    return Proof(version, by, device, results, metrics, errors.map { it.take(500) }.take(20), shot)
+    val a11y = attempt { a11y() }.getOrNull() // last, so that it cannot change anything above
+    return Proof(version, by, device, results, metrics, errors.map { it.take(500) }.take(20), shot, a11y)
 }
 
 /** A driver's own time limit is a failure of the app. Every other cancellation is ours and goes on, and so does a missing screen. */

@@ -46,6 +46,8 @@ class TranslatedTest {
         "Check that ◌",
         // the request an app's improvement queue becomes (job/Improve.kt), and the start of a browser message it skips (Improve.kt in app)
         "Improve this app. Toli wrote this request from what happened while the app was in use. Keep everything else as it is.", "(seen ◌ times)", "Permissions policy violation",
+        // a request written for the model by the accessibility tile's Fix button
+        "Make the app easier to use and change nothing else:",
         // ModelSheet takes the end off, because the model is on the other phone
         "◌ on this phone", "on this phone",
         // a commit status, read on GitHub

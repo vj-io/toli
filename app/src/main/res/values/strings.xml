@@ -309,6 +309,28 @@
         <item quantity="one">Toli fixed %d wrong check</item>
         <item quantity="other">Toli fixed %d wrong checks</item>
     </plurals>
+    <plurals name="a11y_problems">
+        <item quantity="one">Accessibility: %d problem</item>
+        <item quantity="other">Accessibility: %d problems</item>
+    </plurals>
+    <string name="a11y_none">Accessibility: no problems found</string>
+    <plurals name="a11y_about">
+        <item quantity="one">Toli measured %d button or field on the app\'s first screen: size to tap, text size, a name for screen readers, and colour contrast. This is advice: it does not change the result of the checks.</item>
+        <item quantity="other">Toli measured %d buttons and fields on the app\'s first screen: size to tap, text size, a name for screen readers, and colour contrast. This is advice: it does not change the result of the checks.</item>
+    </plurals>
+    <string name="a11y_size">%1$s is small to tap: %2$s dp, needs %3$s dp</string>
+    <string name="a11y_text">%1$s has small text: %2$s dp, needs %3$s dp</string>
+    <string name="a11y_name">%1$s has no name for a screen reader</string>
+    <string name="a11y_contrast">%1$s is hard to read: contrast %2$s to 1, needs %3$s to 1</string>
+    <plurals name="a11y_unmeasured">
+        <item quantity="one">The colours of %d control could not be measured</item>
+        <item quantity="other">The colours of %d controls could not be measured</item>
+    </plurals>
+    <plurals name="a11y_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
+    <string name="a11y_fix">Fix these</string>
     <string name="log_linked">Linked to GitHub: %1$s</string>
     <string name="log_unlinked">Unlinked from GitHub</string>
     <string name="log_pushed">On GitHub: version %1$d</string>

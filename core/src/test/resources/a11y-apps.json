@@ -1,0 +1,367 @@
+{
+ "example-440bf939": {
+  "dpr": 2.75,
+  "els": [
+   {
+    "id": "classes-held",
+    "w": 279,
+    "h": 45.1875,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "Classes held",
+    "fg": [
+     23,
+     53,
+     47,
+     1
+    ],
+    "bg": [
+     [
+      255,
+      255,
+      255,
+      1
+     ]
+    ]
+   },
+   {
+    "id": "classes-attended",
+    "w": 279,
+    "h": 45.1875,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "Classes attended",
+    "fg": [
+     23,
+     53,
+     47,
+     1
+    ],
+    "bg": [
+     [
+      255,
+      255,
+      255,
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ "example-9745e2be": {
+  "dpr": 2.75,
+  "els": [
+   {
+    "id": "student-name",
+    "w": 315,
+    "h": 45.1875,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "Student name",
+    "fg": [
+     15,
+     23,
+     42,
+     1
+    ],
+    "bg": [
+     [
+      255,
+      255,
+      255,
+      1
+     ]
+    ]
+   },
+   {
+    "id": "monthly-fee",
+    "w": 290.234375,
+    "h": 46,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "Monthly fee",
+    "fg": [
+     15,
+     23,
+     42,
+     1
+    ],
+    "bg": [
+     [
+      255,
+      255,
+      255,
+      1
+     ]
+    ]
+   },
+   {
+    "id": "add-student",
+    "w": 315,
+    "h": 48,
+    "font": 16,
+    "bold": true,
+    "text": true,
+    "name": "Add student",
+    "fg": [
+     255,
+     255,
+     255,
+     1
+    ],
+    "bg": [
+     [
+      57,
+      122,
+      87,
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ "example-c4d81417": {
+  "dpr": 2.75,
+  "els": [
+   {
+    "id": "daily-liters",
+    "w": 279,
+    "h": 45.1875,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "\u0926\u0942\u0927 \u0915\u0940 \u092e\u093e\u0924\u094d\u0930\u093e (\u0932\u0940\u091f\u0930)",
+    "fg": [
+     32,
+     43,
+     39,
+     1
+    ],
+    "bg": [
+     [
+      255,
+      255,
+      255,
+      1
+     ]
+    ]
+   },
+   {
+    "id": "price-per-liter",
+    "w": 279,
+    "h": 45.1875,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "\u092d\u093e\u0935 (\u20b9 \u092a\u094d\u0930\u0924\u093f \u0932\u0940\u091f\u0930)",
+    "fg": [
+     32,
+     43,
+     39,
+     1
+    ],
+    "bg": [
+     [
+      255,
+      255,
+      255,
+      1
+     ]
+    ]
+   },
+   {
+    "id": "add-entry",
+    "w": 279,
+    "h": 50,
+    "font": 16,
+    "bold": true,
+    "text": true,
+    "name": "\u0906\u091c \u0915\u093e \u0939\u093f\u0938\u093e\u092c \u091c\u094b\u0921\u093c\u0947\u0902",
+    "fg": [
+     255,
+     255,
+     255,
+     1
+    ],
+    "bg": [
+     [
+      40,
+      122,
+      92,
+      1
+     ]
+    ]
+   },
+   {
+    "id": "month",
+    "w": 321,
+    "h": 47.1875,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "\u092e\u0939\u0940\u0928\u093e \u091a\u0941\u0928\u0947\u0902",
+    "fg": [
+     32,
+     43,
+     39,
+     1
+    ],
+    "bg": [
+     [
+      255,
+      255,
+      255,
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ "splitter": {
+  "dpr": 2.75,
+  "els": [
+   {
+    "id": "menu",
+    "w": 46.078125,
+    "h": 48,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "Menu",
+    "fg": [
+     255,
+     255,
+     255,
+     1
+    ],
+    "bg": [
+     [
+      15,
+      118,
+      110,
+      1
+     ]
+    ]
+   },
+   {
+    "id": "what",
+    "w": 329,
+    "h": 48,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "What for",
+    "fg": [
+     15,
+     23,
+     42,
+     1
+    ],
+    "bg": [
+     [
+      255,
+      255,
+      255,
+      1
+     ]
+    ]
+   },
+   {
+    "id": "amount",
+    "w": 329,
+    "h": 48,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "Amount",
+    "fg": [
+     15,
+     23,
+     42,
+     1
+    ],
+    "bg": [
+     [
+      255,
+      255,
+      255,
+      1
+     ]
+    ]
+   },
+   {
+    "id": "payer",
+    "w": 329,
+    "h": 48,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "Paid by Asha Bilal Chitra",
+    "fg": [
+     15,
+     23,
+     42,
+     1
+    ],
+    "bg": [
+     [
+      255,
+      255,
+      255,
+      1
+     ]
+    ]
+   },
+   {
+    "id": "add",
+    "w": 130.015625,
+    "h": 48,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "Add expense",
+    "fg": [
+     255,
+     255,
+     255,
+     1
+    ],
+    "bg": [
+     [
+      15,
+      118,
+      110,
+      1
+     ]
+    ]
+   },
+   {
+    "id": "details-toggle",
+    "w": 128.53125,
+    "h": 48,
+    "font": 16,
+    "bold": false,
+    "text": true,
+    "name": "Show details",
+    "fg": [
+     255,
+     255,
+     255,
+     1
+    ],
+    "bg": [
+     [
+      15,
+      118,
+      110,
+      1
+     ]
+    ]
+   }
+  ]
+ }
+}
