@@ -7,6 +7,12 @@
     <string-array name="said">
 
         <!-- Jobs -->
+        <item>Another request came before this one was finished.</item>
+        <item>यह पूरा होने से पहले दूसरी माँग आ गई।</item>
+        <item>The new version was not proved.</item>
+        <item>नया वर्शन साबित नहीं हुआ।</item>
+        <item>The request did not reach the crew.</item>
+        <item>माँग टोली तक नहीं पहुँची।</item>
         <item>You stopped it.</item>
         <item>आपने काम रोका।</item>
         <item>You left the crew that was working on this.</item>

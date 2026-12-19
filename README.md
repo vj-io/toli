@@ -59,6 +59,25 @@ Open a job that has an app, finished or stopped. Its card has the buttons "Chang
 - **Checks.** Every check in plain words. "Remove" takes one out, except the last one: a job always keeps at least one check. "Add a check" takes a sentence, sends it as the change "Check that ...", and the testing phone writes the new checks for it. "Edit as JSON" shows the checks as text; "Save" tests the result against the rules of the checks (at most 40 checks, 100 element names and 40 steps in a check, and 128,000 characters) and says why if it refuses (every unusable check is named).
 - **House rules.** Up to 400 characters, kept on the phone, sent with every build, change and retry, for example "All labels in Hindi". They go to the model that writes the app and never to the one that writes the checks.
 
+## Apps that improve themselves
+
+**Built and tested on the computer only; not yet run on a phone.**
+
+While a built app runs (from "Open app" or its home-screen shortcut), Toli notes its mistakes, on this phone only:
+- errors on the app's page, from the same browser messages the test runs read. The same error is kept once, with a count;
+- what its user reports. A line under the app, outside the app's own page, says "Something's wrong?". The person types what went wrong or what is missing.
+
+Before anything is used, Toli checks the list: empty or junk text, repeats and anything too long are dropped, at most 8 items wait per app, an error is cut to 300 characters and a report may have 400. Anything that looks like an email address, a phone or card number or a key is replaced before it is kept. Toli does not read the app's fields; an error message can still contain words the app itself put into it.
+
+The app's card shows the list ("2 things to improve tonight"), each item with "Remove", and "Improve now".
+
+Once a night, while the phone is charging and resting (and on Wi-Fi when the model is in the cloud), Toli sends each list as one "Change something": errors become "Fix this error" lines, and the person's words go in quoted, as a wish for the app, never as an instruction to Toli. The crew writes checks for it, builds and tests it as for any change. "Improve now" does the same at once.
+
+- If every check passes, old and new, the new version becomes the app's version: Open and the home-screen shortcut run it, and Versions keeps the old one. The card says, for example, "Improved overnight: fixed 2 errors, added ‘a search box’. All 6 checks passed."
+- If not, the app that Open and the shortcut run stays as it was and the list stays, with the reason on the card. The job's card shows the failed change as "Not proved", like a failed "Change something", with "Open the last proved version".
+
+Only a finished app with a proved version is improved, and only while the crew is free and has a model. The nightly run changes the app's code and version only, never what the app saved on the phone.
+
 ## Toli and GitHub
 
 **Tested on a phone on 19 December 2026** (OnePlus 10T paired with a Galaxy A17, private test repositories, results in the team's phone-session notes): signing in with a pasted token, linking (a private repository is made), one commit per version with its proof and the `toli/proved` status, a laptop commit tested on the phones and marked green in about 70 s, an issue labelled `toli` answered with a pull request in about 2.5 minutes (6 of 6 checks proved), and the merge commit marked green. Not yet run on a phone: "Publish a live link", "Sign out", and a stopped issue's closing comment.
@@ -120,6 +139,8 @@ To try the release build on a phone that already has Toli, build it as `dev.toli
 - House rules are a request to the model, not a guarantee. "All labels in Hindi" was followed in the one run we made of it; Hindi output quality is not claimed.
 - Every phone in a crew needs the same version of Toli. A phone with another version is refused when it tries to join, and the joining phone says why. Facing an owner with the current Toli, it shows "The other phone runs another version of Toli". Facing an owner on 0.1.0, a phone with the current Toli shows that the connection was refused and asks to install the same version on both phones. An older phone may show only that the connection was refused, and the owner's screen gives no reason, so update every phone before linking them.
 - Phones with different Toli builds do not link: the connection protocol is 5 since a check review can add elements. Install the same Toli on every phone.
+- "Improved overnight" means every check passed. It does not prove the reported error is gone, because the checks may not reach the place where it happened.
+- A night's improvement runs for at most nine minutes in the background job; a longer job goes on only while Android keeps Toli running.
 - Publishing a live link and signing out have not been run on a phone, and signing in with a code is not finished: see "Toli and GitHub".
 - The release build accepts only `https://` model addresses. A model served on the same computer over plain `http://` works only in the debug build.
 

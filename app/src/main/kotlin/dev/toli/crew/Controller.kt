@@ -37,6 +37,15 @@ import dev.toli.core.job.editProblem
 import dev.toli.core.github.GitHub
 import dev.toli.core.github.GitHubError
 import dev.toli.core.job.trace
+import dev.toli.core.job.IMPROVE_LOST
+import dev.toli.core.job.ImproveRun
+import dev.toli.core.job.landedAt
+import dev.toli.core.job.MAX_REQUEST
+import dev.toli.core.job.Verdict
+import dev.toli.core.job.improveRequest
+import dev.toli.core.job.moderate
+import dev.toli.core.job.verdict
+import dev.toli.core.sha256
 import dev.toli.core.link.PairRequest
 import dev.toli.core.store.FileLogStore
 import dev.toli.crew.github.GitHubStore
@@ -61,6 +70,7 @@ import dev.toli.crew.runtime.exportZip as zipOf
 import dev.toli.crew.runtime.picture
 import dev.toli.crew.runtime.traceHtml
 import dev.toli.crew.runtime.traceText
+import dev.toli.crew.ui.BrainUi
 import dev.toli.crew.ui.CrewActions
 import dev.toli.crew.ui.CrewUiState
 import dev.toli.crew.ui.GitHubUi
@@ -168,6 +178,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
     private val words = Words(app)
     val state: StateFlow<CrewUiState> = combine(engine.state, local, brains.state, voice.state, brains.costs) { e, l, b, v, c -> crewUi(e, l, b, v, c, words) }
         .combine(PhoneBridge.answers(app)) { s, p -> s.copy(job = s.job?.let { it.copy(phone = p[RunActivity.key(it.id)]) }) }
+        .combine(ImproveStore.queues(app)) { s, q -> s.copy(job = s.job?.let { it.copy(improve = q[RunActivity.key(it.id)]) }) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, CrewUiState(link.self, device.name))
 
     /** For the phone meter: one sample a second, off the main thread, only while a screen collects it. Battery and heat are what this phone last told the crew. */
@@ -239,6 +250,8 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         scope.launch { sync.notes.collect { notes -> githubUi { it.copy(notes = notes) } } }
         startSync()
         resumeCrew()
+        scope.launch(Dispatchers.Default) { engine.state.combine(ImproveStore.queues(app)) { e, q -> e to q }.collect { (e, q) -> settleImprovements(e, q) } }
+        scope.launch { state.map { (it.brain as? BrainUi.Ready)?.local == false }.distinctUntilChanged().collect { cloud -> runCatching { ImproveWorker.schedule(app, cloud) } } }
         // Photos of registers are not kept. One younger than half an hour may still be read: Android can close Toli while the camera is open.
         scope.launch(Dispatchers.IO) { File(app.cacheDir, "photo").listFiles()?.forEach { if (it.lastModified() < System.currentTimeMillis() - 30 * 60_000) it.delete() } }
     }
@@ -284,6 +297,57 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         prefs.edit().putString("rules", clean).apply()
         local.update { it.copy(rules = clean) }
     }
+    // ---- Improving built apps ----
+
+    /**
+     * The nightly job and "Improve now" both come here: the app's moderated queue becomes one "Change something" request, which goes through
+     * the normal checks, build and proof. Null when it was sent, else why not (a string resource). The outcome is read from the log by [settleImprovements].
+     */
+    private suspend fun improve(id: String): Int? {
+        withTimeoutOrNull(30_000) { engine.state.first { id in it.jobs } } // a cold start loads the jobs after the controller is made
+        val key = RunActivity.key(id)
+        val view = engine.state.value.jobs[id]
+        val q = ImproveStore.queue(app, key)
+        improveRefusal(view, q, System.currentTimeMillis(), jobRunning(), state.value.brain is BrainUi.Ready)?.let { return it }
+        if (view == null) return R.string.improve_not_ready
+        val items = moderate(q.items)
+        val request = (improveRequest(items) ?: return R.string.improve_nothing).trim().take(MAX_REQUEST) // as the engine pins it, so the hash matches
+        ImproveStore.update(app, key) { it.copy(run = ImproveRun(view.log.size, sha256(request), items, System.currentTimeMillis())) }
+        engine.change(id, request, rules)
+        return null
+    }
+
+    /**
+     * The apps with queued items, one after the other, for up to nine minutes (a background job's limit is ten); Toli keeps running while it waits.
+     * An app not reached tonight comes before tonight's apps tomorrow night.
+     */
+    suspend fun improveTonight() {
+        withTimeoutOrNull(30_000) { engine.state.first { it.jobs.isNotEmpty() } }
+        val queues = ImproveStore.queues(app)
+        withTimeoutOrNull(9 * 60_000L) {
+            for (id in engine.state.value.jobs.keys.sortedBy { queues.value[RunActivity.key(it)]?.note?.at ?: 0 }) { // the app that ran last goes last
+                val key = RunActivity.key(id)
+                if (queues.value[key]?.ready(System.currentTimeMillis()) != true || improve(id) != null) continue
+                queues.first { it[key]?.run == null } // settled
+            }
+        }
+    }
+
+    /** Reads each running improvement's outcome from its job's log. Only a proved version is handed to the home-screen shortcut and Open; a failed one changes nothing there. */
+    private fun settleImprovements(e: dev.toli.core.crew.EngineState, queues: Map<String, dev.toli.core.job.ImproveQueue>) {
+        for (view in e.jobs.values) {
+            val key = RunActivity.key(view.id)
+            val run = queues[key]?.run ?: continue
+            // A request that never reached the log (the job was not loaded, the Lead was gone) is given up after a while, so the queue is free again.
+            val v = verdict(view, run) ?: Verdict.Kept(IMPROVE_LOST).takeIf { run.landedAt(view) == null && System.currentTimeMillis() - run.at >= IMPROVE_STALE_MS } ?: continue
+            if (v is Verdict.Improved) view.bundle?.let { runCatching { RunActivity.refresh(app, view.id, view.title.ifBlank { app.getString(R.string.app_untitled) }, dev.toli.core.job.styled(it, view.theme)) } }
+            ImproveStore.update(app, key) { if (it.run == run) it.settle(v, System.currentTimeMillis()) else it }
+        }
+    }
+
+    override fun improveNow() = onJob { id -> scope.launch { improve(id)?.let { notice(app.getString(it)) } } }
+    override fun dropImprovement(text: String) = onJob { id -> ImproveStore.update(app, RunActivity.key(id)) { q -> q.copy(items = q.items.filterNot { it.text == text }) } }
+
     // ---- GitHub ----
 
     private fun signedOut() = GitHubUi(deviceFlow = BuildConfig.GITHUB_CLIENT_ID.isNotEmpty())

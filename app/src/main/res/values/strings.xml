@@ -529,4 +529,43 @@
     <string name="load_memory">Toli memory, peak</string>
     <string name="load_speed">Model speed, last call</string>
     <string name="load_tps">%1$s tokens a second</string>
+    <!-- Self-improving apps: the line under a running app, and the queue on the app's card -->
+    <string name="report_open">Something\'s wrong?</string>
+    <string name="report_title">What is wrong in %1$s?</string>
+    <string name="report_about">Say what went wrong or what is missing. Toli keeps it on this phone and tries to improve the app tonight, while the phone charges. The new version is used only if every check passes.</string>
+    <string name="report_hint">For example: the total does not change after I delete a row</string>
+    <string name="report_send">Send to Toli</string>
+    <string name="report_cancel">Cancel</string>
+    <string name="report_kept">Kept. Toli will try to improve the app tonight.</string>
+    <string name="report_refused">Toli could not use that. Say in a few words what went wrong.</string>
+    <plurals name="improve_queue">
+        <item quantity="one">%1$d thing to improve tonight</item>
+        <item quantity="other">%1$d things to improve tonight</item>
+    </plurals>
+    <string name="improve_about">Toli tries these while the phone charges and rests. The new version is used only if every check passes.</string>
+    <string name="improve_error">Error: %1$s</string>
+    <plurals name="improve_seen">
+        <item quantity="one">Error, seen %2$d time: %1$s</item>
+        <item quantity="other">Error, seen %2$d times: %1$s</item>
+    </plurals>
+    <string name="improve_remove">Remove</string>
+    <string name="improve_remove_item">Remove: %1$s</string>
+    <string name="improve_now">Improve now</string>
+    <string name="improve_working">Improving now: checks first, then the build and the proof.</string>
+    <string name="improve_done">Improved overnight: %1$s. %2$s</string>
+    <plurals name="improve_fixed">
+        <item quantity="one">fixed %1$d error</item>
+        <item quantity="other">fixed %1$d errors</item>
+    </plurals>
+    <string name="improve_added">added ‘%1$s’</string>
+    <plurals name="improve_checks">
+        <item quantity="one">All %1$d check passed.</item>
+        <item quantity="other">All %1$d checks passed.</item>
+    </plurals>
+    <string name="improve_kept">Not improved, so your app did not change. Why: %1$s</string>
+    <string name="improve_nothing">Nothing is waiting to be improved.</string>
+    <string name="improve_running">This app is being improved now.</string>
+    <string name="improve_not_ready">Only a finished app with a proved version can be improved.</string>
+    <string name="improve_busy">The crew is busy with another job. Try again when it is done.</string>
+    <string name="improve_no_model">Choose a model first: improving an app needs one.</string>
 </resources>
