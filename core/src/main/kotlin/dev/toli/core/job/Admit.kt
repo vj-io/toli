@@ -13,6 +13,14 @@ const val MAX_RULES = 400
 const val MAX_BUNDLE_BYTES = 200_000
 const val MAX_CHECKS = 40
 const val MAX_UI = 100
+/** Most elements one check review may add. */
+const val MAX_ADDED_UI = 5
+private val uiId = Regex("[a-z0-9]+(-[a-z0-9]+)*")
+private val uiKinds = setOf("input", "number", "date", "select", "checkbox", "button", "text", "row")
+
+/** True when [added] may join [ui]: few, each id new and in the form the checks prompt asks for, with a kind and a purpose. */
+fun addable(added: List<UiId>, ui: List<UiId>): Boolean = added.size <= MAX_ADDED_UI && added.distinctBy { it.id }.size == added.size &&
+    added.all { a -> a.id.length <= 60 && uiId.matches(a.id) && ui.none { it.id == a.id } && a.kind in uiKinds && a.purpose.isNotBlank() && a.purpose.length <= 300 }
 private const val MAX_FILES = 20
 private const val MAX_EVENT_CHARS = 128_000
 private val jobId = Regex("[A-Za-z0-9_-]{1,64}")
@@ -120,10 +128,11 @@ private fun JobView.refuses(ev: JobEvent, author: String): String? {
             ev.old.id in reviewed -> "this check was judged already"
             live.none { it == ev.old } -> "no such check"
             ev.reason.length > 500 || ev.model.length > 200 -> "the entry is too large"
-            !ev.checkWrong -> unless(ev.new == null, "only a wrong check is changed")
-            ev.new == null -> unless(live.size > 1, LAST_CHECK)
+            !ev.checkWrong -> unless(ev.new == null && ev.ui.isEmpty(), "only a wrong check is changed")
+            ev.new == null -> unless(ev.ui.isEmpty(), "only a changed check adds elements") ?: unless(live.size > 1, LAST_CHECK)
+            !addable(ev.ui, ui) -> "the elements are not usable"
             ev.new.id != ev.old.id || ev.new.steps.size !in 1..40 || ev.new.steps.none { it.expects } ||
-                ev.new.steps.any { it.target()?.substringBefore('#') !in (ui.map { u -> u.id } + null) } -> "the checks are not usable"
+                ev.new.steps.any { it.target()?.substringBefore('#') !in ((ui + ev.ui).map { u -> u.id } + null) } -> "the checks are not usable"
             else -> null
         }
         is JobEvent.Stopped, is JobEvent.Styled -> null
@@ -156,7 +165,7 @@ fun JobView.extend(entries: List<LogEntry>): Result<JobView> {
     return Result.success(v)
 }
 
-private fun Step.target(): String? = when (this) {
+internal fun Step.target(): String? = when (this) {
     is Step.Tap -> target
     is Step.Type -> target
     is Step.Select -> target

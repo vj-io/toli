@@ -23,6 +23,7 @@ import dev.toli.core.job.MAX_CHECKS
 import dev.toli.core.job.MAX_REQUEST
 import dev.toli.core.job.MAX_RULES
 import dev.toli.core.job.MAX_TERM
+import dev.toli.core.job.Metrics
 import dev.toli.core.job.NO_MODEL
 import dev.toli.core.job.NO_SCREEN
 import dev.toli.core.job.Next
@@ -32,6 +33,7 @@ import dev.toli.core.job.Spent
 import dev.toli.core.job.Step
 import dev.toli.core.job.Theme
 import dev.toli.core.job.UiId
+import dev.toli.core.job.addable
 import dev.toli.core.job.bestOf
 import dev.toli.core.job.extend
 import dev.toli.core.job.genesis
@@ -760,11 +762,12 @@ class CrewEngine(
             val now = views.getValue(view.id)
             val old = now.live.firstOrNull { it.id == check.id } ?: continue
             val verdict = try { agent(model, view.id).review(now.requests.map { it.request }, now.ui, old, result) } catch (e: Exception) { if (e is AgentFailure || e is ModelError) null else throw e } // stop as before, with the words that point to the Checks screen
-            val new = verdict?.steps?.let { old.copy(steps = it, source = "request") }?.takeIf { it.steps != old.steps && usable(it, now.ui) }
+            val added = verdict?.ui.orEmpty().takeIf { addable(it, now.ui) }
+            val new = verdict?.steps?.let { old.copy(steps = it, source = "request") }?.takeIf { it.steps != old.steps && added != null && usable(it, now.ui + added) }
             val event = when {
                 verdict == null || verdict.checkWrong && verdict.steps != null && new == null -> JobEvent.CheckReviewed(old, null, false, NO_REVIEW, self, name)
                 verdict.checkWrong && new == null && now.live.size <= 1 -> JobEvent.CheckReviewed(old, null, false, LAST_CHECK, self, name)
-                else -> JobEvent.CheckReviewed(old, new, verdict.checkWrong, verdict.reason, self, name)
+                else -> JobEvent.CheckReviewed(old, new, verdict.checkWrong, verdict.reason, self, name, if (new == null) emptyList() else added.orEmpty())
             }
             append(view.id, event)
         }
@@ -875,11 +878,13 @@ class CrewEngine(
 
     private suspend fun lane(view: JobView, race: Race, lane: Lane, node: NodeId): Boolean {
         val version = race.built[lane.lane]?.version ?: run {
-            val before = view.proofs.last { it.version == race.from }
-            val failed = before.results.filter { r -> !r.pass && view.live.any { it.id == r.checkId } }
+            // No proof since a review added elements: the app lacks them, and the lane is told which (missing ids) rather than old results of changed checks.
+            val before = view.proofs.drop(view.freshFrom).lastOrNull { it.version == race.from }
+            val failed = before?.results.orEmpty().filter { r -> !r.pass && view.live.any { it.id == r.checkId } }
             val ask = CrewMsg.TryFix(
                 newId(), view.id, race.round, lane.lane, lane.strategy, view.requests.joinToString("\n\nThen: ") { it.request }, view.ui,
-                view.versions.getValue(race.from), before.copy(results = failed), view.live.filter { c -> failed.any { it.checkId == c.id } }, view.rules,
+                view.versions.getValue(race.from), before?.copy(results = failed) ?: Proof(race.from, self, "", emptyList(), Metrics(0)),
+                if (before == null) view.live else view.live.filter { c -> failed.any { it.checkId == c.id } }, view.rules,
             )
             val reply = call(node, ask, THINK_MS).first as? CrewMsg.FixTried
             val bundle = reply?.bundle ?: throw WorkerFailed(node, reply?.error ?: "no fix")

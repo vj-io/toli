@@ -164,7 +164,7 @@ data class JobView(
             )
             // A wrong check keeps its id, so old proofs would still seem to cover it: they no longer count, and the fix rounds start again. The budget does not.
             is JobEvent.CheckReviewed -> if (!ev.checkWrong) v.copy(reviewed = reviewed + ev.old.id) else v.copy(
-                reviewed = reviewed + ev.old.id,
+                reviewed = reviewed + ev.old.id, ui = ui + ev.ui,
                 checks = if (ev.new == null) checks else checks.map { if (it.id == ev.old.id) ev.new else it },
                 disputed = if (ev.new == null) disputed + ev.old.id else disputed,
                 races = emptyList(), freshFrom = proofs.size, repaired = true,

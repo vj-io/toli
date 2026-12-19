@@ -23,7 +23,7 @@ Proven on the two test phones (OnePlus 10T, Galaxy A17):
 - Share to Toli (text): text shared from another app lands in the request field with "Shared text added. Read it, then tap Build it."; nothing starts by itself (OnePlus, 19 Dec, shared by an adb intent rather than from WhatsApp itself).
 
 Built and tested on the computer only (gate green), not yet on a phone:
-- Check review: when a check fails the same way on every fix, the Lead's model judges whether the check or the app is wrong; a wrong check is repaired or taken out, shown on the card as "Toli fixed N wrong check(s)", and the same version is proved again. Once per check per job. Made after the tuition register stopped on two checks that used a student they never added. This added a log event, so pairing protocol is 4.
+- Check review: when a check fails the same way on every fix, the Lead's model judges whether the check or the app is wrong; a wrong check is repaired or taken out, shown on the card as "Toli fixed N wrong check(s)", and the same version is proved again. Once per check per job. Made after the tuition register stopped on two checks that used a student they never added. This added a log event, so pairing protocol is 4; 5 since a review can add elements the corrected check needs, which a fix round then builds.
 - Share to Toli (one image): goes through the camera photo path.
 - `toli.share(text)`: built apps can open the share sheet (owner allows first; one sheet at a time, three a minute; test runs only record it).
 - The "Phone load" tile on a finished job (where the model ran, job time, heat, battery, Toli's peak memory, last on-phone model speed).
@@ -36,7 +36,7 @@ Built and tested on the computer only (gate green), not yet on a phone:
 - The gate the team runs before every merge commit:
   `./gradlew :core:test --rerun :app:testDebugUnitTest --rerun :app:assembleDebug :app:compileDebugAndroidTestKotlin`
   Last green on `main` de94f7b: core 510 tests, app 249 tests, 0 failed. Merge with `git merge --no-commit --no-ff <branch>`, run the gate, then commit.
-- Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk` on every phone of a crew. All phones of a crew need the same build (pairing protocol 4 since check reviews joined the log on 19 Dec).
+- Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk` on every phone of a crew. All phones of a crew need the same build (pairing protocol 5 since a check review can add elements, 19 Dec).
 - On-phone tests: `./gradlew :app:connectedDebugAndroidTest`.
 - Cloud model during development: an OpenAI-compatible endpoint on the laptop (the team used a local proxy on port 8791). The $50 contest credits were not spent; do not spend them on development.
 
