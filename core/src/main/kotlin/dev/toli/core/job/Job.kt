@@ -3,6 +3,7 @@ package dev.toli.core.job
 import dev.toli.core.Hash
 import dev.toli.core.NodeId
 import dev.toli.core.ToliJson
+import dev.toli.core.prove.Strength
 import dev.toli.core.sha256
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -92,6 +93,8 @@ data class Proof(
     val metrics: Metrics,
     val consoleErrors: List<String> = emptyList(),
     val shot: Hash? = null,
+    /** How many deliberately broken copies of a passing app the checks caught. Null is never written, so older proofs keep their hash. */
+    val strength: Strength? = null,
 ) {
     val pass: Boolean get() = results.isNotEmpty() && results.all { it.pass } && consoleErrors.isEmpty()
 }

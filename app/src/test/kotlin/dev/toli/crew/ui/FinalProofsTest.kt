@@ -7,6 +7,9 @@ import dev.toli.core.job.LogEntry
 import dev.toli.core.job.Step
 import dev.toli.core.job.Metrics
 import dev.toli.core.job.Proof
+import dev.toli.core.prove.SAVE
+import dev.toli.core.prove.Strength
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,5 +36,16 @@ class FinalProofsTest {
         assertEquals(listOf("c2"), bugsFixed(job).map { it.check })
         assertEquals(listOf("c1"), checksRepaired(job).map { it.old.id })
         assertEquals(listOf("c1", "c2"), bugsFixed(job.copy(log = emptyList())).map { it.check })
+    }
+
+    @Test fun `the card shows the deliberate breakages of a proved job only, and only when there were any`() {
+        val s = Strength(tried = 2, caught = 1, missed = listOf(SAVE))
+        val proved = job(listOf(proof("a").copy(strength = s)))
+        assertEquals(s, strengthShown(proved))
+        assertNull("a job that is not proved shows none", strengthShown(job(listOf(proof("a", pass = false).copy(strength = s)))))
+        assertNull("an app with nothing to break shows none", strengthShown(job(listOf(proof("a").copy(strength = Strength(0, 0))))))
+        assertEquals("none tried, some skipped: still said", Strength(0, 0, skipped = 3), strengthShown(job(listOf(proof("a").copy(strength = Strength(0, 0, skipped = 3))))))
+        assertNull("a proof without it shows none", strengthShown(job(listOf(proof("a")))))
+        assertEquals("a second witness without it does not hide it", s, strengthShown(job(listOf(proof("a").copy(strength = s), proof("b")))))
     }
 }

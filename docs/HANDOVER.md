@@ -26,6 +26,7 @@ Built and tested on the computer only (gate green), not yet on a phone:
 - Check review: when a check fails the same way on every fix, the Lead's model judges whether the check or the app is wrong; a wrong check is repaired or taken out, shown on the card as "Toli fixed N wrong check(s)", and the same version is proved again. Once per check per job. Made after the tuition register stopped on two checks that used a student they never added. This added a log event, so pairing protocol is 4; 5 since a review can add elements the corrected check needs, which a fix round then builds.
 - Share to Toli (one image): goes through the camera photo path.
 - `toli.share(text)`: built apps can open the share sheet (owner allows first; one sheet at a time, three a minute; test runs only record it).
+- Deliberate breakages ("Checks caught N of M deliberate breakages" on the card, `core/.../prove/Mutate.kt`): after a pass the testing phone runs the checks on up to six broken copies of the app and records the result on the proof (`Proof.strength`). It answers open problem 1 by showing when checks prove too little; it does not fix them. Tested on the computer with scripted drivers, and every copy made from 109 apps Toli built earlier parses in Node (8 more of those apps did not parse even before). On a phone: run `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.toli.crew.runtime.MutateOnPhoneTest` (weak checks must miss saving and filtering; strong checks must catch every copy), then a real job (steps in the `mutate` branch report). A proof now carries a new field, so pairing protocol is 6.
 - The "Phone load" tile on a finished job (where the model ran, job time, heat, battery, Toli's peak memory, last on-phone model speed).
 - The memory figure on the card is labelled "Toli memory": it is the whole Toli process, model included, not the built app. Android gives no public way to measure the app's own WebView process.
 - A stopped GitHub issue gets a closing comment when the job finishes another way; commit trailers name the phone instead of its id.
@@ -35,8 +36,8 @@ Built and tested on the computer only (gate green), not yet on a phone:
 - JDK 17, Android SDK platform 36. `local.properties` with `sdk.dir=...` (git-ignored).
 - The gate the team runs before every merge commit:
   `./gradlew :core:test --rerun :app:testDebugUnitTest --rerun :app:assembleDebug :app:compileDebugAndroidTestKotlin`
-  Last green on `main` de94f7b: core 510 tests, app 249 tests, 0 failed. Merge with `git merge --no-commit --no-ff <branch>`, run the gate, then commit.
-- Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk` on every phone of a crew. All phones of a crew need the same build (pairing protocol 5 since a check review can add elements, 19 Dec).
+  Last green on `main` de94f7b: core 510 tests, app 249 tests, 0 failed. On branch `mutate` (deliberate breakages, 19 Dec): core 531, app 250, 0 failed. Merge with `git merge --no-commit --no-ff <branch>`, run the gate, then commit.
+- Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk` on every phone of a crew. All phones of a crew need the same build (pairing protocol 6 since a proof can carry its deliberate breakages; 5 since a check review can add elements, 19 Dec).
 - On-phone tests: `./gradlew :app:connectedDebugAndroidTest`.
 - Cloud model during development: an OpenAI-compatible endpoint on the laptop (the team used a local proxy on port 8791). The $50 contest credits were not spent; do not spend them on development.
 
@@ -52,7 +53,7 @@ From `CLAUDE.md` and team decisions:
 
 ## Open problems, most important first
 
-1. Weak checks from a small model: in the khata run the search check had one customer (does not prove filtering) and the "saved" check re-added the customer after the reload. Checks are the product's promise. The check review (above) repairs checks only once they block the crew; checks that pass but prove too little (one row for a search, re-adding data after a reload) are still not caught. A rule for search and reload checks in the checks writer's prompt is the next step, but it changes the benchmarked prompt.
+1. Weak checks from a small model: in the khata run the search check had one customer (does not prove filtering) and the "saved" check re-added the customer after the reload. Checks are the product's promise. The check review (above) repairs checks only once they block the crew; checks that pass but prove too little (one row for a search, re-adding data after a reload) are still not repaired; the card now names some of them through deliberate breakages ("Not caught: the app stopped saving"), not yet run on a phone. A rule for search and reload checks in the checks writer's prompt is the next step, but it changes the benchmarked prompt.
 2. Speed: in the khata run the phone model took 375 s of 471 s writing checks. A faster path (the Lead writes checks when the phone model is slow, as a setting) trades independence for speed; decide on purpose.
 3. A phone stopped for more than 15 minutes does not rejoin its crew; pair again.
 4. Rejoin fix limits (see `fix-solo-tail` merge): work is still lost if both phones changed the job while apart, and only a line's writer and proof tester are checked.
