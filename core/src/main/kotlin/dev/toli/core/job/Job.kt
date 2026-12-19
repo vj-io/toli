@@ -134,10 +134,14 @@ sealed interface JobEvent {
     @Serializable @SerialName("published") data class Published(val url: String) : JobEvent
     /**
      * The Lead's model judged [old], a check every fix failed the same way. [checkWrong]: the check was wrong, and [new] (same id, title and why)
-     * takes its place, or null takes it out; the same app is then tested again. Otherwise nothing changes and the crew stops as before.
+     * takes its place, or null takes it out; the same app is then tested again, or fixed first when [ui] adds elements. Otherwise nothing changes and the crew stops as before.
      * At most one per check in a job. A Toli build from before this event cannot read it: see README, "Known limits".
      */
-    @Serializable @SerialName("reviewed") data class CheckReviewed(val old: Check, val new: Check?, val checkWrong: Boolean, val reason: String, val by: NodeId, val model: String) : JobEvent
+    @Serializable @SerialName("reviewed") data class CheckReviewed(
+        val old: Check, val new: Check?, val checkWrong: Boolean, val reason: String, val by: NodeId, val model: String,
+        /** Elements [new] needs that the job's list lacked; they join it, and a fix round builds them. Left out when empty, so older entries hash the same. */
+        @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val ui: List<UiId> = emptyList(),
+    ) : JobEvent
 }
 
 @Serializable

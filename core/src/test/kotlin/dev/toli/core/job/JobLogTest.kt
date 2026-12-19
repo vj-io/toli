@@ -240,6 +240,18 @@ class JobLogTest {
         val alone = failing.add(JobEvent.Disputed("c1", "x", "a"))
         assertEquals(LAST_CHECK, review(alone, new = null), "never the last check")
         assertNotNull(review(failing.add(JobEvent.Stopped("x"))), "not after the end")
+        // Elements a review adds: new ids in the usual form, at most 5, only with a changed check.
+        val add = UiId("add-c", "button", "adds c")
+        val needs = right.copy(steps = listOf(Step.Tap("add-c"), Step.ExpectVisible("b")))
+        fun adding(new: Check?, vararg added: UiId, wrong: Boolean = true) = failing.refuses(failing.next(JobEvent.CheckReviewed(c2now, new, wrong, "r", "a", "m", added.toList())))
+        assertNull(adding(needs, add))
+        assertEquals(listOf("a", "b", "add-c"), failing.add(JobEvent.CheckReviewed(c2now, needs, true, "r", "a", "m", listOf(add))).ui.map { it.id })
+        assertNotNull(adding(needs), "a step on an element nobody added")
+        assertNotNull(adding(right.copy(steps = listOf(Step.Tap("a"), Step.ExpectVisible("b"))), add.copy(id = "a")), "an added id is new")
+        assertNotNull(adding(needs, add.copy(id = "Add C")), "in the usual form")
+        assertNotNull(adding(needs, add, *Array(5) { add.copy(id = "x$it") }), "at most 5")
+        assertNotNull(adding(null, add), "only a changed check adds elements")
+        assertNotNull(adding(null, add, wrong = false), "not a sound check")
     }
 
     @Test fun `a phone that does not know an event type cannot read the entry`() {

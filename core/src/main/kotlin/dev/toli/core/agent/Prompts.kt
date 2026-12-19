@@ -17,6 +17,20 @@ object Prompts {
 
     // ---- 1. Checks: the Prover, before any code exists ----
 
+    /** The step forms, shared by [CHECKS] and [REVIEW]. [CHECKS] backs a measured benchmark: its text must not change. */
+    private val STEP_FORMS = """
+{"t":"type","target":"amount","text":"900"}
+{"t":"tap","target":"add-expense"}
+{"t":"select","target":"payer","value":"Asha"}
+{"t":"wait","ms":500}
+{"t":"reload"}  closes and opens the app; saved data must still be there
+{"t":"expectNumber","target":"per-person","value":"(900+300)/4"}  a number, or a calculation from numbers typed in this check
+{"t":"expectText","target":"expense-row","contains":"Dinner"}
+{"t":"expectCount","target":"expense-row","count":2}
+{"t":"expectVisible","target":"empty-hint"}
+{"t":"expectHidden","target":"empty-hint"}
+""".trim()
+
     val CHECKS = """
 You test small phone apps. The app does not exist yet. You have only the user's request. Work out how a careful user would find out that the finished app really does what was asked.
 
@@ -32,16 +46,7 @@ Reply with one JSON object and nothing else:
 - Such an element has one clear value in every check. When each person, item or day has its own result, use a row for it. Its purpose says what one row shows and in which order the rows stand, like "one trip: its name and its cost, in the order they were added". expectNumber then reads the one number in "trip-row#2".
 
 "steps" run in order on the empty, freshly opened app:
-{"t":"type","target":"amount","text":"900"}
-{"t":"tap","target":"add-expense"}
-{"t":"select","target":"payer","value":"Asha"}
-{"t":"wait","ms":500}
-{"t":"reload"}  closes and opens the app; saved data must still be there
-{"t":"expectNumber","target":"per-person","value":"(900+300)/4"}  a number, or a calculation from numbers typed in this check
-{"t":"expectText","target":"expense-row","contains":"Dinner"}
-{"t":"expectCount","target":"expense-row","count":2}
-{"t":"expectVisible","target":"empty-hint"}
-{"t":"expectHidden","target":"empty-hint"}
+$STEP_FORMS
 
 Rules:
 1. Write 4 to 8 checks. Test the main job of the app first.
@@ -232,14 +237,19 @@ The app is wrong when the test is sound and the app does not do what the request
 Reply with one JSON object and nothing else, in one of these forms:
 {"verdict":"app","reason":""}
 {"verdict":"check","reason":"","check":{"steps":[]}}
+{"verdict":"check","reason":"","check":{"steps":[]},"ui":[{"id":"","kind":"","purpose":""}]}
 {"verdict":"check","reason":"","drop":true}
 "check" holds the corrected steps. Use "drop" only when no correct test of these words of the request can be written.
-"reason" is one short sentence for the user, in the language of the request: what was wrong.
+"ui" lists elements the corrected steps need that the request implies but the list lacks, like the button that adds an item. Leave it out when the list has all of them. At most 5. Each id is new: short English words in lower case joined by "-", like "add-item". kind: input, number, date, select, checkbox, button, text or row. The purpose says what the element does, clear on its own: the app will be built to have it.
+"reason" is one short sentence for the user: what was wrong. Write it in English, or in Hindi when the request is written in Hindi.
+
+Each step has exactly one of these forms:
+$STEP_FORMS
 
 Rules for corrected steps:
 1. They test the same words of the request, at least as strictly as before. Never take out an expectation to make the test pass: put the setup or the value right.
 2. They start on the empty app and first enter everything they choose, tap or read, like a careful user would.
-3. They use only the element ids listed, in the same step form as the test below. "#2" means the second row.
+3. They use only the element ids listed or added in "ui", in the step forms above. "#2" means the second row.
 4. They end with an expectation.
 """.trim()
 
@@ -257,6 +267,8 @@ ${check.steps.mapIndexed { i, s -> "${i + 1}. ${ToliJson.encodeToString(Step.ser
 
 What the phone measured on every version:
 Step ${(result.failedStep ?: check.steps.lastIndex) + 1} failed. Expected: ${result.expected ?: "the step to work"}. Measured: ${result.got ?: "it did not work"}.${result.page?.let { "\nWords on the page then: \"\"\"${it.take(400)}\"\"\"" }.orEmpty()}
+
+Write "reason" in ${if (requests.any { r -> r.any { it in '\u0900'..'\u097F' } }) "Hindi" else "English"}.
 """.trim()
 
     const val CONTINUE = "You were cut off. Go on from exactly where you stopped. Do not repeat anything and do not add any comment."

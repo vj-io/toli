@@ -3,10 +3,13 @@ package dev.toli.core.agent
 import dev.toli.core.job.Check
 import dev.toli.core.job.Step
 import dev.toli.core.job.UiId
+import dev.toli.core.job.addable
+import dev.toli.core.job.target
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -185,12 +188,13 @@ private fun JsonObject.text(vararg names: String): String? = field(*names).plain
 private fun JsonElement?.plain(): String? = (this as? JsonPrimitive)?.contentOrNull
 private fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
 
-/** The verdict of a review. [steps] are the corrected steps of a wrong check, null when it is to be taken out. */
-class ReadReview(val checkWrong: Boolean, val steps: List<Step>?, val reason: String)
+/** The verdict of a review. [steps] are the corrected steps of a wrong check, null when it is to be taken out. [ui] are elements the steps add. */
+class ReadReview(val checkWrong: Boolean, val steps: List<Step>?, val reason: String, val ui: List<UiId> = emptyList())
 
 /**
  * Never throws; null when the reply cannot be used. Corrected steps are read as strictly as a check written by hand: a step that names an element
- * outside [ui], or cannot be read, makes the whole reply unusable rather than a weaker check.
+ * outside [ui] and the reply's own "ui", or cannot be read, makes the whole reply unusable rather than a weaker check. So does an added element
+ * that is not [addable] or that no step uses.
  */
 fun readReview(reply: String, ui: List<UiId>): ReadReview? {
     val o = findJson(reply) as? JsonObject ?: return null
@@ -200,9 +204,17 @@ fun readReview(reply: String, ui: List<UiId>): ReadReview? {
         "check" -> {
             if (o.text("drop") == "true") return ReadReview(true, null, reason)
             val check = o.field("check") as? JsonObject ?: return null
-            val read = readChecks(JsonObject(mapOf("checks" to JsonArray(listOf(check)))).toString(), ui)
+            val added = when (val raw = o.field("ui")) {
+                null, JsonNull -> emptyList()
+                is JsonArray -> raw.map { item -> (item as? JsonObject)?.let { UiId(it.text("id") ?: return null, it.text("kind") ?: return null, it.text("purpose")?.trim() ?: return null) } ?: return null }
+                else -> return null
+            }
+            if (!addable(added, ui)) return null
+            val read = readChecks(JsonObject(mapOf("checks" to JsonArray(listOf(check)))).toString(), ui + added)
             if (read.dropped.isNotEmpty()) return null
-            ReadReview(true, read.checks.singleOrNull()?.steps ?: return null, reason)
+            val steps = read.checks.singleOrNull()?.steps ?: return null
+            if (added.any { a -> steps.none { it.target()?.substringBefore('#') == a.id } }) return null
+            ReadReview(true, steps, reason, added)
         }
         else -> null
     }

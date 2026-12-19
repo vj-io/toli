@@ -73,6 +73,10 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
 
     val version = view.current!!
     if (view.isProven(version)) return Next.Finish(version)
+    // A review just added elements the app was never asked for: testing it again would only show they are missing, so a fix round builds them first.
+    if (view.proofOf(version) == null && view.log.takeLastWhile { it.event is JobEvent.CheckReviewed }.any { (it.event as JobEvent.CheckReviewed).ui.isNotEmpty() } &&
+        Prompts.missingIds(view.ui, view.live, view.versions.getValue(version)).isNotEmpty()
+    ) lanes(crew, 1).takeIf { it.isNotEmpty() && !broke }?.let { return Next.StartRace(1, version, it) }
     if (view.proofOf(version) == null) {
         if (crew.phones[crew.holder(Role.PROVER)]?.foreground == false) return Next.Wait(NO_SCREEN)
         val smoke = !view.repaired && view.races.isEmpty() && !broke && crew.phones[crew.lead]?.brain != null
