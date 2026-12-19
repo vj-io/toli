@@ -117,6 +117,8 @@ data class JobUi(
     val phone: Boolean? = null,
     /** What this phone's cloud calls for the app cost; null when it made none. */
     val cost: dev.toli.core.model.AppCost? = null,
+    /** What the job cost this phone, sampled on this phone; null when it was not sampled here. */
+    val load: LoadTrack? = null,
 )
 
 const val EDIT_FINISH_FIRST = "Tap Try again so the crew finishes your last request, then change the code."

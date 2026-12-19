@@ -77,6 +77,7 @@ fun FinishedScreen(
     job: JobUi, crew: Crew, stage: @Composable (Modifier) -> Unit, name: (NodeId) -> String, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions,
     onChange: () -> Unit, onTheme: () -> Unit, onVersions: () -> Unit, onCode: () -> Unit, onChecks: () -> Unit, onGitHub: () -> Unit, onPhone: (NodeId) -> Unit, onModel: () -> Unit, onLog: () -> Unit,
 ) = Box {
+    val elsewhere = remember(job.log.size, crew.phones) { builtElsewhere(job.log, crew.phones.firstOrNull { it.isSelf }?.node).map(name) }
     WithDetail(job, crew.step, shot, actions) { open, bounds ->
         Column(Modifier.fillMaxSize()) {
             TopRow(actions::closeJob, label = stringResource(R.string.back)) { Overflow(onLog) }
@@ -84,7 +85,7 @@ fun FinishedScreen(
                 when {
                     job.replay != null -> Board(job, { "" }, crew, open, bounds, onPhone, onModel)
                     job.testingAgain -> TestingAgain(job, crew, stage, open, bounds)
-                    else -> EvidenceCard(job, celebrate, shot, actions, open, bounds, onChange, onTheme, onVersions, onCode, onChecks, onGitHub)
+                    else -> EvidenceCard(job, celebrate, shot, actions, open, bounds, onChange, onTheme, onVersions, onCode, onChecks, onGitHub, elsewhere)
                 }
             }
             if (!job.testingAgain) Scrubber(job, name, actions)
@@ -106,13 +107,14 @@ private fun TestingAgain(job: JobUi, crew: Crew, stage: @Composable (Modifier) -
 
 @Composable
 private fun EvidenceCard(
-    job: JobUi, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions, open: (String) -> Unit, bounds: @Composable (String) -> Modifier, onChange: () -> Unit, onTheme: () -> Unit, onVersions: () -> Unit, onCode: () -> Unit, onChecks: () -> Unit, onGitHub: () -> Unit,
+    job: JobUi, celebrate: Boolean, shot: suspend (Hash) -> ImageBitmap?, actions: CrewActions, open: (String) -> Unit, bounds: @Composable (String) -> Modifier, onChange: () -> Unit, onTheme: () -> Unit, onVersions: () -> Unit, onCode: () -> Unit, onChecks: () -> Unit, onGitHub: () -> Unit, elsewhere: List<String>,
 ) {
     val good = isProved(job)
     val bugs = remember(job) { bugsFixed(job) }
     val side = Modifier.padding(horizontal = Space.l)
     TwoPane(gap = Space.l, start = {
         Tile(side.fillMaxWidth(), if (good) Face.FIXED else Face.WAIT, PaddingValues(Space.l)) { CardFace(job, good, celebrate, shot) }
+        PhoneLoad(job, elsewhere, side)
         job.why?.let {
             if (good) Tile(side.fillMaxWidth(), Face.WORK) { Say(said(it), Type.strong) } // the proven app waits for something, nothing failed
             else Tile(side.fillMaxWidth()) { Badge(stringResource(R.string.problem), Face.PROBLEM); Say(said(it), Type.strong) }

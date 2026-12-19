@@ -48,7 +48,7 @@ fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, costs: 
         lead = e.lead,
         brain = if (brain == BrainUi.None && lender != null) BrainUi.Ready(lender.status?.brain.orEmpty(), lender.status?.brainIsLocal == true, lender.name) else brain,
         pairing = (local.pairing as? PairingUi.Showing)?.copy(joined = e.phones.drop(1).map { it.name }) ?: local.pairing,
-        job = local.open?.let { e.jobs[it] }?.ui(e, local.replay, words)?.copy(cost = costs[local.open]),
+        job = local.open?.let { e.jobs[it] }?.ui(e, local.replay, words)?.copy(cost = costs[local.open], load = local.loads[local.open]),
         history = e.jobs.values.sortedByDescending { it.startedAt }.map { it.row(it.id in local.examples) },
         voice = voice,
         notice = local.notice,
