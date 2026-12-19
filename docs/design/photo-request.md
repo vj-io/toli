@@ -17,6 +17,14 @@ Yes on paper, from three sources. Nothing had run on a phone yet; `PhotoReadTest
 - The fixed prompt (`core/.../agent/PhotoRequest.kt`) asks for 2 to 4 sentences in the app's language, naming the columns it can read, never copying people's names, phone numbers or amounts, or the single word NONE when there is no register or sketch. The answer is cleaned (labels, quotes, bullets, length cut at a sentence end) and appended to the request field.
 - The button refuses in one line, before the camera opens, when the phone's own model is not in use, while a job is building on this phone (the photo would hold up its model and make it load again), or when the model file takes no images.
 
+## Share to Toli
+
+The same path is open from other apps. `MainActivity` takes `ACTION_SEND` for `text/plain` and `image/*` (one item; `SEND_MULTIPLE` is not offered).
+
+- **Text** is cleaned by `ShareIn.clean` (control characters and direction overrides removed, runs of spaces and new lines made one space), refused with a line when over 20,000 characters, then appended to the request field up to its limit. The home screen shows and a line says "Shared text added. Read it, then tap Build it." No job starts.
+- **One image** is copied from its `content://` address into the photo cache (read-only, at most 25 MB, a file path or Toli's own provider is refused) after the same refusals as the camera button, and then goes through `readPhoto`, which deletes the copy. The grant is never made permanent.
+- Everything shared is untrusted (CONTRACTS rule 9): it never reaches a shell, a path or an intent, and the model's answer to a shared image is cleaned like any photo answer.
+
 ## Costs and limits
 
 - One photo loads the model with its vision part and frees it afterwards: a load each time.

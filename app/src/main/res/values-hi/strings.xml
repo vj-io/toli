@@ -472,6 +472,13 @@
     <string name="photo_busy">टोली इस फ़ोन पर ऐप बना रहा है। काम पूरा होने पर फ़ोटो लें।</string>
     <string name="photo_cannot">इस फ़ोन का मॉडल फ़ोटो नहीं पढ़ सकता।</string>
 
+    <!-- Share to Toli: text or one image from another app -->
+    <string name="share_text_added">शेयर किया गया लिखा हुआ जुड़ गया। उसे पढ़ें, फिर “बनाओ” दबाएँ।</string>
+    <string name="share_too_long">यह लिखा हुआ जोड़ने के लिए बहुत लंबा है। छोटा हिस्सा शेयर करें।</string>
+    <string name="share_empty">शेयर किए गए में पढ़ने लायक कोई लिखा हुआ नहीं था।</string>
+    <string name="share_unsupported">टोली शेयर से एक लिखा हुआ या एक तस्वीर लेता है।</string>
+    <string name="share_image_too_big">यह तस्वीर पढ़ने के लिए बहुत बड़ी है। छोटी तस्वीर शेयर करें।</string>
+
     <!-- iqoo: the first hour on a new phone -->
     <string name="model_import">मॉडल फ़ाइल इम्पोर्ट करें</string>
     <string name="exit_memory">मेमोरी कम पड़ने से Android ने काम के बीच टोली को बंद कर दिया। काम सेव है और अपने आप आगे चलेगा।</string>

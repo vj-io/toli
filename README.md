@@ -46,7 +46,8 @@ Requests can be typed or spoken, in English or Hindi.
 2. Type or say what you need and tap "Build it". The first time, choose a model: the one on the phone (one download) or a cloud model with an `https://` address and a key.
 3. When the job is done, drag the slider through it, or tap "Test again": your phone runs every check again, without a model.
 4. To add a phone, tap "Add a phone" on the first one and scan its code with the other.
-5. To change how the finished app looks, edit its code, or edit its checks, use the buttons on the job's card (next section). To give every build the same instructions, tap "House rules" on the home screen.
+5. In any app (WhatsApp, Gmail, Gallery), tap Share and choose Toli. Shared text is added to the request field and a shared image is read like a photo of a register; nothing is built until you tap "Build it".
+6. To change how the finished app looks, edit its code, or edit its checks, use the buttons on the job's card (next section). To give every build the same instructions, tap "House rules" on the home screen.
 
 ## Make the app yours
 

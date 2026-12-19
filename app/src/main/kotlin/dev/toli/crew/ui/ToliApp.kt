@@ -1,5 +1,6 @@
 package dev.toli.crew.ui
 
+import dev.toli.core.job.ShareIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -59,12 +60,14 @@ val LocalOpening = staticCompositionLocalOf { Opening() }
  * [localModelMb] is the size of this phone's model download, when known. [runningStep] is the step of the running check, when the driver reports it.
  * [hints] are the phone maker's battery settings that Home offers before a long job.
  * [meter] is this phone's meter, drawn on the screens a job is watched from.
+ * [shared] is cleaned text from another app's Share: it joins the draft once, the home screen shows, then [onShared] is called.
  */
 @Composable
 fun ToliApp(
     state: CrewUiState, actions: CrewActions, stage: @Composable (Modifier) -> Unit,
     shot: suspend (Hash) -> ImageBitmap? = { null }, scanner: @Composable (Modifier) -> Unit = {},
     localModelMb: Int? = null, runningStep: Int? = null, hints: List<Hint> = emptyList(), meter: @Composable (Modifier) -> Unit = {},
+    shared: String? = null, onShared: () -> Unit = {},
 ) = ToliTheme {
     val latest = rememberUpdatedState(state)
     // The code arrives many times a second. Everything except the code itself reads this copy, which stays equal between pieces.
@@ -74,7 +77,7 @@ fun ToliApp(
     val oneStage = remember { movableContentOf<Modifier> { stageNow.value(it) } } // the live page survives a change of screen
     val ring = remember { Ring() }
     Box(Modifier.fillMaxSize().desk().drawWithContent { drawContent(); drawRing(ring) }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
-        Screens(s, writing, actions, ring, oneStage, scanner, shot, localModelMb, runningStep, hints, meter)
+        Screens(s, writing, actions, ring, oneStage, scanner, shot, localModelMb, runningStep, hints, meter, shared, onShared)
         s.notice?.let { Notice(it, actions::dismissNotice, Modifier.align(Alignment.BottomCenter).clearOfBar()) }
         // Three navigation buttons stand on plain paper. The gesture line has no such inset, so there the screen runs to the edge.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.tappableElement).background(Ink.paper))
@@ -88,7 +91,7 @@ fun ToliApp(
 @Composable
 private fun Screens(
     s: CrewUiState, writing: () -> String, actions: CrewActions, ring: Ring, stage: @Composable (Modifier) -> Unit, scanner: @Composable (Modifier) -> Unit,
-    shot: suspend (Hash) -> ImageBitmap?, localModelMb: Int?, runningStep: Int?, hints: List<Hint>, meter: @Composable (Modifier) -> Unit,
+    shot: suspend (Hash) -> ImageBitmap?, localModelMb: Int?, runningStep: Int?, hints: List<Hint>, meter: @Composable (Modifier) -> Unit, shared: String?, onShared: () -> Unit,
 ) {
     val opening = LocalOpening.current
     var over by rememberSaveable { mutableStateOf(opening.over) }
@@ -98,6 +101,7 @@ private fun Screens(
     // A photo read into a request joins the draft once, also when it was read while another screen was open.
     var photoSeen by rememberSaveable { mutableStateOf(s.photo.n) }
     LaunchedEffect(s.photo.n) { if (s.photo.n != photoSeen) { photoSeen = s.photo.n; draft.value = "${draft.value} ${s.photo.text}".trim().take(MAX_REQUEST) } }
+    LaunchedEffect(shared) { if (shared != null) { draft.value = ShareIn.append(draft.value, shared, MAX_REQUEST); over = Over.NONE; onShared() } }
     var change by rememberSaveable { mutableStateOf("") }
     var tapped by remember { mutableStateOf<NodeId?>(null) }
     val job = s.job

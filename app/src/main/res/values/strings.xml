@@ -472,6 +472,13 @@
     <string name="photo_busy">Toli is building on this phone. Take the photo when it finishes.</string>
     <string name="photo_cannot">The model on this phone cannot read photos.</string>
 
+    <!-- Share to Toli: text or one image from another app -->
+    <string name="share_text_added">Shared text added. Read it, then tap Build it.</string>
+    <string name="share_too_long">That text is too long to add. Share a shorter piece.</string>
+    <string name="share_empty">There was no readable text in what was shared.</string>
+    <string name="share_unsupported">Toli takes one piece of text or one image from Share.</string>
+    <string name="share_image_too_big">That image is too large to read. Share a smaller one.</string>
+
     <!-- iqoo: the first hour on a new phone -->
     <string name="model_import">Import model file</string>
     <string name="exit_memory">Android closed Toli during a job because memory ran low. The job is kept and goes on by itself.</string>
