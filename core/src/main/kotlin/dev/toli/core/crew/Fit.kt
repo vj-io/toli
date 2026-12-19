@@ -4,7 +4,7 @@ import dev.toli.core.NodeId
 
 /**
  * A score per phone and role, 0 to 1, from fixed limits, so a phone scores the same on every phone and whoever else is in the crew.
- * Shadow only: [assignRoles] still decides every role. The weights are starting guesses, not tuned on data (docs/roles-plan section 1.3).
+ * Shadow only: [assignRoles] still decides every role. The weights are starting guesses, not tuned on data (briefs/features/roles-plan.md in the project folder, section 1.3).
  */
 enum class Factor { SPEED, START, MEMORY, COOL, POWER, SCREEN, LINK, LUCK, INDEPENDENCE }
 
@@ -77,12 +77,14 @@ data class Shadow(val roles: Map<NodeId, List<Role>>, val fits: Map<NodeId, Map<
 /**
  * The roles the score would give. Decides nothing. The hard rules of [assignRoles] stay: the Lead needs a model (a cloud model first,
  * because a weak writer costs the most), a tired phone does not lead, show or help, and only a phone in the foreground tests or shows.
+ * A phone in [resting] (it lost a role while tired) must be clearly fresh to win a role it does not hold, as in [assignRoles].
  * Among the phones that pass them the best score wins; the holder of a role ([previous]) keeps it unless beaten by [MARGIN];
  * scores within [TIE] go to more free memory, then the lower id. Pure: the same statuses in any order give the same answer.
  */
-fun shadowRoles(statuses: Collection<NodeStatus>, previous: Map<NodeId, List<Role>>): Shadow {
+fun shadowRoles(statuses: Collection<NodeStatus>, previous: Map<NodeId, List<Role>>, resting: Set<NodeId> = emptySet()): Shadow {
     if (statuses.isEmpty()) return Shadow(emptyMap(), emptyMap())
     val all = statuses.sortedBy { it.node }
+    fun able(s: NodeStatus, role: Role) = if (s.node in resting && role !in previous[s.node].orEmpty()) s.fresh else !s.tired
     fun best(role: Role, from: List<NodeStatus>, lead: NodeStatus?): NodeStatus? {
         if (from.isEmpty()) return null
         val scored = from.map { it to fit(role, it, lead).score }
@@ -92,17 +94,17 @@ fun shadowRoles(statuses: Collection<NodeStatus>, previous: Map<NodeId, List<Rol
     }
     fun <T> List<T>.preferring(test: (T) -> Boolean) = filter(test).ifEmpty { this }
 
-    val lead = best(Role.LEAD, all.preferring { it.brain != null }.preferring { !it.tired }.preferring { it.cloud }, null)!!
+    val lead = best(Role.LEAD, all.preferring { it.brain != null }.preferring { able(it, Role.LEAD) }.preferring { it.cloud }, null)!!
     val others = all.filter { it.node != lead.node }
-    val prover = best(Role.PROVER, others.filter { it.foreground || !lead.foreground }.preferring { !it.tired && it.foreground }, lead) ?: lead
-    val stage = best(Role.STAGE, others.filter { it.node != prover.node && !it.tired && it.foreground }, lead) ?: prover
+    val prover = best(Role.PROVER, others.filter { it.foreground || !lead.foreground }.preferring { able(it, Role.PROVER) && it.foreground }, lead) ?: lead
+    val stage = best(Role.STAGE, others.filter { it.node != prover.node && able(it, Role.STAGE) && it.foreground }, lead) ?: prover
     val canThink = lead.brain != null
     val roles = all.associate { s ->
         s.node to buildList {
             if (s.node == lead.node) add(Role.LEAD)
             if (s.node == stage.node) add(Role.STAGE)
             if (s.node == prover.node) add(Role.PROVER)
-            if (isEmpty() && !s.tired && (s.brain != null || canThink)) add(Role.HELPER)
+            if (isEmpty() && able(s, Role.HELPER) && (s.brain != null || canThink)) add(Role.HELPER)
         }
     }
     return Shadow(roles, all.associate { s -> s.node to Role.entries.associateWith { fit(it, s, lead) } })

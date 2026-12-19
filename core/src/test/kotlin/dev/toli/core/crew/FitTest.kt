@@ -123,6 +123,16 @@ class FitTest {
         assertEquals(listOf(LEAD), shadowRoles(listOf(phone("a", brain = null), phone("b", headroom = 0.85f, free = 100, battery = 20)), emptyMap()).roles["b"])
     }
 
+    @Test fun aRestingPhoneMustBeFreshToWinARoleBack() {
+        // b lost the lead while hot. It now scores far better than a, but its thermal status is still 2: like assignRoles, it waits.
+        val now = mapOf("a" to listOf(LEAD), "b" to listOf(STAGE, PROVER))
+        val crew = listOf(phone("a", headroom = 0.85f, free = 500, battery = 20), phone("b", thermal = 2, headroom = 0f))
+        assertEquals(listOf(LEAD), shadowRoles(crew, now).roles["b"], "not resting: the better score takes the lead")
+        assertEquals(listOf(STAGE, PROVER), shadowRoles(crew, now, setOf("b")).roles["b"])
+        // Clearly fresh again (status 1 or less): it may.
+        assertEquals(listOf(LEAD), shadowRoles(crew.map { if (it.node == "b") it.copy(thermal = 1) else it }, now, setOf("b")).roles["b"])
+    }
+
     @Test fun theProverPrefersADifferentModelFromTheLead() {
         val s = shadowRoles(listOf(phone("lead"), phone("b", brain = null), phone("c", brain = E2B, local = true)), emptyMap())
         assertEquals(listOf(PROVER), s.roles["c"])

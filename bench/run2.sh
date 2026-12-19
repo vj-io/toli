@@ -1,5 +1,5 @@
 #!/bin/bash
-# One phone against a crew of two: arms A to E of docs/bench/roles-plan (README.md in this folder, "One phone against a crew").
+# One phone against a crew of two: arms A to E of the roles plan (briefs/features/roles-plan.md in the project folder; README.md here, "One phone against a crew").
 #
 #   ADB=adb OP=<OnePlus serial> SS=<Galaxy serial> bench/run2.sh state <folder>                 phones, build and heat, once before a series
 #   ADB=adb OP=... SS=... bench/run2.sh heat                                                   one line: battery tenths of C, thermal status, call state

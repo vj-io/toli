@@ -1123,7 +1123,7 @@ class CrewEngine(
     private var shadowDiffers = 0
 
     private fun shadow(crew: Crew) {
-        val next = shadowRoles(crew.phones.values, shadow?.roles ?: roles) // the score's own holders, as if it decided
+        val next = shadowRoles(crew.phones.values, shadow?.roles ?: roles, resting) // the score's own holders, as if it decided
         val seen = next.roles to roles
         if (seen != shadowSeen && next.differs(roles)) shadowDiffers++ // once per new disagreement, not once per heartbeat
         shadowSeen = seen
