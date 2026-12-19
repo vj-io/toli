@@ -322,6 +322,8 @@ class GitHubSync(
     private fun known(view: JobView) = view.commits.values.toSet() + view.base
     private fun say(job: String, text: String?) = _notes.update { m -> (text ?: issueNote[job]).let { if (it == null) m - job else m + (job to it) } }
     private fun link(view: JobView) = "${view.repo} ${view.base}"
+    /** Before a write: the job is still linked to this repository and base, and [api] is still this phone's client (not signed out, not signed in anew). */
+    private fun current(api: GitHubApi, view: JobView) = client() === api && mine(state.value).any { it.id == view.id && link(it) == link(view) }
     private fun tell(job: String, note: String?) { if (note == null) issueNote.remove(job) else issueNote[job] = note; say(job, refused[job]) }
 
     /** Returns main's head once every row Toli sends is on it and in the log; null while something is still on its way. */
@@ -345,6 +347,7 @@ class GitHubSync(
         say(job, refused[job])
         var parent = head
         for (row in toPush(view, skip(view))) {
+            if (!current(api, view)) return null // unlinked or signed out while GitHub answered
             val phone = phone(view, row)
             val sha = try { api.write(view.repo, "main", parent, repoFiles(view, row, phone), commitMessage(row, phone)) } catch (e: GitHubError.Moved) { return null } // the next pass reads the head again
             if (!acked(job, row.n, row.version, sha)) return null
@@ -392,7 +395,7 @@ class GitHubSync(
     private suspend fun statuses(api: GitHubApi, job: String) {
         if (job in refused) return
         val view = mine(state.value).firstOrNull { it.id == job } ?: return
-        suspend fun post(sha: String, kind: String, text: String): Boolean = try {
+        suspend fun post(sha: String, kind: String, text: String): Boolean = if (!current(api, view)) false else try {
             api.status(view.repo, sha, kind, text)
             true
         } catch (e: GitHubError) {
@@ -503,7 +506,7 @@ class GitHubSync(
     private suspend fun answer(api: GitHubApi, job: String) {
         val view = mine(state.value).firstOrNull { it.id == job } ?: return
         val link = link(view)
-        fun gone() = mine(state.value).none { it.id == job && link(it) == link }
+        fun gone() = !current(api, view)
         val t = taken.firstOrNull { it.job == job && it.link == link && !it.done } ?: return take(api, view, link, ::gone)
         val (pin, end) = runOf(view, t) ?: run {
             // Lost with an earlier start of the app, or not yet in this phone's copy of the log: sent again once by each start, never taken again.

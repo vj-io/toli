@@ -423,6 +423,15 @@ class GitHubSyncTest {
         assertEquals(emptyList<String>(), repo.statuses)
     }
 
+    // review F2: row 1's status is posted, the token goes while GitHub answers; the other two are not posted
+    @Test fun aSignOutInsideAStatusPostsNoMoreStatuses() {
+        val crew = Crew(five(repo.root))
+        var out = false
+        repo.fail = { if (it == "status") out = true; null }
+        runBlocking { runFor(crew, 1_000) { if (out) null else repo } }
+        assertEquals(1, repo.statuses.size)
+    }
+
     @Test fun aRateLimitWaitsUntilGitHubsResetTime() {
         val crew = Crew(five(repo.root))
         val start = time.now
@@ -1802,6 +1811,25 @@ class GitHubSyncTest {
         assertEquals(listOf(3 to STARTED), repo.comments)
     }
 
+    // review F2: the pass writes row 1, and the link or the token goes while GitHub answers; row 2 must not be written
+    @Test(timeout = 20_000) fun anUnlinkInsideAWriteStopsTheRestOfThePass() {
+        val crew = Crew(five(repo.root))
+        var cut = false
+        repo.fail = { if (it == "write" && !cut) { cut = true; crew.add(JobEvent.Unlinked(SELF)) }; null }
+        runBlocking { runFor(crew, 1_000) }
+        assertTrue(cut)
+        assertEquals(1, repo.count("write"))
+    }
+
+    @Test(timeout = 20_000) fun aSignOutInsideAWriteStopsTheRestOfThePass() {
+        val crew = Crew(five(repo.root))
+        var out = false
+        repo.fail = { if (it == "write" && !out) out = true; null }
+        runBlocking { runFor(crew, 1_000) { if (out) null else repo } }
+        assertTrue(out)
+        assertEquals(1, repo.count("write"))
+    }
+
     @Test(timeout = 20_000) fun anUnlinkWhileGitHubAnswersSendsNothingMore() {
         for (kind in listOf("issues", "comment", "head $branch3", "branch $branch3", "status", "pull")) {
             val r = Repo(time)
@@ -1907,7 +1935,8 @@ class GitHubSyncTest {
         val other = Repo(time, first = 1000)
         val crew = Crew(five(repo.root), more = listOf(five(other.root, id = K, full = OTHER, done = false)))
         runBlocking {
-            val job = launch { sync(crew) { Hub(mapOf(FULL to repo, OTHER to other)) }.run() }
+            val hub = Hub(mapOf(FULL to repo, OTHER to other)) // one client, as Controller keeps one
+            val job = launch { sync(crew) { hub }.run() }
             repeat(10) { crew.add(JobEvent.Styled(Theme(), "a"), K); time.pass(1_000) }
             assertEquals(1, repo.count("issues"))
             time.pass(60_000)
