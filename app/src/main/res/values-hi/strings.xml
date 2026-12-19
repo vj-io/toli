@@ -174,7 +174,7 @@
     <string name="screenshot_of">%1$s पर ऐप का स्क्रीनशॉट</string>
     <string name="loaded_in">खुलने में</string>
     <string name="in_ms">%1$d\u00A0ms</string>
-    <string name="memory">मेमोरी</string>
+    <string name="memory">टोली की मेमोरी</string>
     <string name="memory_page">पेज की मेमोरी</string>
     <string name="in_mb">%1$s\u00A0MB</string>
     <string name="heat">गर्मी</string>

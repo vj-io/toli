@@ -250,6 +250,7 @@ class WebAppDriver(context: Context) : AppDriver {
         Metrics(
             loadMs = loadMs,
             jsHeapKb = null, // a WebView reports only a rounded number that stays the same for minutes
+            // Whole Toli process, model included. Android has no public way to read the WebView renderer's own memory, so the screen labels this "Toli memory".
             appPssKb = withContext(Dispatchers.Default) { Debug.getPss() }.takeIf { it > 0 },
             slowFrames = slow.takeIf { frames > 0 },
             frames = frames.takeIf { it > 0 },
