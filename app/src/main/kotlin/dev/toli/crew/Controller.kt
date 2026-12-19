@@ -29,6 +29,7 @@ import dev.toli.core.link.Inbound
 import dev.toli.core.link.LinkEngine
 import dev.toli.core.agent.CheckEdit
 import dev.toli.core.agent.PhotoRequest
+import dev.toli.core.job.ShareIn
 import dev.toli.core.job.AppBundle
 import dev.toli.core.job.TraceRole
 import dev.toli.core.job.checksJson
@@ -590,6 +591,36 @@ class Controller(private val app: Application, private val foreground: () -> Boo
             } finally {
                 local.update { it.copy(photo = it.photo.copy(reading = false)) }
             }
+        }
+    }
+    /**
+     * One image shared from another app goes the way a camera photo does: the same refusals, a copy into the cache (read-only, size capped, the
+     * grant is not kept), then [readPhoto], which deletes the copy. Only a content address of another app is read, never a file path.
+     */
+    fun shareImage(from: Uri, lang: String) {
+        scope.launch {
+            photoRefusal()?.let { return@launch notice(it) }
+            if (local.value.photo.reading) return@launch notice(app.getString(R.string.photo_reading))
+            val failed = withContext(Dispatchers.IO) {
+                try {
+                    if (from.scheme != "content" || from.authority == "${app.packageName}.files") return@withContext R.string.photo_unreadable
+                    photoFile.apply { parentFile!!.mkdirs() }
+                    val input = app.contentResolver.openInputStream(from) ?: return@withContext R.string.photo_unreadable
+                    var size = 0L
+                    input.use { i -> photoFile.outputStream().use { o ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = i.read(buf); if (n < 0) break
+                            size += n; if (ShareIn.imageTooBig(size)) return@withContext R.string.share_image_too_big
+                            o.write(buf, 0, n)
+                        }
+                    } }
+                    if (size == 0L) R.string.photo_unreadable else null
+                } catch (e: Exception) { // a revoked grant, a missing file, a full disk
+                    R.string.photo_unreadable
+                }.also { if (it != null) photoFile.delete() }
+            }
+            if (failed != null) notice(app.getString(failed)) else readPhoto(lang)
         }
     }
     override fun answerPermission(allow: Boolean) {} // RunActivity asks for itself.

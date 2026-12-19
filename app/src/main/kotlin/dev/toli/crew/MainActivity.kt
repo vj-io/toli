@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.toli.core.job.ShareIn
 import dev.toli.crew.link.Invite
 import dev.toli.crew.link.KeepScreenOn
 import dev.toli.crew.link.QrScanner
@@ -41,6 +43,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var invite by mutableStateOf<String?>(null)
+    private var shared by mutableStateOf<String?>(null) // cleaned text from Share, until the home screen has taken it
 
     override fun onResume() {
         super.onResume()
@@ -95,6 +98,7 @@ class MainActivity : ComponentActivity() {
                 stage = { m -> AndroidView({ toli.driver.view.apply { (parent as? ViewGroup)?.removeView(this) } }, m) },
                 shot = toli::shot, scanner = { m -> QrScanner(m, toli::joinWith) }, localModelMb = toli.brains.localMb,
                 hints = remember { oemHints(this) },
+                shared = shared, onShared = { shared = null },
                 meter = { m -> val now by toli.meter.collectAsStateWithLifecycle(null); PhoneMeter(now, m, toli::toggleHot.takeIf { BuildConfig.DEBUG }) },
             )
             // The link may come from any web page or message, so the owner decides.
@@ -113,5 +117,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_VIEW) invite = intent.dataString
+        if (intent.action == Intent.ACTION_SEND) takeShare(intent)
+    }
+
+    /** Share to Toli. Whatever comes is untrusted: text only fills the request field, an image only goes to the photo reader, nothing starts a job. */
+    private fun takeShare(intent: Intent) {
+        val toli = (application as Toli).controller
+        val text = runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT) }.getOrNull()
+        @Suppress("DEPRECATION") val stream = runCatching { intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) }.getOrNull()
+        setIntent(Intent(this, MainActivity::class.java)) // a recreated screen must not take the share again
+        when (ShareIn.branch(intent.action, intent.type, text != null, stream != null)) {
+            ShareIn.Branch.TEXT -> when {
+                ShareIn.tooLong(text!!) -> toli.notice(getString(R.string.share_too_long))
+                else -> ShareIn.clean(text)?.let { shared = it; toli.notice(getString(R.string.share_text_added)) } ?: toli.notice(getString(R.string.share_empty))
+            }
+            ShareIn.Branch.IMAGE -> toli.shareImage(stream!!, if (resources.configuration.locales[0].language == "hi") "hi" else "en")
+            ShareIn.Branch.NONE -> toli.notice(getString(R.string.share_unsupported))
+        }
     }
 }
