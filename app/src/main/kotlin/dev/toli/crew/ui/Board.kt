@@ -239,8 +239,8 @@ private fun NowTile(job: JobUi, crew: Crew, onModel: () -> Unit, onGoOn: () -> U
 }
 
 /**
- * The other phone that writes the checks, or null when this phone does: the one working now ([workers]: the engine's word, or the
- * Prover when there is none), not the Prover role alone, because the Lead writes them itself when the Prover's model fails.
+ * The other phone that writes the checks, or null when this phone does: the first phone in [Crew.working] that is not this one,
+ * not the Prover role alone, because the Lead writes them itself when the Prover's model fails.
  */
 fun checksWriter(crew: Crew): String? = crew.phones.firstOrNull { it.node in crew.working && !it.isSelf }?.name
 

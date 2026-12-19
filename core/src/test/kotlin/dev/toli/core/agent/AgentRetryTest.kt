@@ -37,6 +37,8 @@ class AgentRetryTest {
         assertFailsWith<ModelError>("a cloud model: the engine retries") { ask(FailsOnce(local = false, stopped)) }
         assertFailsWith<ModelError>("plain text was shown as it grew") { ask(FailsOnce(local = true, stopped), json = false) }
         assertFailsWith<ModelError>("not retryable") { ask(FailsOnce(local = true, ModelError("The model is not downloaded on this phone yet.", retryable = false))) }
-        assertFailsWith<ModelError>("one more time, not two") { ask(object : ModelClient by FailsOnce(true, stopped) { override fun stream(req: ModelRequest) = flow<ModelDelta> { throw stopped } }) }
+        var calls = 0
+        assertFailsWith<ModelError>("one more time, not two") { ask(object : ModelClient by FailsOnce(true, stopped) { override fun stream(req: ModelRequest) = flow<ModelDelta> { calls++; throw stopped } }) }
+        assertEquals(2, calls)
     }
 }

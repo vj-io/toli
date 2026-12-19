@@ -127,7 +127,7 @@ class LocalModelTest {
         try { block() } finally { dir.deleteRecursively(); if (kept.exists()) check(kept.renameTo(dir)) }
     }
 
-    /** Speculative decoding and the kept prefix must not change the text (greedy). Needs the real E2B. */
+    /** Speculative decoding and the kept prefix (switched on here; the app leaves it off) must not change the text (greedy). Needs the real E2B. */
     @Test fun speculativeDecodingAndWarmPrefixKeepTheText() {
         val real = LocalModels.E2B
         val f = File(LocalModel.modelDir(ctx), real.fileName)
@@ -138,8 +138,8 @@ class LocalModelTest {
         val qs = listOf("Write a JavaScript function that sums an array.", "Write a JavaScript function that reverses a string.")
         val plain = LocalModel(ctx, real).apply { forceGpu = false; specMode = null; warm = false }
         val base = qs.map { ask(plain, it) }; plain.unload(); Thread.sleep(800)
-        val fast = LocalModel(ctx, real).apply { forceGpu = false }   // defaults: speculative decoding on, warm prefix on
-        val twice = qs.map { ask(fast, it) } + ask(fast, qs[0])        // the third call reuses the kept conversation of the first
+        val fast = LocalModel(ctx, real).apply { forceGpu = false; warm = true }   // spec mode stays at its default (on); warm is off by default now, so turn the kept prefix on
+        val twice = qs.map { ask(fast, it) } + ask(fast, qs[0])        // the later calls reuse the kept conversation
         fast.unload()
         assertEquals(base, twice.take(2)); assertEquals(base[0], twice[2])
         assertTrue(base.all { it.isNotBlank() })
