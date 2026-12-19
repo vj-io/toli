@@ -229,7 +229,7 @@ class Controller(private val app: Application, private val foreground: () -> Boo
         scope.launch { lastExitWords(app, wasWorking)?.let { notice(app.getString(it)) } } // the job itself goes on through engine.start()
         scope.launch(Dispatchers.Default) { while (true) { sampleLoad(); delay(3_000) } }
         // Shadow mode of the role score: one line each time the real roles or the score's picks change. `adb logcat -s ToliRoles`
-        scope.launch(Dispatchers.Default) { engine.state.map(::shadowLine).distinctUntilChanged().collect { it?.let { line -> Log.i("ToliRoles", line) } } }
+        scope.launch(Dispatchers.Default) { engine.state.shadowLines().collect { Log.i("ToliRoles", it) } }
         engine.start() // before the first socket: messages that nobody listens to are lost
         scope.launch { link.pairRequests.collect { asked = it; show(PairingUi.Confirm(it.friend.name, it.code)) } }
         scope.launch { connector.invite.collect { if (local.value.pairing is PairingUi.Starting || local.value.pairing is PairingUi.Showing) showInvite() } }

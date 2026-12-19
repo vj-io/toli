@@ -10,6 +10,9 @@ import dev.toli.core.crew.assignRoles
 import dev.toli.core.crew.shadowRoles
 import dev.toli.crew.ui.BrainUi
 import dev.toli.crew.ui.VoiceUi
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -65,4 +68,13 @@ class RoleWhyTest {
     }
 
     @Test fun noScoreNoLine() = assertNull(shadowLine(EngineState("a", "a")))
+
+    @Test fun theShadowLogsOneLineWhenRolesOrPicksChangeAndNoneWhenOnlyScoresMove() = runBlocking {
+        // Same roles and picks, scores moving (0.2 -> 0.3 -> 0.4 headroom): one line. Then a changed pick: a second line.
+        val lines = flowOf(state(0.2f, 0.2f), state(0.3f, 0.3f), state(0.4f, 0.4f), state(0.4f, 0.4f), state(0.85f, 0f), state(0.86f, 0f)).shadowLines().toList()
+        assertEquals(lines.toString(), 2, lines.size)
+        assertTrue(lines[0], lines[0].endsWith("| differs no, 0 so far"))
+        assertTrue(lines[1], lines[1].endsWith("| differs yes, 1 so far"))
+        assertEquals(emptyList<String>(), flowOf(EngineState("a", "a")).shadowLines().toList())
+    }
 }

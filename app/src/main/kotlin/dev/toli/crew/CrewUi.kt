@@ -1,5 +1,8 @@
 package dev.toli.crew
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.mapNotNull
 import android.content.Context
 import dev.toli.core.crew.EngineState
 import dev.toli.core.crew.LaneState
@@ -66,6 +69,10 @@ private fun PhoneState.ui(e: EngineState) = PhoneUi(
     why = roles.mapNotNull { r -> e.shadow?.fits?.get(node)?.get(r)?.let { r to it.top } }.toMap(),
     wouldBe = e.shadow?.roles?.get(node)?.takeIf { it.toSet() != roles.toSet() },
 )
+
+/** The shadow log's lines: one when the real roles or the score's picks change, none when only a score moves. */
+internal fun Flow<EngineState>.shadowLines(): Flow<String> =
+    distinctUntilChangedBy { e -> e.shadow?.roles?.filterValues { it.isNotEmpty() } to e.phones.associate { it.node to it.roles } }.mapNotNull(::shadowLine)
 
 /**
  * One line for the log in shadow mode: the real roles, the roles the score would give with each pick's score and top factor, and
