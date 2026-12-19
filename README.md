@@ -49,6 +49,19 @@ Requests can be typed or spoken, in English or Hindi.
 5. In any app (WhatsApp, Gmail, Gallery), tap Share and choose Toli. Shared text is added to the request field and a shared image is read like a photo of a register; nothing is built until you tap "Build it".
 6. To change how the finished app looks, edit its code, or edit its checks, use the buttons on the job's card (next section). To give every build the same instructions, tap "House rules" on the home screen.
 
+## Which fix to try first
+
+Each lane of a fix race gets one of four fix approaches ("Make the smallest change…", "Follow the data…", "Rewrite the function…", "Look at order and timing…"). Toli learns which of them work.
+
+- **What counts.** A lane wins when its fix passed every check and was kept. A lane loses when its fix was tested and did not win. A lane cancelled before its test counts nothing. There is no partial credit.
+- **How lanes are chosen.** This is a multi-armed bandit with Thompson sampling: for each approach Toli draws a number from Beta(wins + 1, losses + 1) and gives the lanes the approaches with the highest draws. An approach that never won keeps a chance to be drawn, so it is still tried now and then.
+- **The same on every phone.** The draw is seeded from the job, the round, the version and the counts, so two phones with the same counts pick the same lanes. The chosen approaches are written into the job's log, and a phone that takes over reads them there instead of drawing again.
+- **Kept on the phone.** Each phone keeps its counts in a small file (`learned.json`) next to its job logs. A phone counts only the races it closed itself, and remembers which ones, so opening a log again never counts a race twice.
+- **Shared with the crew.** Paired phones send each other only these counts: no requests, code or app data. This is federated aggregation of the bandit's statistics, not training of a model. Each phone keeps one row per phone that counted, takes the larger number when it hears a row again, and adds the rows up, so hearing the same counts again and again adds nothing. The counts ride the status message phones already send, so the protocol stays 5.
+- **On screen.** "Phones in your crew" shows one line, for example "Toli has learned from 3 fix rounds: best fix approach now “Follow the data…” (won 2 of 3 tries)". The best approach is the one with the highest Beta mean among those tried.
+
+Tested on the computer only (core and app unit tests), not yet on a phone. No claim is made that it finds working fixes sooner.
+
 ## Make the app yours
 
 Open a job that has an app, finished or stopped. Its card has the buttons "Change something" (describe a change in words), "Theme", "Versions", "Code" and "Checks", one under the other. The last four are the screens below.

@@ -178,7 +178,7 @@ private fun Screens(
 
     when (over) {
         Over.MODEL -> ModelSheet(s.brain, s.phones.firstOrNull { !it.isSelf && it.status?.brain != null }?.name, localModelMb, waiting, actions, ask, close)
-        Over.PHONES -> PhonesSheet(s.phones, tapped, addPhone, leave, close)
+        Over.PHONES -> PhonesSheet(s.phones, tapped, addPhone, leave, close, s.learned)
         Over.CHANGE -> Sheet(close) {
             Head(stringResource(R.string.change_app))
             Say(stringResource(R.string.change_about))

@@ -241,6 +241,10 @@
         <item quantity="one">Changed links %1$d time without losing a message</item>
         <item quantity="other">Changed links %1$d times without losing a message</item>
     </plurals>
+    <plurals name="learned_line">
+        <item quantity="one">Toli has learned from %1$d fix round: best fix approach now “%2$s” (won %3$d of %4$d tries)</item>
+        <item quantity="other">Toli has learned from %1$d fix rounds: best fix approach now “%2$s” (won %3$d of %4$d tries)</item>
+    </plurals>
     <string name="battery">Battery %1$d%%</string>
     <string name="battery_charging">Battery %1$d%%, charging</string>
     <string name="heat_cool">Cool</string>

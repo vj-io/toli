@@ -28,6 +28,7 @@ Built and tested on the computer only (gate green), not yet on a phone:
 - `toli.share(text)`: built apps can open the share sheet (owner allows first; one sheet at a time, three a minute; test runs only record it).
 - The "Phone load" tile on a finished job (where the model ran, job time, heat, battery, Toli's peak memory, last on-phone model speed).
 - The memory figure on the card is labelled "Toli memory": it is the whole Toli process, model included, not the built app. Android gives no public way to measure the app's own WebView process.
+- Learning which fix approach to try first (README, "Which fix to try first"): Thompson sampling over the four fix approaches, counts kept in `learned.json` beside the job logs, counted only by the phone that wrote the race's `FixKept` line and keyed by that line's hash, shared with paired phones as per-phone rows on the status message (largest number per row, then summed). Without a store (`CrewEngine(learning = null)`, as in the older tests) lanes stay round robin. Code: `core/.../job/Learn.kt`, `core/.../store/FileLearnStore.kt`; tests: `LearnTest`, `LearnCrewTest`, app `LearnedLineTest`. No speed or quality claim: no run has measured whether it finds fixes sooner. The app now draws lanes this way from the first race, so the benchmark figures (15 of 16, 88 s) belong to the old round-robin lane order; re-run before quoting them for this build.
 - A stopped GitHub issue gets a closing comment when the job finishes another way; commit trailers name the phone instead of its id.
 
 ## Build and test

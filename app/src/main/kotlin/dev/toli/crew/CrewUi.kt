@@ -4,6 +4,7 @@ import android.content.Context
 import dev.toli.core.crew.EngineState
 import dev.toli.core.crew.LaneState
 import dev.toli.core.crew.PhoneState
+import dev.toli.core.agent.Prompts
 import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobView
 import dev.toli.core.job.history
@@ -56,6 +57,7 @@ fun crewUi(e: EngineState, local: Local, brain: BrainUi, voice: VoiceUi, costs: 
         github = local.github,
         photo = local.photo,
         webView = local.webView,
+        learned = e.learned?.best(Prompts.STRATEGIES),
     )
 }
 

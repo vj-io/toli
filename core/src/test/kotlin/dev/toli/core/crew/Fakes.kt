@@ -11,6 +11,8 @@ import dev.toli.core.job.JobView
 import dev.toli.core.job.Limits
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.LogStore
+import dev.toli.core.job.LearnMemory
+import dev.toli.core.job.LearnStore
 import dev.toli.core.job.Metrics
 import dev.toli.core.job.Step
 import dev.toli.core.job.refuses
@@ -131,6 +133,13 @@ class MemoryStore : LogStore {
     override fun blob(hash: String) = blobs[hash]
 }
 
+/** The in-memory [LearnStore] for tests. [saves] counts writes. */
+class MemoryLearnStore(var memory: LearnMemory? = null) : LearnStore {
+    var saves = 0
+    override fun load() = memory
+    override fun save(memory: LearnMemory) { this.memory = memory; saves++ }
+}
+
 /** An app "works" unless its text says `broken:<test id>` (that element shows 700, or n for `broken:<test id>:n`) or `crash` (an error at the start). */
 class FakeDriver(var msPerCheck: Long = 100) : AppDriver {
     val loaded = ArrayList<AppBundle>()
@@ -226,7 +235,7 @@ class Rig(private val test: TestScope) {
     val phones = LinkedHashMap<NodeId, Phone>()
     val now: Long get() = test.currentTime
 
-    inner class Phone(val id: NodeId, val store: MemoryStore, var model: ScriptModel?, var ram: Int, private val limits: Limits, reach: (NodeId) -> Member? = { null }) {
+    inner class Phone(val id: NodeId, val store: MemoryStore, var model: ScriptModel?, var ram: Int, private val limits: Limits, reach: (NodeId) -> Member? = { null }, val learn: MemoryLearnStore? = null) {
         val driver = FakeDriver()
         var thermal = 0
         var headroom: Float? = null
@@ -239,7 +248,7 @@ class Rig(private val test: TestScope) {
         private val job = Job(test.backgroundScope.coroutineContext[Job])
         val engine = CrewEngine(
             id, link, store, driver, { other ?: model }, { NodeStatus(id, "Phone $id", "X1", ram, ram / 2, battery, false, thermal, headroom, foreground = inFront()) },
-            { test.currentTime }, CoroutineScope(test.backgroundScope.coroutineContext + job), limits, io = EmptyCoroutineContext, reach = reach,
+            { test.currentTime }, CoroutineScope(test.backgroundScope.coroutineContext + job), limits, io = EmptyCoroutineContext, reach = reach, learning = learn,
         )
         val state get() = engine.state.value
         fun view(job: String): JobView = state.jobs[job] ?: JobView(job)
@@ -255,8 +264,8 @@ class Rig(private val test: TestScope) {
         }
     }
 
-    fun phone(id: NodeId, model: ScriptModel? = null, ram: Int = 8_000, store: MemoryStore = MemoryStore(), limits: Limits = Limits(), reach: (NodeId) -> Member? = { null }) =
-        Phone(id, store, model, ram, limits, reach).also { phones[id] = it; it.engine.start() }
+    fun phone(id: NodeId, model: ScriptModel? = null, ram: Int = 8_000, store: MemoryStore = MemoryStore(), limits: Limits = Limits(), reach: (NodeId) -> Member? = { null }, learn: MemoryLearnStore? = null) =
+        Phone(id, store, model, ram, limits, reach, learn).also { phones[id] = it; it.engine.start() }
 
     fun connectAll() { val ids = phones.keys.toList(); for (i in ids.indices) for (j in i + 1..ids.lastIndex) net.connect(ids[i], ids[j]) }
 

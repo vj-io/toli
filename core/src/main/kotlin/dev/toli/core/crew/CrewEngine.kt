@@ -15,6 +15,10 @@ import dev.toli.core.job.CheckResult
 import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobView
 import dev.toli.core.job.Lane
+import dev.toli.core.job.LearnMemory
+import dev.toli.core.job.Learned
+import dev.toli.core.job.LearnStore
+import dev.toli.core.job.raceOutcomes
 import dev.toli.core.job.Limits
 import dev.toli.core.job.LogEntry
 import dev.toli.core.job.LogStore
@@ -119,6 +123,8 @@ class CrewEngine(
     private val io: CoroutineContext = Dispatchers.IO,
     /** How to reach a phone, for the roster. The link layer knows; the engine only passes it on. */
     private val reach: (NodeId) -> Member? = { null },
+    /** Where this phone keeps what it learned about fix strategies. Null: no learning, lanes get strategies round robin. */
+    private val learning: LearnStore? = null,
 ) {
     private val confined = ((scope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher) ?: Dispatchers.Default).limitedParallelism(1)
     private val scope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + confined)
@@ -190,6 +196,8 @@ class CrewEngine(
     /** Versions this phone is testing or has sent out for testing. */
     private val proving = HashSet<Hash>()
     private val outboxes = HashMap<NodeId, Channel<suspend () -> Unit>>()
+    /** What this phone learned about fix strategies, with the crew's rows merged in. */
+    private var memory = LearnMemory()
 
     // ---- For the user of this phone ----
 
@@ -375,6 +383,7 @@ class CrewEngine(
     // ---- Job log ----
 
     private fun load() {
+        learning?.let { l -> memory = attempt { l.load() }.getOrNull() ?: LearnMemory() }
         for (job in store.jobs()) {
             var view = JobView(job)
             for (e in attempt { store.read(job) }.getOrElse { emptyList() }) {
@@ -383,6 +392,7 @@ class CrewEngine(
                 view += e
             }
             if (view.log.isNotEmpty()) views[job] = view
+            learn(view.log) // a race closed just before a crash, or with a build that did not learn yet
         }
         val last = views.values.filterNot { it.over }.map { it.log.last() }.maxByOrNull { it.at }
         if (last == null || last.node == self) takeLead(last?.term ?: 0, sync = false)
@@ -407,6 +417,7 @@ class CrewEngine(
         }
         views[job] = view + entry
         if (event is JobEvent.Proved) partial -= event.proof.version
+        if (event is JobEvent.FixKept) learn(views.getValue(job).log)
         if (event !is JobEvent.Styled && !event.isGithub()) { tries -= job; shunned.clear() } // A theme tap is no progress and no reason to forget past failures.
         unstored -= job
         sessions().forEach { sendLog(it, listOf(entry)) }
@@ -502,7 +513,7 @@ class CrewEngine(
 
     private fun status(): NodeStatus {
         val model = myModel()
-        return myStatus().copy(node = self, brain = model?.name, brainIsLocal = model?.local == true)
+        return myStatus().copy(node = self, brain = model?.name, brainIsLocal = model?.local == true, learned = memory.learned.takeIf { learning != null })
     }
 
     private fun beat() {
@@ -542,6 +553,7 @@ class CrewEngine(
         heard[m.from] = clock()
         when (val msg = m.msg) {
             is CrewMsg.Status -> if (msg.status.node == m.from) {
+                msg.status.learned?.let(::hear)
                 val new = statuses.put(m.from, msg.status) == null
                 if (new && lead == self) {
                     if (busy == null) rebalance()
@@ -683,7 +695,7 @@ class CrewEngine(
             var todo: Pair<JobView, Next>? = again.firstOrNull()?.let { views.getValue(it) }?.let { it to Next.Prove(it.current!!, crew.holder(Role.PROVER), null) }
             if (todo != null && crew.phones[crew.holder(Role.PROVER)]?.foreground == false) { waiting[todo.first.id] = NO_SCREEN; todo = null }
             for (v in views.values.filterNot { it.over }.sortedBy { v -> v.log.last { it.event is JobEvent.Pinned }.at }) {
-                val next = paused[v.id]?.let { Next.Wait(it) } ?: nextStep(v, crew, limits, spentOn(v))
+                val next = paused[v.id]?.let { Next.Wait(it) } ?: nextStep(v, crew, limits, spentOn(v), memory.learned.prior().takeIf { learning != null })
                 if (next is Next.Wait) waiting[v.id] = next.why else if (todo == null) todo = v to next
             }
             publish()
@@ -1117,6 +1129,22 @@ class CrewEngine(
 
     private fun newId() = UUID.randomUUID().toString()
 
+    // ---- Learning which fix strategy works (job/Learn.kt) ----
+
+    /** Counts the races this phone closed in [log] that it has not counted yet, and keeps the result. */
+    private fun learn(log: List<LogEntry>) {
+        val store = learning ?: return
+        val next = memory.record(self, raceOutcomes(log, self))
+        if (next != memory) { memory = next; attempt { store.save(next) } }
+    }
+
+    /** Merges the counts a crew phone sent: federated aggregation, max per origin phone, so hearing them again changes nothing. */
+    private fun hear(theirs: Learned) {
+        val store = learning ?: return
+        val merged = memory.learned.merge(theirs.clean(Prompts.STRATEGIES.toSet()), self)
+        if (merged != memory.learned) { memory = memory.copy(learned = merged); attempt { store.save(memory) } }
+    }
+
     private fun publish() {
         val crew = crew()
         val open = views.values.filterNot { it.over || it.id in paused }.minByOrNull { v -> v.log.last { it.event is JobEvent.Pinned }.at }
@@ -1125,7 +1153,7 @@ class CrewEngine(
         _state.value = EngineState(
             self, lead, term,
             nodes.map { PhoneState(it, nameOf(it), roles[it].orEmpty(), statuses[it], known[it], doing(it, crew, next, open)) },
-            members, views.toMap(), waiting + unstored, code, showing, partial.toMap(),
+            members, views.toMap(), waiting + unstored, code, showing, partial.toMap(), memory.learned.takeIf { learning != null },
         )
     }
 

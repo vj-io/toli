@@ -1,6 +1,7 @@
 package dev.toli.core.crew
 
 import dev.toli.core.NodeId
+import dev.toli.core.job.Learned
 import kotlinx.serialization.Serializable
 
 @Serializable enum class Role { LEAD, STAGE, PROVER, HELPER }
@@ -27,6 +28,12 @@ data class NodeStatus(
     val heightPx: Int = 0,
     val density: Float = 1f,
     val foreground: Boolean = true,
+    /**
+     * What this phone knows the crew learned about fix strategies: per origin phone, counts only (federated aggregation of the
+     * bandit's statistics, see job/Learn.kt). Rides the status every beat, so a phone that pairs or links hears it at once.
+     * Left out when null; a Toli build from before it ignores the field (unknown keys are skipped), so the protocol stays 5.
+     */
+    val learned: Learned? = null,
 ) {
     /** How a proof names the phone that ran it. */
     val device get() = "$name ($model)"

@@ -12,12 +12,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.toli.core.NodeId
 import dev.toli.core.crew.Doing
+import dev.toli.core.job.Best
 import dev.toli.crew.R
 
 /** Every phone of the crew in full, the one that was tapped first. */
 @Composable
-fun PhonesSheet(phones: List<PhoneUi>, first: NodeId?, onAdd: () -> Unit, onLeave: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
+fun PhonesSheet(phones: List<PhoneUi>, first: NodeId?, onAdd: () -> Unit, onLeave: () -> Unit, onClose: () -> Unit, learned: Best? = null) = Sheet(onClose) {
     Head(stringResource(R.string.phones_title))
+    learned?.let { Say(pluralStringResource(R.plurals.learned_line, it.races, it.races, said(it.strategy), it.wins, it.tried), Type.small) }
     phones.sortedBy { it.node != first }.forEach { p ->
         Rule()
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {

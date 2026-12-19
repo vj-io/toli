@@ -6,6 +6,7 @@ import dev.toli.core.job.Check
 import dev.toli.core.job.CheckResult
 import dev.toli.core.job.JobView
 import dev.toli.core.job.Lane
+import dev.toli.core.job.Learned
 import dev.toli.core.link.Member
 import dev.toli.core.link.PeerLink
 
@@ -44,6 +45,8 @@ data class EngineState(
     val showing: Shown? = null,
     /** Proofs that are running now: the phone that runs each one and the checks it has finished, by version. */
     val partial: Map<Hash, Pair<NodeId, List<CheckResult>>> = emptyMap(),
+    /** What this phone and the phones it heard learned about fix strategies. Null when this engine does not learn. */
+    val learned: Learned? = null,
 ) {
     fun checks(job: String): List<CheckLine> {
         val view = jobs[job] ?: return emptyList()
