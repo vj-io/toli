@@ -81,7 +81,7 @@ fun nextStep(view: JobView, crew: Crew, limits: Limits = Limits(), spent: Spent 
     val same = view.stuckChecks(view.races)
     val worn = view.races.size >= MAX_ROUNDS
     // At the last round, a round that tested nothing does not hide what the others measured (round 2 of the tuition register, 19 December).
-    val doubtful = same.ifEmpty { if (worn) view.stuckChecks(view.races.filter { it.proofs.isNotEmpty() }) else emptyList() }.filter { it.first.id !in view.reviewed }
+    val doubtful = same.ifEmpty { if (worn) view.stuckChecks(view.races.filter { it.proofs.isNotEmpty() }).ifEmpty { view.failedInEveryRound() } else emptyList() }.filter { it.first.id !in view.reviewed }
     if (doubtful.isNotEmpty() && !broke && crew.phones[crew.lead]?.brain != null) return Next.Review(doubtful)
     same.firstOrNull()?.let { (check, result) -> return Next.Stop(stuck(check, result)) }
     if (worn) return Next.Stop("$MAX_ROUNDS rounds of fixes did not pass every check.")
@@ -105,6 +105,22 @@ fun JobView.stuckChecks(of: List<Race>): List<Pair<Check, CheckResult>> {
         val seen = proofs.map { p -> p.results.firstOrNull { it.checkId == check.id } }
         val first = seen[0]?.takeIf { !it.pass && it.expected != null && it.got != null }
         if (first != null && seen.all { it != null && !it.pass && it.expected == first.expected && it.got == first.got }) check to first else null
+    }
+}
+
+/**
+ * The live checks that the kept version fails with known expected and measured values, that fixes in at least two rounds failed the same way,
+ * and that no round's fixes all passed. A fix that broke the app differently does not hide them (round 2 of the second tuition register, 19 December).
+ */
+fun JobView.failedInEveryRound(): List<Pair<Check, CheckResult>> {
+    val tested = races.filter { it.proofs.isNotEmpty() }
+    val now = current?.let(::proofOf) ?: return emptyList()
+    fun CheckResult?.same(r: CheckResult) = this != null && !pass && expected == r.expected && got == r.got
+    return live.mapNotNull { check ->
+        val r = now.results.firstOrNull { it.checkId == check.id }?.takeIf { !it.pass && it.expected != null && it.got != null } ?: return@mapNotNull null
+        fun Proof.result() = results.firstOrNull { it.checkId == check.id }
+        val rounds = tested.count { race -> race.proofs.values.any { it.result().same(r) } }
+        if (rounds >= 2 && tested.none { race -> race.proofs.values.all { it.result()?.pass == true } }) check to r else null
     }
 }
 

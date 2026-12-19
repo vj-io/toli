@@ -544,4 +544,24 @@ class JobLogTest {
         assertEquals(listOf("b", "b"), lanes(crew(status("a").copy(headroom = 0.95f), status("b")), 1).map { it.node })
         assertEquals(setOf("a", "b"), lanes(crew(status("a").copy(headroom = 0.95f), status("b").copy(headroom = 0.95f)), 1).map { it.node }.toSet(), "with every phone tired, all of them work")
     }
+
+    /** The real log of the second tuition register (briefs/showcase/tuition2-8f7a18fc.jsonl): round 2 had a fix that broke the app differently, which hid the two wrong checks. */
+    private val tuition2 = checkNotNull(javaClass.getResource("/tuition2.jsonl")).readText().lines().filter { it.isNotBlank() }
+        .map { dev.toli.core.ToliJson.decodeFromString(LogEntry.serializer(), it) }.also { assertEquals(20, it.size); assertIs<JobEvent.Stopped>(it.last().event) }
+
+    @Test fun `the real tuition log asks for a review of both checks at the point where the crew stopped`() {
+        val view = tuition2.dropLast(1).fold(JobView(tuition2[0].job)) { v, e -> v + e }
+        assertEquals(3, view.races.size)
+        assertTrue(view.races[1].proofs.values.none { p -> p.results.any { it.checkId == "c2" && it.got == "It has no choices" } }, "round 2 holds only a fix that failed differently")
+        val review = assertIs<Next.Review>(nextStep(view, solo))
+        assertEquals(listOf("c2", "c3"), review.checks.map { it.first.id })
+    }
+
+    @Test fun `a check that passed in every proof of a round is not doubtful, also at the last round`() {
+        val view = tuition2.dropLast(1).fold(JobView(tuition2[0].job)) { v, e -> v + e }
+        val round3 = view.races[2]
+        val passing = round3.copy(proofs = round3.proofs.mapValues { (_, p) -> p.copy(results = p.results.map { if (it.checkId == "c2") CheckResult("c2", true) else it }) })
+        val v = view.copy(races = view.races.dropLast(1) + passing)
+        assertEquals(listOf("c3"), assertIs<Next.Review>(nextStep(v, solo)).checks.map { it.first.id })
+    }
 }
