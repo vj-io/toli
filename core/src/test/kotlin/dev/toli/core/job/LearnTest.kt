@@ -5,6 +5,8 @@ import dev.toli.core.crew.Crew
 import dev.toli.core.crew.NodeStatus
 import dev.toli.core.crew.Role
 import dev.toli.core.crew.assignRoles
+import dev.toli.core.ToliJson
+import dev.toli.core.link.CrewMsg
 import dev.toli.core.sha256
 import dev.toli.core.store.FileLearnStore
 import java.nio.file.Files
@@ -20,6 +22,9 @@ private fun crew(vararg ids: String): Crew = assignRoles(ids.map(::status)).let 
     Crew(roles.entries.first { Role.LEAD in it.value }.key, roles, ids.associateWith(::status))
 }
 private val S = Prompts.STRATEGIES
+private const val MAX_COUNT_FOR_TEST = 1_000_000
+/** The link refuses message text over MAX_JSON (link/Lanes.kt, 4 MiB); a full table must stay well below it. */
+private const val MAX_MESSAGE_FOR_TEST = 60_000
 
 class LearnTest {
     // ---- The bandit ----
@@ -133,6 +138,29 @@ class LearnTest {
         assertEquals(Learned(mapOf("b" to Tally(0, mapOf(S[0] to Arm(0, 2))))), junk.clean(S.toSet()))
         val many = Learned((1..100).associate { "p$it" to Tally(1) })
         assertEquals(MAX_ORIGINS, many.clean(S.toSet()).by.size)
+    }
+
+    @Test fun `new phones join the table only while it has room, so a peer cannot grow it beat after beat`() {
+        var table = a
+        repeat(10) { beat -> table = table.merge(Learned((1..MAX_ORIGINS).associate { "p$beat-$it" to Tally(1) }).clean(S.toSet()), "a") }
+        assertEquals(MAX_ORIGINS, table.by.size)
+        assertEquals(a.by["a"], table.by["a"], "this phone's own row stays")
+        val known = table.by.keys.first { it != "a" }
+        assertEquals(5, table.merge(Learned(mapOf(known to Tally(5))), "a").by.getValue(known).races, "a known phone's row still updates")
+    }
+
+    @Test fun `the counts ride the status message, which an older build reads by skipping the field`() {
+        val full = Learned((1..MAX_ORIGINS).associate { "%016x".format(it) to Tally(MAX_COUNT_FOR_TEST, S.associateWith { Arm(MAX_COUNT_FOR_TEST, MAX_COUNT_FOR_TEST) }) })
+        val status = NodeStatus("a", "a", "X", 1, 1, 80, false, 0, learned = full)
+        val wire = ToliJson.encodeToString(CrewMsg.serializer(), CrewMsg.Status(status))
+        println("status with a full table: ${wire.length} characters") // reported in the hand-back
+        assertTrue(wire.length < MAX_MESSAGE_FOR_TEST, "${wire.length}")
+        assertEquals(CrewMsg.Status(status), ToliJson.decodeFromString(CrewMsg.serializer(), wire))
+        val plain = ToliJson.encodeToString(CrewMsg.serializer(), CrewMsg.Status(status.copy(learned = null)))
+        assertTrue("learned" !in plain, "a phone that does not learn sends what it sent before")
+        val future = plain.replace("\"node\":\"a\"", "\"node\":\"a\",\"somethingNew\":{\"x\":1}")
+        assertTrue("somethingNew" in future)
+        assertEquals(CrewMsg.Status(status.copy(learned = null)), ToliJson.decodeFromString(CrewMsg.serializer(), future), "a field this build does not know is skipped, as an older build skips learned")
     }
 
     @Test fun `the card names the strategy with the best record`() {

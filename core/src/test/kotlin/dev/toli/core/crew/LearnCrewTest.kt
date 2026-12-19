@@ -2,7 +2,11 @@ package dev.toli.core.crew
 
 import dev.toli.core.job.JobEvent
 import dev.toli.core.job.JobPhase
+import dev.toli.core.agent.Prompts
+import dev.toli.core.job.Arm
+import dev.toli.core.job.LearnMemory
 import dev.toli.core.job.Learned
+import dev.toli.core.job.Tally
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -79,5 +83,22 @@ class LearnCrewTest {
         assertEquals(2, onB.races)
         assertEquals(onA, b.learn!!.memory!!.learned, "b keeps what it heard")
         assertNull(b.learn.memory!!.seen.firstOrNull(), "b counted no race itself")
+        b.kill(sessionsEnd = true); b.store.dead = false
+        val b2 = rig.phone("b", null, 8_000, store = b.store, learn = MemoryLearnStore(b.learn.memory))
+        rig.until("b loaded") { b2.state.jobs.isNotEmpty() && b2.state.learned != null }
+        assertEquals(setOf("a"), b2.state.learned!!.by.keys, "after a restart b still counts none of a's races as its own")
+        assertEquals(onA, b2.state.learned)
+    }
+
+    @Test fun `counts heard from a peer change the lanes the Lead draws`() = runTest {
+        val rig = Rig(this)
+        val strong = Learned(mapOf("z" to Tally(1, mapOf(Prompts.STRATEGIES[3] to Arm(100_000, 0)))))
+        val a = rig.phone("a", model("ma"), 12_000, learn = MemoryLearnStore())
+        val b = rig.phone("b", null, 8_000, learn = MemoryLearnStore(LearnMemory(learned = strong)))
+        rig.connectAll(); rig.settled("a", "b")
+        rig.until("a heard b's table") { a.state.learned?.by?.containsKey("z") == true }
+        val job = a.engine.ask(REQUEST, "en")
+        rig.until("a race starts") { a.events(job).any { it is JobEvent.RaceStarted } }
+        assertEquals(Prompts.STRATEGIES[3], a.events(job).filterIsInstance<JobEvent.RaceStarted>().first().lanes[0].strategy)
     }
 }

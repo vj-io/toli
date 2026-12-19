@@ -26,14 +26,18 @@ import kotlin.math.sqrt
 /** What one phone counted itself: the fix races it closed, and per strategy its wins and losses. Every counter only grows. */
 @Serializable data class Tally(val races: Int = 0, val arms: Map<String, Arm> = emptyMap())
 
-/** The most origin phones a merged table keeps, so a peer cannot grow it without bound. */
+/** The most origin phones a table keeps, in one message and after any number of merges, so a peer cannot grow it without bound. */
 const val MAX_ORIGINS = 32
 private const val MAX_COUNT = 1_000_000
 
 /** Per origin phone, its own tally. The table every phone shares with its crew. */
 @Serializable data class Learned(val by: Map<NodeId, Tally> = emptyMap()) {
-    /** Every phone's row, the larger of each counter. [self]'s own row is never taken from [other]: only this phone writes it. */
-    fun merge(other: Learned, self: NodeId? = null): Learned = Learned((by.keys + other.by.keys).mapNotNull { o ->
+    /**
+     * Every phone's row, the larger of each counter. [self]'s own row is never taken from [other]: only this phone writes it.
+     * Rows of phones already known always update; a new phone's row joins only while the table holds fewer than [MAX_ORIGINS]
+     * (this phone's own row, added by [LearnMemory.record], may make one more).
+     */
+    fun merge(other: Learned, self: NodeId? = null): Learned = Learned((by.keys + other.by.keys.filterNot { it in by }.sorted().take((MAX_ORIGINS - by.size).coerceAtLeast(0))).mapNotNull { o ->
         val mine = by[o]; val theirs = other.by[o]
         o to when {
             o == self -> mine ?: return@mapNotNull null
